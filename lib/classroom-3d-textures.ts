@@ -17,6 +17,7 @@ function createOffscreenCanvas(width: number, height: number): {
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Unable to create 2D canvas for procedural PBR texture');
+  ctx.imageSmoothingEnabled = false;
   return { canvas, ctx };
 }
 
@@ -27,7 +28,7 @@ export interface ProceduralPbrSet {
   dispose(): void;
 }
 
-function configureRepeatTexture(
+function configurePixelRepeatTexture(
   texture: THREE.CanvasTexture,
   repeatX: number,
   repeatY: number,
@@ -36,35 +37,37 @@ function configureRepeatTexture(
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);
-  texture.anisotropy = 4;
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
   texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.needsUpdate = true;
 }
 
 /**
- * Warm golden honey-oak wooden floor matching the 2D classroom palette.
+ * Crisp pixel-art honey-oak wooden floor matching the 2D classroom sprite floor.
  */
 export function createWoodFloorPbr(): ProceduralPbrSet {
-  const size = 512;
+  const size = 64;
   const albedo = createOffscreenCanvas(size, size);
   const rough = createOffscreenCanvas(size, size);
   const bump = createOffscreenCanvas(size, size);
 
-  const plankRows = 8;
-  const rowH = size / plankRows;
-  const tones = ['#f2c57e', '#eab86d', '#f5cb86', '#e6b264'];
+  const plankRows = 4;
+  const rowH = size / plankRows; // 16px per plank row
+  const tones = ['#f2c67f', '#eab96e', '#f6cd89', '#e5b162'];
 
-  albedo.ctx.fillStyle = '#e6b264';
+  albedo.ctx.fillStyle = '#e5b162';
   albedo.ctx.fillRect(0, 0, size, size);
-  rough.ctx.fillStyle = '#b8b8b8';
+  rough.ctx.fillStyle = '#b4b4b4';
   rough.ctx.fillRect(0, 0, size, size);
   bump.ctx.fillStyle = '#909090';
   bump.ctx.fillRect(0, 0, size, size);
 
   for (let r = 0; r < plankRows; r += 1) {
     const y = r * rowH;
-    const stagger = (r % 2) * 128 + ((r * 37) % 48);
-    const plankW = 256;
+    const stagger = (r % 2) * 16;
+    const plankW = 32;
 
     for (let p = -1; p <= 2; p += 1) {
       const x = p * plankW + stagger;
@@ -72,55 +75,45 @@ export function createWoodFloorPbr(): ProceduralPbrSet {
       albedo.ctx.fillStyle = tone;
       albedo.ctx.fillRect(x, y, plankW, rowH);
 
-      // Subtle warm top highlight & bottom shade per plank
-      const grad = albedo.ctx.createLinearGradient(0, y, 0, y + rowH);
-      grad.addColorStop(0, 'rgba(255, 246, 214, 0.28)');
-      grad.addColorStop(0.82, 'rgba(255, 246, 214, 0)');
-      grad.addColorStop(1, 'rgba(155, 92, 34, 0.16)');
-      albedo.ctx.fillStyle = grad;
-      albedo.ctx.fillRect(x, y, plankW, rowH);
+      // 1px bright top highlight & 1px warm lower shade per pixel plank
+      albedo.ctx.fillStyle = '#fae0a8';
+      albedo.ctx.fillRect(x + 1, y + 1, plankW - 2, 1);
+      albedo.ctx.fillStyle = '#d89b4f';
+      albedo.ctx.fillRect(x + 1, y + rowH - 2, plankW - 2, 1);
 
-      // Subtle wood grain lines
-      albedo.ctx.strokeStyle = 'rgba(173, 108, 42, 0.12)';
-      albedo.ctx.lineWidth = 1;
-      for (let g = 0; g < 4; g += 1) {
-        const gy = y + 10 + g * 14 + ((r * 7 + g * 5) % 5);
-        albedo.ctx.beginPath();
-        albedo.ctx.moveTo(x + 4, gy);
-        albedo.ctx.lineTo(x + plankW - 4, gy + ((g % 2) - 0.5) * 2);
-        albedo.ctx.stroke();
-      }
+      // Crisp 1px pixel wood grain dashes
+      albedo.ctx.fillStyle = '#d39549';
+      albedo.ctx.fillRect(x + 5 + ((r * 7 + p * 3 + 12) % 8), y + 5, 6, 1);
+      albedo.ctx.fillRect(x + 14 + ((r * 5 + p * 5 + 12) % 8), y + 10, 7, 1);
 
-      // Variation in roughness per plank
-      const rv = 152 + ((r * 19 + p * 23 + 100) % 42);
+      const rv = 158 + ((r * 17 + p * 23 + 100) % 36);
       rough.ctx.fillStyle = `rgb(${rv},${rv},${rv})`;
-      rough.ctx.fillRect(x + 2, y + 2, plankW - 4, rowH - 4);
+      rough.ctx.fillRect(x + 1, y + 1, plankW - 2, rowH - 2);
 
-      // Vertical seam
-      albedo.ctx.fillStyle = '#c48540';
-      albedo.ctx.fillRect(x, y, 3, rowH);
+      // 1px dark plank seam
+      albedo.ctx.fillStyle = '#b77735';
+      albedo.ctx.fillRect(x, y, 1, rowH);
       bump.ctx.fillStyle = '#383838';
-      bump.ctx.fillRect(x, y, 3, rowH);
-      rough.ctx.fillStyle = '#ececec';
-      rough.ctx.fillRect(x, y, 3, rowH);
+      bump.ctx.fillRect(x, y, 1, rowH);
+      rough.ctx.fillStyle = '#ededed';
+      rough.ctx.fillRect(x, y, 1, rowH);
     }
 
-    // Horizontal seam
-    albedo.ctx.fillStyle = '#be7f3a';
-    albedo.ctx.fillRect(0, y, size, 3);
+    albedo.ctx.fillStyle = '#b47432';
+    albedo.ctx.fillRect(0, y, size, 1);
     bump.ctx.fillStyle = '#303030';
-    bump.ctx.fillRect(0, y, size, 3);
+    bump.ctx.fillRect(0, y, size, 1);
     rough.ctx.fillStyle = '#f0f0f0';
-    rough.ctx.fillRect(0, y, size, 3);
+    rough.ctx.fillRect(0, y, size, 1);
   }
 
   const map = new THREE.CanvasTexture(albedo.canvas);
   const roughnessMap = new THREE.CanvasTexture(rough.canvas);
   const bumpMap = new THREE.CanvasTexture(bump.canvas);
 
-  configureRepeatTexture(map, 4.5, 2.2, true);
-  configureRepeatTexture(roughnessMap, 4.5, 2.2, false);
-  configureRepeatTexture(bumpMap, 4.5, 2.2, false);
+  configurePixelRepeatTexture(map, 5.5, 2.5, true);
+  configurePixelRepeatTexture(roughnessMap, 5.5, 2.5, false);
+  configurePixelRepeatTexture(bumpMap, 5.5, 2.5, false);
 
   return {
     map,
@@ -135,18 +128,18 @@ export function createWoodFloorPbr(): ProceduralPbrSet {
 }
 
 /**
- * Sky-blue ceramic wall tiles matching the 2D classroom back wall.
+ * Crisp pixel-art sky-blue ceramic tile wall matching the 2D classroom wall.
  */
 export function createBlueTileWallPbr(): ProceduralPbrSet {
-  const size = 512;
+  const size = 64;
   const albedo = createOffscreenCanvas(size, size);
   const rough = createOffscreenCanvas(size, size);
   const bump = createOffscreenCanvas(size, size);
 
   const cells = 4;
-  const cell = size / cells;
+  const cell = size / cells; // 16px tile
 
-  albedo.ctx.fillStyle = '#eaf7ff';
+  albedo.ctx.fillStyle = '#ecf8ff';
   albedo.ctx.fillRect(0, 0, size, size);
   rough.ctx.fillStyle = '#d4d4d4';
   rough.ctx.fillRect(0, 0, size, size);
@@ -157,22 +150,20 @@ export function createBlueTileWallPbr(): ProceduralPbrSet {
     for (let col = 0; col < cells; col += 1) {
       const x = col * cell;
       const y = row * cell;
-      const shade = (row + col) % 2 === 0 ? '#c8ebfd' : '#d4f0fe';
-      albedo.ctx.fillStyle = shade;
-      albedo.ctx.fillRect(x + 4, y + 4, cell - 8, cell - 8);
+      albedo.ctx.fillStyle = (row + col) % 2 === 0 ? '#c4e9fd' : '#d2effe';
+      albedo.ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
 
-      const grad = albedo.ctx.createLinearGradient(x, y, x, y + cell);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
-      grad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
-      grad.addColorStop(1, 'rgba(84, 158, 212, 0.18)');
-      albedo.ctx.fillStyle = grad;
-      albedo.ctx.fillRect(x + 4, y + 4, cell - 8, cell - 8);
+      // 1px pixel bevel highlight & shade inside each ceramic tile
+      albedo.ctx.fillStyle = '#eef9ff';
+      albedo.ctx.fillRect(x + 1, y + 1, cell - 2, 1);
+      albedo.ctx.fillRect(x + 1, y + 1, 1, cell - 2);
+      albedo.ctx.fillStyle = '#9fd5f5';
+      albedo.ctx.fillRect(x + 1, y + cell - 2, cell - 2, 1);
 
-      rough.ctx.fillStyle = '#6c6c6c';
-      rough.ctx.fillRect(x + 4, y + 4, cell - 8, cell - 8);
-
+      rough.ctx.fillStyle = '#787878';
+      rough.ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
       bump.ctx.fillStyle = '#c8c8c8';
-      bump.ctx.fillRect(x + 5, y + 5, cell - 10, cell - 10);
+      bump.ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
     }
   }
 
@@ -180,9 +171,9 @@ export function createBlueTileWallPbr(): ProceduralPbrSet {
   const roughnessMap = new THREE.CanvasTexture(rough.canvas);
   const bumpMap = new THREE.CanvasTexture(bump.canvas);
 
-  configureRepeatTexture(map, 4.0, 1.35, true);
-  configureRepeatTexture(roughnessMap, 4.0, 1.35, false);
-  configureRepeatTexture(bumpMap, 4.0, 1.35, false);
+  configurePixelRepeatTexture(map, 4.0, 1.35, true);
+  configurePixelRepeatTexture(roughnessMap, 4.0, 1.35, false);
+  configurePixelRepeatTexture(bumpMap, 4.0, 1.35, false);
 
   return {
     map,
@@ -197,59 +188,66 @@ export function createBlueTileWallPbr(): ProceduralPbrSet {
 }
 
 /**
- * Coral-pink woven reading rug with decorative stitched border.
+ * Crisp pixel-art coral-pink woven reading rug with pixel border & corner motifs.
  */
 export function createReadingRugTexture(): {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
   dispose(): void;
 } {
-  const w = 512;
-  const h = 320;
+  const w = 96;
+  const h = 60;
   const albedo = createOffscreenCanvas(w, h);
   const bump = createOffscreenCanvas(w, h);
 
   albedo.ctx.fillStyle = '#f38e89';
   albedo.ctx.fillRect(0, 0, w, h);
 
-  // Outer woven frame
-  albedo.ctx.strokeStyle = '#d96966';
-  albedo.ctx.lineWidth = 14;
-  albedo.ctx.strokeRect(7, 7, w - 14, h - 14);
+  // 2px darker outer border
+  albedo.ctx.fillStyle = '#d46260';
+  albedo.ctx.fillRect(0, 0, w, 2);
+  albedo.ctx.fillRect(0, h - 2, w, 2);
+  albedo.ctx.fillRect(0, 0, 2, h);
+  albedo.ctx.fillRect(w - 2, 0, 2, h);
 
-  // Inner decorative gold-peach stitch frame
-  albedo.ctx.strokeStyle = '#f9b79e';
-  albedo.ctx.lineWidth = 4;
-  albedo.ctx.strokeRect(24, 24, w - 48, h - 48);
+  // 1px warm stitched inner frame
+  albedo.ctx.fillStyle = '#f9b89f';
+  albedo.ctx.fillRect(4, 4, w - 8, 1);
+  albedo.ctx.fillRect(4, h - 5, w - 8, 1);
+  albedo.ctx.fillRect(4, 4, 1, h - 8);
+  albedo.ctx.fillRect(w - 5, 4, 1, h - 8);
 
-  // Corner motifs
+  // Corner pixel squares
+  albedo.ctx.fillStyle = '#d46260';
   for (const [cx, cy] of [
-    [32, 32],
-    [w - 32, 32],
-    [32, h - 32],
-    [w - 32, h - 32],
+    [6, 6],
+    [w - 9, 6],
+    [6, h - 9],
+    [w - 9, h - 9],
   ]) {
-    albedo.ctx.strokeStyle = '#d96966';
-    albedo.ctx.lineWidth = 3;
-    albedo.ctx.strokeRect(cx - 8, cy - 8, 16, 16);
+    albedo.ctx.fillRect(cx, cy, 3, 3);
   }
 
-  // Subtle fabric weave noise
   bump.ctx.fillStyle = '#808080';
   bump.ctx.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 4) {
-    albedo.ctx.fillStyle = y % 8 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(160,60,60,0.04)';
-    albedo.ctx.fillRect(0, y, w, 2);
-    bump.ctx.fillStyle = y % 8 === 0 ? '#969696' : '#6c6c6c';
-    bump.ctx.fillRect(0, y, w, 2);
+  for (let y = 2; y < h - 2; y += 2) {
+    albedo.ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(155,55,55,0.05)';
+    albedo.ctx.fillRect(2, y, w - 4, 1);
+    bump.ctx.fillStyle = y % 4 === 0 ? '#969696' : '#6c6c6c';
+    bump.ctx.fillRect(2, y, w - 4, 1);
   }
 
   const map = new THREE.CanvasTexture(albedo.canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
+  map.magFilter = THREE.NearestFilter;
+  map.minFilter = THREE.NearestFilter;
+  map.generateMipmaps = false;
 
   const bumpMap = new THREE.CanvasTexture(bump.canvas);
   bumpMap.colorSpace = THREE.NoColorSpace;
+  bumpMap.magFilter = THREE.NearestFilter;
+  bumpMap.minFilter = THREE.NearestFilter;
+  bumpMap.generateMipmaps = false;
 
   return {
     map,
@@ -271,138 +269,121 @@ export function createTerminalFaceTextureSet(): {
   const cache = new Map<TerminalFaceExpression, THREE.CanvasTexture>();
 
   const build = (expression: TerminalFaceExpression): THREE.CanvasTexture => {
-    const { canvas, ctx } = createOffscreenCanvas(128, 96);
+    const { canvas, ctx } = createOffscreenCanvas(64, 48);
 
-    // Glossy deep terminal CRT backdrop
-    const bg = ctx.createRadialGradient(64, 42, 8, 64, 48, 76);
-    bg.addColorStop(0, '#0f2233');
-    bg.addColorStop(1, '#060e16');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 128, 96);
+    ctx.fillStyle = '#081520';
+    ctx.fillRect(0, 0, 64, 48);
+    ctx.fillStyle = '#0d2030';
+    ctx.fillRect(3, 3, 58, 42);
 
-    // Subtle scanlines
+    // Subtle pixel scanlines
     ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
-    for (let y = 0; y < 96; y += 4) {
-      ctx.fillRect(0, y, 128, 1);
+    for (let y = 0; y < 48; y += 2) {
+      ctx.fillRect(0, y, 64, 1);
     }
 
     const cyan = '#42f2ff';
-    const cyanGlow = '#96fbff';
+    const cyanGlow = '#aafdff';
     const amber = '#ffbe4d';
 
     const drawPixelEye = (cx: number, cy: number, w: number, h: number, color = cyan) => {
+      const x = Math.round(cx - w / 2);
+      const y = Math.round(cy - h / 2);
       ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 4);
-      ctx.fill();
+      ctx.fillRect(x, y + 1, w, h - 2);
+      ctx.fillRect(x + 1, y, w - 2, h);
       ctx.fillStyle = cyanGlow;
-      ctx.fillRect(cx - w / 2 + 2, cy - h / 2 + 2, Math.max(3, w - 4), 4);
+      ctx.fillRect(x + 1, y + 1, Math.max(2, w - 2), 2);
     };
 
-    const drawSmile = (cy: number, width = 20, happy = true, color = cyan) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
+    const drawPixelSmile = (cy: number, happy = true, color = cyan) => {
+      ctx.fillStyle = color;
       if (happy) {
-        ctx.arc(64, cy - 4, width / 2, 0.2 * Math.PI, 0.8 * Math.PI);
+        ctx.fillRect(26, cy - 2, 2, 2);
+        ctx.fillRect(28, cy, 8, 2);
+        ctx.fillRect(36, cy - 2, 2, 2);
       } else {
-        ctx.arc(64, cy + 8, width / 2, 1.2 * Math.PI, 1.8 * Math.PI);
+        ctx.fillRect(26, cy, 2, 2);
+        ctx.fillRect(28, cy - 2, 8, 2);
+        ctx.fillRect(36, cy, 2, 2);
       }
-      ctx.stroke();
     };
 
     switch (expression) {
       case 'blink': {
         ctx.fillStyle = cyan;
-        ctx.fillRect(32, 42, 18, 5);
-        ctx.fillRect(78, 42, 18, 5);
-        drawSmile(66, 18, true);
+        ctx.fillRect(16, 21, 9, 3);
+        ctx.fillRect(39, 21, 9, 3);
+        drawPixelSmile(34, true);
         break;
       }
       case 'writing': {
-        drawPixelEye(42, 44, 14, 22);
-        drawPixelEye(86, 44, 14, 22);
-        // Focused little flat-smile + tiny stylus spark
+        drawPixelEye(21, 22, 7, 11);
+        drawPixelEye(43, 22, 7, 11);
         ctx.fillStyle = cyan;
-        ctx.fillRect(56, 67, 16, 5);
+        ctx.fillRect(28, 34, 8, 2);
         break;
       }
       case 'researching': {
-        // Curious scanning eyes shifted slightly left
-        drawPixelEye(38, 40, 15, 25);
-        drawPixelEye(82, 40, 15, 25);
-        drawSmile(67, 16, true);
+        drawPixelEye(19, 20, 7, 12);
+        drawPixelEye(41, 20, 7, 12);
+        drawPixelSmile(34, true);
         break;
       }
       case 'executing': {
-        // Energetic happy ^ ^ eyes
-        ctx.strokeStyle = cyan;
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (const cx of [41, 87]) {
-          ctx.beginPath();
-          ctx.moveTo(cx - 10, 48);
-          ctx.lineTo(cx, 35);
-          ctx.lineTo(cx + 10, 48);
-          ctx.stroke();
+        ctx.fillStyle = cyan;
+        for (const cx of [20, 44]) {
+          ctx.fillRect(cx - 4, 23, 2, 2);
+          ctx.fillRect(cx - 2, 21, 2, 2);
+          ctx.fillRect(cx, 19, 2, 2);
+          ctx.fillRect(cx + 2, 21, 2, 2);
+          ctx.fillRect(cx + 4, 23, 2, 2);
         }
-        drawSmile(66, 24, true);
+        drawPixelSmile(34, true);
         break;
       }
       case 'syncing': {
-        drawPixelEye(41, 42, 14, 24);
-        drawPixelEye(87, 42, 14, 24);
-        // Little wireless arcs at top center
-        ctx.strokeStyle = cyanGlow;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(64, 26, 8, 1.2 * Math.PI, 1.8 * Math.PI);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(64, 26, 14, 1.22 * Math.PI, 1.78 * Math.PI);
-        ctx.stroke();
-        drawSmile(68, 18, true);
+        drawPixelEye(20, 21, 7, 12);
+        drawPixelEye(44, 21, 7, 12);
+        ctx.fillStyle = cyanGlow;
+        ctx.fillRect(29, 9, 6, 2);
+        ctx.fillRect(27, 11, 2, 2);
+        ctx.fillRect(35, 11, 2, 2);
+        ctx.fillRect(31, 13, 2, 2);
+        drawPixelSmile(35, true);
         break;
       }
       case 'error': {
-        // Amber-cyan alert X X eyes & worried mouth
-        ctx.strokeStyle = amber;
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        for (const cx of [41, 87]) {
-          ctx.beginPath();
-          ctx.moveTo(cx - 8, 34);
-          ctx.lineTo(cx + 8, 50);
-          ctx.moveTo(cx + 8, 34);
-          ctx.lineTo(cx - 8, 50);
-          ctx.stroke();
+        ctx.fillStyle = amber;
+        for (const cx of [20, 44]) {
+          for (let d = -3; d <= 3; d += 1) {
+            ctx.fillRect(cx + d, 21 + d, 2, 2);
+            ctx.fillRect(cx + d, 21 - d, 2, 2);
+          }
         }
-        drawSmile(70, 20, false, amber);
+        drawPixelSmile(35, false, amber);
         break;
       }
       case 'roamer': {
-        // Sparkly explorer face
-        drawPixelEye(41, 40, 16, 26, '#5cf7ff');
-        drawPixelEye(87, 40, 16, 26, '#5cf7ff');
+        drawPixelEye(20, 20, 8, 13, '#5cf7ff');
+        drawPixelEye(44, 20, 8, 13, '#5cf7ff');
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(37, 32, 5, 5);
-        ctx.fillRect(83, 32, 5, 5);
-        drawSmile(66, 26, true, '#5cf7ff');
+        ctx.fillRect(18, 16, 2, 2);
+        ctx.fillRect(42, 16, 2, 2);
+        drawPixelSmile(34, true, '#5cf7ff');
         break;
       }
       case 'moving': {
-        drawPixelEye(41, 40, 15, 26);
-        drawPixelEye(87, 40, 15, 26);
-        drawSmile(66, 22, true);
+        drawPixelEye(20, 20, 7, 13);
+        drawPixelEye(44, 20, 7, 13);
+        drawPixelSmile(34, true);
         break;
       }
       case 'idle':
       default: {
-        drawPixelEye(41, 41, 14, 24);
-        drawPixelEye(87, 41, 14, 24);
-        drawSmile(67, 19, true);
+        drawPixelEye(20, 20, 7, 12);
+        drawPixelEye(44, 20, 7, 12);
+        drawPixelSmile(34, true);
         break;
       }
     }
@@ -410,7 +391,8 @@ export function createTerminalFaceTextureSet(): {
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
     texture.needsUpdate = true;
     return texture;
   };

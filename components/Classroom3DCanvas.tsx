@@ -51,6 +51,11 @@ import {
   SIM_MAX_AGENTS,
 } from '@/lib/classroom-3d-sim';
 import {
+  createPixelArtPostPipeline,
+  PIXEL_RENDER_HEIGHT,
+  PIXEL_RENDER_WIDTH,
+} from '@/lib/classroom-3d-pixel-pass';
+import {
   createTerminalFaceTextureSet,
   type TerminalFaceExpression,
 } from '@/lib/classroom-3d-textures';
@@ -328,11 +333,13 @@ export default function Classroom3DCanvas({
 }: Classroom3DCanvasProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [modelsLoaded, setModelsLoaded] = useState(false);
+  const [pixelStyle, setPixelStyle] = useState(true);
   const [roamActive, setRoamActive] = useState(false);
   const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
   const [followSelected, setFollowSelected] = useState(false);
   const [overlays, setOverlays] = useState<ProjectedOverlayItem[]>([]);
 
+  const pixelStyleRef = useRef(true);
   const roamActiveRef = useRef(false);
   const roamVariantRef = useRef<AgentCharacterVariant>('genderless');
   const followSelectedRef = useRef(false);
@@ -379,6 +386,13 @@ export default function Classroom3DCanvas({
   useEffect(() => {
     followSelectedRef.current = followSelected;
   }, [followSelected]);
+  useEffect(() => {
+    pixelStyleRef.current = pixelStyle;
+  }, [pixelStyle]);
+
+  const handleTogglePixelStyle = useCallback(() => {
+    setPixelStyle((current) => !current);
+  }, []);
 
   const handleToggleRoam = useCallback(() => {
     const next = !roamActiveRef.current;
@@ -432,7 +446,7 @@ export default function Classroom3DCanvas({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: false,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -452,6 +466,11 @@ export default function Classroom3DCanvas({
       'OC Kindergarten Three.js 3D 实时教室，支持拖拽旋转观察与 WASD 自由漫游',
     );
     container.appendChild(renderer.domElement);
+
+    const pixelPipeline = createPixelArtPostPipeline(
+      PIXEL_RENDER_WIDTH,
+      PIXEL_RENDER_HEIGHT,
+    );
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xe6f6ff);
@@ -813,7 +832,7 @@ export default function Classroom3DCanvas({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // Responsive ResizeObserver
+    // Responsive ResizeObserver (keep crisp 1:1 square art pixels at ~252px tall)
     const syncSize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -821,6 +840,9 @@ export default function Classroom3DCanvas({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
+      const pixelH = PIXEL_RENDER_HEIGHT;
+      const pixelW = Math.max(160, Math.round(pixelH * (w / h)));
+      pixelPipeline.setPixelSize(pixelW, pixelH);
     };
     syncSize();
     const resizeObserver = new ResizeObserver(syncSize);
@@ -1150,7 +1172,12 @@ export default function Classroom3DCanvas({
         }
       }
 
-      renderer.render(scene, camera);
+      if (pixelStyleRef.current) {
+        pixelPipeline.render(renderer, scene, camera);
+      } else {
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+      }
 
       // 9. Project floating 3D name tags & speech bubbles (throttled ~20 Hz for React efficiency)
       if (now - lastOverlaySync > 50) {
@@ -1232,6 +1259,7 @@ export default function Classroom3DCanvas({
       });
       templates.clear();
 
+      pixelPipeline.dispose();
       envRig.dispose();
       faceTextures.dispose();
       tileGeo.dispose();
@@ -1258,6 +1286,7 @@ export default function Classroom3DCanvas({
       className="classroom3DRoot"
       data-3d-ready={modelsLoaded ? 'true' : 'false'}
       data-3d-roaming={roamActive ? 'true' : 'false'}
+      data-3d-pixel={pixelStyle ? 'true' : 'false'}
     >
       <div className="classroom3DMount" ref={mountRef} />
 
@@ -1294,6 +1323,15 @@ export default function Classroom3DCanvas({
       </div>
 
       <div className="classroom3DHud" aria-label="3D 教室控制栏">
+        <button
+          type="button"
+          className={`classroom3DHudButton ${pixelStyle ? 'isActive' : ''}`}
+          onClick={handleTogglePixelStyle}
+          title="切换 2D 像素颗粒描边渲染 / 高清体素渲染"
+        >
+          {pixelStyle ? '像素描边：开' : '像素描边：关'}
+        </button>
+
         <button
           type="button"
           className={`classroom3DHudButton ${roamActive ? 'isActive' : ''}`}

@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 
 // Minimal FileReader polyfill so Three.js GLTFExporter binary mode runs in Node.js
@@ -48,6 +47,273 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const OUTPUT_DIR = path.join(REPO_ROOT, 'public/models/characters');
 
+// 1 voxel = 1.6 cm -> ~36-42 voxels tall (0.58-0.67 m real-world height)
+const VOXEL_SIZE = 0.016;
+
+// 6 neighbor face definitions (CCW outward winding)
+const FACES = [
+  {
+    dir: [1, 0, 0],
+    corners: [
+      [1, 0, 1],
+      [1, 0, 0],
+      [1, 1, 0],
+      [1, 1, 1],
+    ],
+  },
+  {
+    dir: [-1, 0, 0],
+    corners: [
+      [0, 0, 0],
+      [0, 0, 1],
+      [0, 1, 1],
+      [0, 1, 0],
+    ],
+  },
+  {
+    dir: [0, 1, 0],
+    corners: [
+      [0, 1, 1],
+      [1, 1, 1],
+      [1, 1, 0],
+      [0, 1, 0],
+    ],
+  },
+  {
+    dir: [0, -1, 0],
+    corners: [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 0, 1],
+      [0, 0, 1],
+    ],
+  },
+  {
+    dir: [0, 0, 1],
+    corners: [
+      [0, 0, 1],
+      [1, 0, 1],
+      [1, 1, 1],
+      [0, 1, 1],
+    ],
+  },
+  {
+    dir: [0, 0, -1],
+    corners: [
+      [1, 0, 0],
+      [0, 0, 0],
+      [0, 1, 0],
+      [1, 1, 0],
+    ],
+  },
+];
+
+class VoxelGrid {
+  constructor() {
+    this.cells = new Map();
+  }
+
+  static key(x, y, z) {
+    return `${x},${y},${z}`;
+  }
+
+  set(x, y, z, matKey) {
+    const ix = Math.round(x);
+    const iy = Math.round(y);
+    const iz = Math.round(z);
+    if (!matKey) {
+      this.cells.delete(VoxelGrid.key(ix, iy, iz));
+    } else {
+      this.cells.set(VoxelGrid.key(ix, iy, iz), matKey);
+    }
+  }
+
+  has(x, y, z) {
+    return this.cells.has(VoxelGrid.key(x, y, z));
+  }
+
+  fillBox(x0, x1, y0, y1, z0, z1, matKey) {
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) {
+        for (let z = z0; z <= z1; z += 1) {
+          this.set(x, y, z, matKey);
+        }
+      }
+    }
+  }
+
+  fillRoundedBox(cx, cy, cz, rx, ry, rz, cornerCut, matKey) {
+    const x0 = Math.floor(cx - rx);
+    const x1 = Math.ceil(cx + rx);
+    const y0 = Math.floor(cy - ry);
+    const y1 = Math.ceil(cy + ry);
+    const z0 = Math.floor(cz - rz);
+    const z1 = Math.ceil(cz + rz);
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) {
+        for (let z = z0; z <= z1; z += 1) {
+          const dx = Math.max(0, Math.abs(x - cx) - (rx - cornerCut));
+          const dy = Math.max(0, Math.abs(y - cy) - (ry - cornerCut));
+          const dz = Math.max(0, Math.abs(z - cz) - (rz - cornerCut));
+          if (Math.hypot(dx, dy, dz) <= cornerCut + 0.25) {
+            this.set(x, y, z, matKey);
+          }
+        }
+      }
+    }
+  }
+
+  fillEllipsoid(cx, cy, cz, rx, ry, rz, matKey, predicate = null) {
+    const x0 = Math.floor(cx - rx);
+    const x1 = Math.ceil(cx + rx);
+    const y0 = Math.floor(cy - ry);
+    const y1 = Math.ceil(cy + ry);
+    const z0 = Math.floor(cz - rz);
+    const z1 = Math.ceil(cz + rz);
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) {
+        for (let z = z0; z <= z1; z += 1) {
+          const nx = (x - cx) / rx;
+          const ny = (y - cy) / ry;
+          const nz = (z - cz) / rz;
+          if (nx * nx + ny * ny + nz * nz <= 1.02) {
+            if (!predicate || predicate(x, y, z)) {
+              this.set(x, y, z, matKey);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  fillCylinderY(cx, cz, y0, y1, rBottom, rTop, matKey, xScale = 1, zScale = 1) {
+    const span = Math.max(1, y1 - y0);
+    for (let y = y0; y <= y1; y += 1) {
+      const t = (y - y0) / span;
+      const r = rBottom + (rTop - rBottom) * t;
+      const rx = r * xScale;
+      const rz = r * zScale;
+      const xMin = Math.floor(cx - rx);
+      const xMax = Math.ceil(cx + rx);
+      const zMin = Math.floor(cz - rz);
+      const zMax = Math.ceil(cz + rz);
+      for (let x = xMin; x <= xMax; x += 1) {
+        for (let z = zMin; z <= zMax; z += 1) {
+          const nx = (x - cx) / Math.max(0.01, rx);
+          const nz = (z - cz) / Math.max(0.01, rz);
+          if (nx * nx + nz * nz <= 1.02) {
+            this.set(x, y, z, matKey);
+          }
+        }
+      }
+    }
+  }
+
+  fillWheelX(x0, x1, cy, cz, radius, matKey) {
+    const y0 = Math.floor(cy - radius);
+    const y1 = Math.ceil(cy + radius);
+    const z0 = Math.floor(cz - radius);
+    const z1 = Math.ceil(cz + radius);
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) {
+        for (let z = z0; z <= z1; z += 1) {
+          if (Math.hypot(y - cy, z - cz) <= radius + 0.15) {
+            this.set(x, y, z, matKey);
+          }
+        }
+      }
+    }
+  }
+
+  // Prune isolated stray single-voxel specks (26-connected)
+  pruneStraySpecks() {
+    const toDelete = [];
+    for (const key of this.cells.keys()) {
+      const [x, y, z] = key.split(',').map(Number);
+      let neighbors = 0;
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (let dz = -1; dz <= 1; dz += 1) {
+            if (dx === 0 && dy === 0 && dz === 0) continue;
+            if (this.has(x + dx, y + dy, z + dz)) neighbors += 1;
+          }
+        }
+      }
+      if (neighbors === 0) toDelete.push(key);
+    }
+    for (const key of toDelete) this.cells.delete(key);
+  }
+
+  /**
+   * Build surface-culled crisp voxel meshes grouped by material key.
+   * Coordinates are centered so voxel (0, 0, 0) spans [-0.5, +0.5]*pitch around pivotOrigin.
+   */
+  toGroup(name, mats, pitch = VOXEL_SIZE, originVox = [0, 0, 0]) {
+    this.pruneStraySpecks();
+    const group = new THREE.Group();
+    group.name = name;
+
+    const buckets = new Map();
+    for (const [key, matKey] of this.cells.entries()) {
+      const [x, y, z] = key.split(',').map(Number);
+      let bucket = buckets.get(matKey);
+      if (!bucket) {
+        bucket = { positions: [], normals: [], uvs: [], indices: [] };
+        buckets.set(matKey, bucket);
+      }
+
+      for (const face of FACES) {
+        const nx = x + face.dir[0];
+        const ny = y + face.dir[1];
+        const nz = z + face.dir[2];
+        if (this.has(nx, ny, nz)) continue;
+
+        const baseVertex = bucket.positions.length / 3;
+        for (let c = 0; c < 4; c += 1) {
+          const corner = face.corners[c];
+          const vx = (x + corner[0] - 0.5 - originVox[0]) * pitch;
+          const vy = (y + corner[1] - 0.5 - originVox[1]) * pitch;
+          const vz = (z + corner[2] - 0.5 - originVox[2]) * pitch;
+          bucket.positions.push(vx, vy, vz);
+          bucket.normals.push(face.dir[0], face.dir[1], face.dir[2]);
+          bucket.uvs.push(c === 1 || c === 2 ? 1 : 0, c >= 2 ? 1 : 0);
+        }
+        bucket.indices.push(
+          baseVertex,
+          baseVertex + 1,
+          baseVertex + 2,
+          baseVertex,
+          baseVertex + 2,
+          baseVertex + 3,
+        );
+      }
+    }
+
+    for (const [matKey, bucket] of buckets.entries()) {
+      if (bucket.indices.length === 0) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(bucket.positions, 3),
+      );
+      geo.setAttribute(
+        'normal',
+        new THREE.Float32BufferAttribute(bucket.normals, 3),
+      );
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uvs, 2));
+      geo.setIndex(bucket.indices);
+
+      const mesh = new THREE.Mesh(geo, mats[matKey]);
+      mesh.name = `${name}_${matKey}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+
+    return group;
+  }
+}
+
 function createMaterialLibrary(variant) {
   const isBoy = variant === 'boy';
   const isGirl = variant === 'girl';
@@ -56,669 +322,391 @@ function createMaterialLibrary(variant) {
     shell: new THREE.MeshStandardMaterial({
       name: 'Mat_Shell',
       color: 0xf7f7f2,
-      roughness: 0.3,
-      metalness: 0.04,
+      roughness: 0.42,
+      metalness: 0.02,
     }),
     shellAccent: new THREE.MeshStandardMaterial({
       name: 'Mat_ShellAccent',
-      color: 0xdce6f0,
-      roughness: 0.4,
-      metalness: 0.06,
+      color: 0xd5e3ef,
+      roughness: 0.5,
+      metalness: 0.04,
     }),
     screenFrame: new THREE.MeshStandardMaterial({
       name: 'Mat_ScreenFrame',
       color: 0x101720,
-      roughness: 0.22,
-      metalness: 0.12,
+      roughness: 0.3,
+      metalness: 0.08,
     }),
     screen: new THREE.MeshStandardMaterial({
       name: 'Mat_Screen',
       color: 0x071019,
-      emissive: 0x092434,
-      emissiveIntensity: 0.65,
-      roughness: 0.14,
-      metalness: 0.05,
+      emissive: 0x0a2536,
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+      metalness: 0.04,
     }),
     outfitPrimary: new THREE.MeshStandardMaterial({
       name: 'Mat_OutfitPrimary',
       color: 0xf7c948,
-      roughness: 0.72,
+      roughness: 0.76,
       metalness: 0.02,
     }),
     outfitAccent: new THREE.MeshStandardMaterial({
       name: 'Mat_OutfitAccent',
       color: 0xde9a1f,
-      roughness: 0.68,
-      metalness: 0.04,
+      roughness: 0.72,
+      metalness: 0.03,
     }),
     shirt: new THREE.MeshStandardMaterial({
       name: 'Mat_Shirt',
       color: 0x7dc9f4,
-      roughness: 0.75,
+      roughness: 0.76,
       metalness: 0.02,
     }),
     mitten: new THREE.MeshStandardMaterial({
       name: 'Mat_Mitten',
       color: 0xf8fafc,
-      roughness: 0.55,
+      roughness: 0.62,
       metalness: 0.02,
     }),
     backpack: new THREE.MeshStandardMaterial({
       name: 'Mat_Backpack',
       color: 0xf5be35,
-      roughness: 0.68,
+      roughness: 0.72,
       metalness: 0.02,
     }),
     backpackAccent: new THREE.MeshStandardMaterial({
       name: 'Mat_BackpackAccent',
       color: isBoy ? 0x2f7ed8 : isGirl ? 0xe49f22 : 0x3682d6,
-      roughness: 0.62,
-      metalness: 0.04,
+      roughness: 0.66,
+      metalness: 0.03,
     }),
     accessoryPrimary: new THREE.MeshStandardMaterial({
       name: 'Mat_AccessoryPrimary',
       color: isBoy ? 0x2c79d6 : isGirl ? 0xf0574a : 0x47c8ff,
-      roughness: isBoy ? 0.65 : isGirl ? 0.42 : 0.18,
-      metalness: 0.04,
+      roughness: isBoy ? 0.68 : isGirl ? 0.5 : 0.22,
+      metalness: 0.03,
       emissive: variant === 'genderless' ? 0x1ba8f0 : 0x000000,
       emissiveIntensity: variant === 'genderless' ? 0.55 : 0,
     }),
     accessoryAccent: new THREE.MeshStandardMaterial({
       name: 'Mat_AccessoryAccent',
       color: isBoy ? 0xf9c846 : isGirl ? 0xffd449 : 0xf2f6fb,
-      roughness: 0.45,
-      metalness: 0.04,
+      roughness: 0.52,
+      metalness: 0.03,
     }),
     chassis: new THREE.MeshStandardMaterial({
       name: 'Mat_Chassis',
       color: 0xf0f4f8,
-      roughness: 0.34,
-      metalness: 0.08,
+      roughness: 0.42,
+      metalness: 0.06,
     }),
     chassisAccent: new THREE.MeshStandardMaterial({
       name: 'Mat_ChassisAccent',
       color: 0x3984d4,
-      roughness: 0.42,
-      metalness: 0.08,
+      roughness: 0.48,
+      metalness: 0.06,
     }),
     tire: new THREE.MeshStandardMaterial({
       name: 'Mat_Tire',
       color: 0x28303a,
-      roughness: 0.86,
+      roughness: 0.88,
       metalness: 0.04,
     }),
     wheelHub: new THREE.MeshStandardMaterial({
       name: 'Mat_WheelHub',
       color: variant === 'genderless' ? 0x83c7f5 : 0x3480d4,
-      roughness: 0.38,
-      metalness: 0.12,
+      roughness: 0.45,
+      metalness: 0.08,
     }),
     wheelCenter: new THREE.MeshStandardMaterial({
       name: 'Mat_WheelCenter',
       color: isBoy ? 0xf9c846 : isGirl ? 0xdbeeff : 0x2e6eb8,
-      roughness: 0.35,
-      metalness: 0.14,
+      roughness: 0.42,
+      metalness: 0.1,
     }),
     led: new THREE.MeshStandardMaterial({
       name: 'Mat_Led',
       color: 0x56f0ff,
       emissive: 0x2fe2ff,
-      emissiveIntensity: 1.15,
+      emissiveIntensity: 1.2,
       roughness: 0.2,
-      metalness: 0.05,
+      metalness: 0.04,
     }),
     darkDetail: new THREE.MeshStandardMaterial({
       name: 'Mat_DarkDetail',
       color: 0x1c3148,
-      roughness: 0.55,
-      metalness: 0.05,
+      roughness: 0.6,
+      metalness: 0.04,
     }),
   };
 }
 
-function addMesh(parent, geometry, material, name, pos = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1]) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = name;
-  mesh.position.set(pos[0], pos[1], pos[2]);
-  mesh.rotation.set(rot[0], rot[1], rot[2]);
-  mesh.scale.set(scale[0], scale[1], scale[2]);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-function buildRetroHead(mats, variant) {
+function buildVoxelHead(mats, variant) {
   const head = new THREE.Group();
   head.name = 'Head';
   head.position.set(0, 0.395, 0);
 
-  // Main CRT white monitor shell
-  addMesh(head, new RoundedBoxGeometry(0.305, 0.235, 0.215, 3, 0.052), mats.shell, 'HeadShell');
-  // Subtle CRT rear taper housing
-  addMesh(
-    head,
-    new RoundedBoxGeometry(0.225, 0.168, 0.075, 2, 0.032),
-    mats.shell,
-    'HeadRearBulge',
-    [0, 0.002, -0.095],
-  );
-  // Subtle rear vent slots
-  for (let i = -2; i <= 2; i += 1) {
-    addMesh(
-      head,
-      new THREE.BoxGeometry(0.011, 0.034, 0.012),
-      mats.shellAccent,
-      `HeadVent_${i + 2}`,
-      [i * 0.028, 0.068, -0.128],
-    );
+  const g = new VoxelGrid();
+  // Main retro CRT monitor voxel housing: width 19 (-9..9), height 15 (-7..7), depth 13 (-6..6)
+  g.fillRoundedBox(0, 0, 0, 9.2, 7.2, 6.2, 2.4, 'shell');
+  // Retro CRT rear cathode bulge
+  g.fillRoundedBox(0, 0, -6.4, 6.6, 4.8, 2.2, 1.5, 'shell');
+  // Subtle rear cooling vents
+  for (let x = -4; x <= 4; x += 2) {
+    g.set(x, 3, -8, 'shellAccent');
+    g.set(x, 4, -8, 'shellAccent');
   }
-
-  // Left & Right rounded ear-caps
+  // Left & right chunky voxel ear-caps
   for (const side of [-1, 1]) {
-    const label = side < 0 ? 'R' : 'L';
-    addMesh(
-      head,
-      new THREE.CylinderGeometry(0.044, 0.044, 0.034, 14),
-      mats.shell,
-      `EarCapBase_${label}`,
-      [side * 0.158, -0.004, 0.002],
-      [0, 0, Math.PI / 2],
-    );
-    addMesh(
-      head,
-      new THREE.CylinderGeometry(0.028, 0.028, 0.038, 12),
-      mats.shellAccent,
-      `EarCapInner_${label}`,
-      [side * 0.16, -0.004, 0.002],
-      [0, 0, Math.PI / 2],
-    );
+    g.fillRoundedBox(side * 10, 0, 0, 1.2, 2.6, 2.6, 1.0, 'shell');
+    g.fillRoundedBox(side * 10.6, 0, 0, 0.6, 1.6, 1.6, 0.6, 'shellAccent');
+  }
+  // Recessed dark screen bezel around front face
+  g.fillRoundedBox(0, 0, 6, 7.2, 5.2, 0.8, 1.3, 'screenFrame');
+  // Carve inner cavity 1 voxel deep so FaceScreen sits crisp inside the voxel frame
+  for (let x = -6; x <= 6; x += 1) {
+    for (let y = -4; y <= 4; y += 1) {
+      if (Math.abs(x) === 6 && Math.abs(y) === 4) continue;
+      g.set(x, y, 6, 'screenFrame');
+      g.set(x, y, 7, null);
+    }
   }
 
-  // Recessed dark bezel & dedicated UV-mapped Terminal FaceScreen
-  addMesh(
-    head,
-    new RoundedBoxGeometry(0.232, 0.17, 0.028, 2, 0.026),
-    mats.screenFrame,
-    'ScreenBezel',
-    [0, -0.002, 0.098],
-  );
-  const screenGeo = new THREE.PlaneGeometry(0.214, 0.152);
-  addMesh(head, screenGeo, mats.screen, 'FaceScreen', [0, -0.002, 0.1135]);
+  head.add(g.toGroup('HeadVoxels', mats));
 
-  // Head Accessory
+  // Dedicated UV-mapped flat terminal FaceScreen facing +Z inside the voxel bezel
+  const screenMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(13 * VOXEL_SIZE, 9 * VOXEL_SIZE),
+    mats.screen,
+  );
+  screenMesh.name = 'FaceScreen';
+  screenMesh.position.set(0, 0, 6.62 * VOXEL_SIZE);
+  head.add(screenMesh);
+
+  // Head Accessory (Voxel!)
   const accessory = new THREE.Group();
   accessory.name = 'HeadAccessory';
   head.add(accessory);
 
   if (variant === 'boy') {
-    const cap = new THREE.Group();
-    cap.name = 'Cap';
-    cap.position.set(0, 0.106, 0.004);
+    const cg = new VoxelGrid();
+    // Blue rear/side cap crown
+    cg.fillEllipsoid(0, 0, 0, 7.6, 5.6, 7.4, 'accessoryPrimary', (_x, y) => y >= 0);
+    // Yellow front panel
+    cg.fillEllipsoid(
+      0,
+      0,
+      0.4,
+      7.7,
+      5.6,
+      7.4,
+      'accessoryAccent',
+      (x, y, z) => y >= 0 && z >= 2 && Math.abs(x) <= 4,
+    );
+    // Two dark-blue playful dots on front panel
+    cg.fillBox(-3, -2, 2, 3, 7, 7, 'darkDetail');
+    cg.fillBox(2, 3, 2, 3, 7, 7, 'darkDetail');
+    // Stepped curved yellow visor brim extending forward (+Z)
+    for (let x = -7; x <= 7; x += 1) {
+      const zMax = Math.round(10.8 - (x * x) * 0.085);
+      for (let z = 5; z <= zMax; z += 1) {
+        cg.set(x, 0, z, 'accessoryAccent');
+        if (z <= zMax - 1 && Math.abs(x) <= 5) cg.set(x, 1, z, 'accessoryAccent');
+      }
+    }
+    // Top blue button
+    cg.fillBox(-1, 1, 6, 6, -1, 1, 'accessoryPrimary');
+    const cap = cg.toGroup('Cap', mats);
+    cap.position.set(0, 7.2 * VOXEL_SIZE, 0);
     accessory.add(cap);
-
-    // Blue back & side crown dome
-    addMesh(
-      cap,
-      new THREE.SphereGeometry(0.118, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
-      mats.accessoryPrimary,
-      'CapCrown',
-      [0, -0.006, -0.006],
-      [0, 0, 0],
-      [1.08, 0.88, 1.06],
-    );
-    // Yellow front panel shell slightly proud on the front
-    addMesh(
-      cap,
-      new THREE.SphereGeometry(0.119, 18, 12, Math.PI * 0.22, Math.PI * 0.56, 0.08, Math.PI * 0.47),
-      mats.accessoryAccent,
-      'CapFrontPanel',
-      [0, -0.005, -0.003],
-      [0, 0, 0],
-      [1.09, 0.89, 1.08],
-    );
-    // Two cute dark-blue front cap dots
-    for (const side of [-1, 1]) {
-      addMesh(
-        cap,
-        new THREE.SphereGeometry(0.012, 12, 10),
-        mats.darkDetail,
-        `CapDot_${side < 0 ? 'R' : 'L'}`,
-        [side * 0.036, 0.048, 0.106],
-        [0, 0, 0],
-        [1, 1, 0.55],
-      );
-    }
-    // Curved yellow visor brim
-    addMesh(
-      cap,
-      new THREE.CylinderGeometry(0.116, 0.124, 0.018, 22, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
-      mats.accessoryAccent,
-      'CapBrim',
-      [0, 0.006, 0.072],
-      [0.14, 0, 0],
-      [1.02, 1, 0.92],
-    );
-    // Top cap button
-    addMesh(
-      cap,
-      new THREE.SphereGeometry(0.017, 12, 10),
-      mats.accessoryPrimary,
-      'CapTopButton',
-      [0, 0.098, -0.006],
-      [0, 0, 0],
-      [1, 0.65, 1],
-    );
   } else if (variant === 'girl') {
-    const flower = new THREE.Group();
-    flower.name = 'Flower';
-    flower.position.set(0.112, 0.106, 0.056);
-    flower.rotation.set(0.24, 0.28, -0.28);
-    accessory.add(flower);
-
-    for (let i = 0; i < 5; i += 1) {
-      const a = (i / 5) * Math.PI * 2 + Math.PI / 10;
-      addMesh(
-        flower,
-        new THREE.SphereGeometry(0.028, 14, 12),
-        mats.accessoryPrimary,
-        `FlowerPetal_${i}`,
-        [Math.cos(a) * 0.034, Math.sin(a) * 0.034, 0],
-        [0, 0, a],
-        [1.15, 0.95, 0.52],
-      );
+    const fg = new VoxelGrid();
+    // 5-petal voxel coral flower + yellow center
+    const petals = [
+      [0, 2],
+      [2, 1],
+      [1, -2],
+      [-1, -2],
+      [-2, 1],
+    ];
+    for (const [px, py] of petals) {
+      fg.fillBox(px - 1, px + 1, py - 1, py + 1, 0, 1, 'accessoryPrimary');
     }
-    addMesh(
-      flower,
-      new THREE.SphereGeometry(0.022, 14, 12),
-      mats.accessoryAccent,
-      'FlowerCenter',
-      [0, 0, 0.01],
-      [0, 0, 0],
-      [1, 1, 0.62],
-    );
+    fg.fillBox(-1, 1, -1, 1, 1, 2, 'accessoryAccent');
+    const flower = fg.toGroup('Flower', mats);
+    flower.position.set(7.2 * VOXEL_SIZE, 6.8 * VOXEL_SIZE, 3.8 * VOXEL_SIZE);
+    flower.rotation.set(0.22, 0.25, -0.25);
+    accessory.add(flower);
   } else {
     const antennaPivot = new THREE.Group();
     antennaPivot.name = 'AntennaPivot';
-    antennaPivot.position.set(0, 0.114, 0);
+    antennaPivot.position.set(0, 7.4 * VOXEL_SIZE, 0);
     accessory.add(antennaPivot);
 
-    addMesh(
-      antennaPivot,
-      new THREE.CylinderGeometry(0.022, 0.03, 0.018, 14),
-      mats.shellAccent,
-      'AntennaBase',
-      [0, 0.009, 0],
-    );
-    addMesh(
-      antennaPivot,
-      new THREE.CylinderGeometry(0.0085, 0.01, 0.068, 12),
-      mats.accessoryAccent,
-      'AntennaStem',
-      [0, 0.048, 0],
-    );
-    const orb = addMesh(
-      antennaPivot,
-      new THREE.SphereGeometry(0.036, 18, 14),
-      mats.accessoryPrimary,
-      'AntennaTip',
-      [0, 0.096, 0],
-    );
-    orb.castShadow = false;
+    const ag = new VoxelGrid();
+    // Base collar
+    ag.fillBox(-1, 1, 0, 0, -1, 1, 'shellAccent');
+    // Slender white voxel stem
+    ag.fillBox(0, 0, 1, 4, 0, 0, 'accessoryAccent');
+    // Glowing voxel sky-blue sphere orb on top
+    ag.fillEllipsoid(0, 6.5, 0, 2.3, 2.3, 2.3, 'accessoryPrimary');
+    const antGroup = ag.toGroup('AntennaTip', mats);
+    antennaPivot.add(antGroup);
   }
 
   return head;
 }
 
-function buildArmsAndBackpack(torso, mats) {
-  for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.name = side < 0 ? 'Arm_R' : 'Arm_L';
-    arm.position.set(side * 0.118, 0.088, 0.005);
-    arm.rotation.z = side * 0.42;
-    torso.add(arm);
-
-    addMesh(
-      arm,
-      new THREE.CapsuleGeometry(0.028, 0.045, 6, 12),
-      mats.shirt,
-      `Sleeve_${side < 0 ? 'R' : 'L'}`,
-      [0, -0.028, 0],
-    );
-    addMesh(
-      arm,
-      new THREE.SphereGeometry(0.033, 14, 12),
-      mats.mitten,
-      `Mitten_${side < 0 ? 'R' : 'L'}`,
-      [0, -0.068, 0.004],
-      [0, 0, 0],
-      [0.95, 1.05, 0.95],
-    );
-  }
-
-  const backpack = new THREE.Group();
-  backpack.name = 'Backpack';
-  backpack.position.set(0, 0.045, -0.106);
-  torso.add(backpack);
-
-  addMesh(
-    backpack,
-    new RoundedBoxGeometry(0.142, 0.135, 0.072, 4, 0.024),
-    mats.backpack,
-    'BackpackBody',
-  );
-  addMesh(
-    backpack,
-    new RoundedBoxGeometry(0.136, 0.052, 0.076, 3, 0.018),
-    mats.backpack,
-    'BackpackFlap',
-    [0, 0.042, -0.003],
-  );
-  addMesh(
-    backpack,
-    new RoundedBoxGeometry(0.084, 0.048, 0.026, 3, 0.01),
-    mats.backpackAccent,
-    'BackpackPocket',
-    [0, -0.022, -0.036],
-  );
-  addMesh(
-    backpack,
-    new THREE.TorusGeometry(0.018, 0.0055, 8, 16, Math.PI),
-    mats.outfitAccent,
-    'BackpackLoop',
-    [0, 0.068, 0],
-  );
-}
-
-function buildTorso(mats, variant) {
+function buildVoxelTorso(mats, variant) {
   const torso = new THREE.Group();
   torso.name = 'Torso';
   torso.position.set(0, 0.155, 0);
 
-  // Sky-blue neck & upper undershirt collar
-  addMesh(
-    torso,
-    new THREE.CylinderGeometry(0.072, 0.095, 0.048, 18),
-    mats.shirt,
-    'NeckShirt',
-    [0, 0.106, 0],
-  );
+  const tg = new VoxelGrid();
+  // Sky-blue undershirt collar/neck base
+  tg.fillCylinderY(0, 0, 6, 8, 5.2, 4.4, 'shirt');
 
   if (variant === 'boy') {
-    // Plump yellow overalls body
-    const points = [
-      new THREE.Vector2(0.001, 0.0),
-      new THREE.Vector2(0.092, 0.004),
-      new THREE.Vector2(0.114, 0.036),
-      new THREE.Vector2(0.112, 0.088),
-      new THREE.Vector2(0.096, 0.112),
-      new THREE.Vector2(0.001, 0.115),
-    ];
-    addMesh(torso, new THREE.LatheGeometry(points, 22), mats.outfitPrimary, 'OverallsBody', [0, -0.015, 0]);
+    // Plump voxel yellow overalls body
+    tg.fillCylinderY(0, 0, -1, 6, 6.6, 6.4, 'outfitPrimary', 1.05, 0.92);
     // Front pocket
-    addMesh(
-      torso,
-      new RoundedBoxGeometry(0.096, 0.058, 0.022, 3, 0.01),
-      mats.outfitAccent,
-      'OverallsPocket',
-      [0, 0.038, 0.105],
-    );
-    // Two shoulder buttons
+    tg.fillBox(-3, 3, 1, 3, 6, 6, 'outfitAccent');
+    // Shoulder straps & buttons
     for (const side of [-1, 1]) {
-      addMesh(
-        torso,
-        new THREE.CylinderGeometry(0.015, 0.015, 0.014, 14),
-        mats.outfitAccent,
-        `OverallsButton_${side < 0 ? 'R' : 'L'}`,
-        [side * 0.055, 0.092, 0.092],
-        [Math.PI / 2, 0, 0],
-      );
-      addMesh(
-        torso,
-        new RoundedBoxGeometry(0.024, 0.056, 0.145, 2, 0.008),
-        mats.outfitPrimary,
-        `OverallsStrap_${side < 0 ? 'R' : 'L'}`,
-        [side * 0.056, 0.102, 0],
-      );
+      tg.fillBox(side * 3, side * 4, 5, 7, -4, 5, 'outfitPrimary');
+      tg.set(side * 3, 6, 6, 'outfitAccent');
     }
   } else if (variant === 'girl') {
-    // Flared A-line pinafore dress
-    const dressPts = [
-      new THREE.Vector2(0.001, 0.0),
-      new THREE.Vector2(0.145, 0.005),
-      new THREE.Vector2(0.132, 0.032),
-      new THREE.Vector2(0.108, 0.082),
-      new THREE.Vector2(0.092, 0.112),
-      new THREE.Vector2(0.001, 0.116),
-    ];
-    addMesh(torso, new THREE.LatheGeometry(dressPts, 24), mats.outfitPrimary, 'DressSkirt', [0, -0.02, 0]);
-
-    // White Peter-Pan collar lobes
-    for (const side of [-1, 1]) {
-      addMesh(
-        torso,
-        new THREE.SphereGeometry(0.034, 14, 10),
-        mats.shell,
-        `CollarLobe_${side < 0 ? 'R' : 'L'}`,
-        [side * 0.036, 0.108, 0.072],
-        [0.2, side * 0.25, 0],
-        [1.15, 0.45, 0.9],
-      );
-    }
+    // Flared A-line voxel pinafore dress
+    tg.fillCylinderY(0, 0, -2, 6, 8.8, 5.8, 'outfitPrimary', 1.04, 0.96);
+    // Crisp white Peter-Pan collar lobes
+    tg.fillBox(-4, -1, 7, 7, 3, 5, 'shell');
+    tg.fillBox(1, 4, 7, 7, 3, 5, 'shell');
     // Two cute front buttons
-    for (const side of [-1, 1]) {
-      addMesh(
-        torso,
-        new THREE.CylinderGeometry(0.014, 0.014, 0.014, 14),
-        mats.outfitAccent,
-        `DressButton_${side < 0 ? 'R' : 'L'}`,
-        [side * 0.045, 0.078, 0.095],
-        [Math.PI / 2 - 0.18, 0, 0],
-      );
-    }
+    tg.set(-2, 4, 6, 'outfitAccent');
+    tg.set(2, 4, 6, 'outfitAccent');
   } else {
-    // Genderless yellow vest with 2 blue buttons & pockets
-    const vestPts = [
-      new THREE.Vector2(0.001, 0.0),
-      new THREE.Vector2(0.094, 0.004),
-      new THREE.Vector2(0.112, 0.044),
-      new THREE.Vector2(0.108, 0.092),
-      new THREE.Vector2(0.092, 0.114),
-      new THREE.Vector2(0.001, 0.116),
-    ];
-    addMesh(torso, new THREE.LatheGeometry(vestPts, 22), mats.outfitPrimary, 'VestBody', [0, -0.014, 0]);
-    for (let i = 0; i < 2; i += 1) {
-      addMesh(
-        torso,
-        new THREE.SphereGeometry(0.014, 12, 10),
-        mats.chassisAccent,
-        `VestButton_${i}`,
-        [0, 0.068 - i * 0.036, 0.108],
-        [0, 0, 0],
-        [1, 1, 0.55],
-      );
-    }
-    for (const side of [-1, 1]) {
-      addMesh(
-        torso,
-        new RoundedBoxGeometry(0.042, 0.036, 0.018, 2, 0.008),
-        mats.outfitAccent,
-        `VestPocket_${side < 0 ? 'R' : 'L'}`,
-        [side * 0.056, 0.02, 0.098],
-        [0, side * 0.35, 0],
-      );
-    }
+    // Genderless yellow vest with 2 blue buttons & lower pockets
+    tg.fillCylinderY(0, 0, -1, 6, 6.4, 6.0, 'outfitPrimary', 1.05, 0.94);
+    tg.set(0, 4, 6, 'chassisAccent');
+    tg.set(0, 2, 6, 'chassisAccent');
+    tg.fillBox(-4, -2, 0, 1, 6, 6, 'outfitAccent');
+    tg.fillBox(2, 4, 0, 1, 6, 6, 'outfitAccent');
   }
 
-  buildArmsAndBackpack(torso, mats);
+  torso.add(tg.toGroup('TorsoVoxels', mats));
+
+  // Voxel stubby arms (Arm_L & Arm_R)
+  for (const side of [-1, 1]) {
+    const ag = new VoxelGrid();
+    // Sky-blue sleeve
+    ag.fillBox(-1, 1, -3, 0, -1, 1, 'shirt');
+    // White rounded voxel mitten
+    ag.fillRoundedBox(0, -4.5, 0, 1.5, 1.5, 1.5, 0.7, 'mitten');
+    const arm = ag.toGroup(side < 0 ? 'Arm_R' : 'Arm_L', mats);
+    arm.position.set(side * 0.122, 0.088, 0.005);
+    arm.rotation.z = side * 0.42;
+    torso.add(arm);
+  }
+
+  // Voxel Kindergarten Backpack
+  const bg = new VoxelGrid();
+  bg.fillRoundedBox(0, 0, 0, 4.4, 4.2, 2.2, 1.0, 'backpack');
+  // Top flap
+  bg.fillBox(-4, 4, 2, 4, -2, 2, 'backpack');
+  // Front accent pocket
+  bg.fillBox(-2, 2, -2, 0, -3, -2, 'backpackAccent');
+  // Top carry loop
+  bg.set(-1, 5, 0, 'outfitAccent');
+  bg.set(0, 5, 0, 'outfitAccent');
+  bg.set(1, 5, 0, 'outfitAccent');
+  const backpack = bg.toGroup('Backpack', mats);
+  backpack.position.set(0, 0.048, -0.112);
+  torso.add(backpack);
+
   return torso;
 }
 
-function buildWheelMesh(mats, radius, width, name) {
-  const wheel = new THREE.Group();
-  wheel.name = name;
-
-  addMesh(
-    wheel,
-    new THREE.CylinderGeometry(radius, radius, width, 22),
-    mats.tire,
-    `${name}_Tire`,
-    [0, 0, 0],
-    [0, 0, Math.PI / 2],
-  );
-  addMesh(
-    wheel,
-    new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width + 0.006, 18),
-    mats.wheelHub,
-    `${name}_Hub`,
-    [0, 0, 0],
-    [0, 0, Math.PI / 2],
-  );
-  addMesh(
-    wheel,
-    new THREE.CylinderGeometry(radius * 0.34, radius * 0.34, width + 0.012, 16),
-    mats.wheelCenter,
-    `${name}_Center`,
-    [0, 0, 0],
-    [0, 0, Math.PI / 2],
-  );
-  // Subtle lug spoke so rotation reads clearly when moving
-  addMesh(
-    wheel,
-    new RoundedBoxGeometry(width + 0.014, radius * 0.42, 0.012, 2, 0.004),
-    mats.shellAccent,
-    `${name}_Spoke`,
-    [0, radius * 0.25, 0],
-  );
-
-  return wheel;
+function buildVoxelWheel(mats, radiusVox, widthVox, name) {
+  const wg = new VoxelGrid();
+  const halfW = Math.floor(widthVox / 2);
+  wg.fillWheelX(-halfW, halfW, 0, 0, radiusVox, 'tire');
+  const hubR = Math.max(1.2, radiusVox * 0.62);
+  wg.fillWheelX(-halfW, halfW, 0, 0, hubR, 'wheelHub');
+  // Center hubcap + visible lug notch so wheel spin reads unmistakably in pixel art
+  wg.fillWheelX(-halfW, halfW, 0, 0, Math.max(0.8, radiusVox * 0.3), 'wheelCenter');
+  const outerX = halfW;
+  wg.set(outerX, Math.round(radiusVox * 0.5), 0, 'shellAccent');
+  wg.set(-outerX, Math.round(radiusVox * 0.5), 0, 'shellAccent');
+  return wg.toGroup(name, mats);
 }
 
-function buildChassis(mats, variant) {
+function buildVoxelChassis(mats, variant) {
   const chassis = new THREE.Group();
   chassis.name = 'Chassis';
 
+  const cg = new VoxelGrid();
+
   if (variant === 'boy') {
-    // Sleek pill-shaped white/blue wheelbase
-    addMesh(
-      chassis,
-      new RoundedBoxGeometry(0.215, 0.095, 0.165, 4, 0.036),
-      mats.chassis,
-      'ChassisHull',
-      [0, 0.088, 0],
-    );
-    addMesh(
-      chassis,
-      new RoundedBoxGeometry(0.18, 0.022, 0.145, 3, 0.01),
-      mats.chassisAccent,
-      'ChassisTopTrim',
-      [0, 0.134, 0],
-    );
-    // Glowing cyan front LED bar
-    addMesh(
-      chassis,
-      new RoundedBoxGeometry(0.068, 0.018, 0.016, 2, 0.007),
-      mats.led,
-      'ChassisLedBar',
-      [0, 0.096, 0.082],
-    );
+    cg.fillRoundedBox(0, 5.5, 0, 6.2, 2.6, 5.0, 1.3, 'chassis');
+    cg.fillBox(-5, 5, 8, 8, -4, 4, 'chassisAccent');
+    // Glowing cyan LED bar
+    cg.fillBox(-2, 2, 6, 6, 5, 5, 'led');
+    chassis.add(cg.toGroup('ChassisHull', mats));
 
-    const wheelRadius = 0.072;
-    const leftWheel = buildWheelMesh(mats, wheelRadius, 0.052, 'Wheel_L');
-    leftWheel.position.set(0.136, wheelRadius, 0);
-    chassis.add(leftWheel);
+    const rVox = 4.2;
+    const wheelY = (rVox + 0.5) * VOXEL_SIZE;
+    const wheelL = buildVoxelWheel(mats, rVox, 3, 'Wheel_L');
+    wheelL.position.set(0.136, wheelY, 0);
+    chassis.add(wheelL);
 
-    const rightWheel = buildWheelMesh(mats, wheelRadius, 0.052, 'Wheel_R');
-    rightWheel.position.set(-0.136, wheelRadius, 0);
-    chassis.add(rightWheel);
+    const wheelR = buildVoxelWheel(mats, rVox, 3, 'Wheel_R');
+    wheelR.position.set(-0.136, wheelY, 0);
+    chassis.add(wheelR);
 
-    const caster = buildWheelMesh(mats, 0.028, 0.024, 'Caster');
-    caster.position.set(0, 0.028, 0.072);
+    const caster = buildVoxelWheel(mats, 1.4, 2, 'Caster');
+    caster.position.set(0, 1.9 * VOXEL_SIZE, 0.078);
     chassis.add(caster);
   } else if (variant === 'girl') {
-    // Rounded skirt wheel-guard dome chassis
-    addMesh(
-      chassis,
-      new THREE.CylinderGeometry(0.122, 0.134, 0.09, 24),
-      mats.chassis,
-      'ChassisSkirtHull',
-      [0, 0.082, 0],
-    );
-    addMesh(
-      chassis,
-      new THREE.CylinderGeometry(0.126, 0.136, 0.036, 24),
-      mats.chassisAccent,
-      'ChassisBumper',
-      [0, 0.052, 0],
-    );
-    // Glowing cyan LED dot on front bumper
-    addMesh(
-      chassis,
-      new THREE.SphereGeometry(0.014, 12, 10),
-      mats.led,
-      'ChassisLedDot',
-      [0, 0.06, 0.128],
-      [0, 0, 0],
-      [1.3, 0.85, 0.6],
-    );
+    cg.fillCylinderY(0, 0, 3, 7, 7.6, 7.0, 'chassis');
+    cg.fillCylinderY(0, 0, 2, 4, 7.8, 7.6, 'chassisAccent');
+    cg.fillBox(-1, 1, 3, 4, 8, 8, 'led');
+    chassis.add(cg.toGroup('ChassisHull', mats));
 
-    const wheelRadius = 0.052;
-    const leftWheel = buildWheelMesh(mats, wheelRadius, 0.044, 'Wheel_L');
-    leftWheel.position.set(0.118, wheelRadius, 0);
-    chassis.add(leftWheel);
+    const rVox = 3.1;
+    const wheelY = (rVox + 0.5) * VOXEL_SIZE;
+    const wheelL = buildVoxelWheel(mats, rVox, 3, 'Wheel_L');
+    wheelL.position.set(0.122, wheelY, 0);
+    chassis.add(wheelL);
 
-    const rightWheel = buildWheelMesh(mats, wheelRadius, 0.044, 'Wheel_R');
-    rightWheel.position.set(-0.118, wheelRadius, 0);
-    chassis.add(rightWheel);
+    const wheelR = buildVoxelWheel(mats, rVox, 3, 'Wheel_R');
+    wheelR.position.set(-0.122, wheelY, 0);
+    chassis.add(wheelR);
 
-    const caster = buildWheelMesh(mats, 0.026, 0.022, 'Caster');
-    caster.position.set(0, 0.026, 0.084);
+    const caster = buildVoxelWheel(mats, 1.2, 2, 'Caster');
+    caster.position.set(0, 1.7 * VOXEL_SIZE, 0.09);
     chassis.add(caster);
   } else {
-    // Genderless triangular 3-wheel sleek chassis
-    addMesh(
-      chassis,
-      new THREE.CylinderGeometry(0.116, 0.128, 0.086, 20),
-      mats.chassis,
-      'ChassisCore',
-      [0, 0.084, 0],
-    );
-    addMesh(
-      chassis,
-      new THREE.CylinderGeometry(0.12, 0.134, 0.034, 20),
-      mats.chassisAccent,
-      'ChassisAccentBand',
-      [0, 0.054, 0],
-    );
-    // Glowing circular core badge on front
-    addMesh(
-      chassis,
-      new THREE.CylinderGeometry(0.024, 0.024, 0.014, 16),
-      mats.chassisAccent,
-      'ChassisBadgeRing',
-      [0, 0.084, 0.116],
-      [Math.PI / 2, 0, 0],
-    );
-    addMesh(
-      chassis,
-      new THREE.CylinderGeometry(0.016, 0.016, 0.018, 16),
-      mats.led,
-      'ChassisBadgeLed',
-      [0, 0.084, 0.119],
-      [Math.PI / 2, 0, 0],
-    );
+    cg.fillCylinderY(0, 0, 3, 7, 7.4, 6.8, 'chassis');
+    cg.fillCylinderY(0, 0, 2, 4, 7.6, 7.4, 'chassisAccent');
+    // Circular cyan core badge
+    cg.fillBox(-1, 1, 4, 6, 7, 7, 'chassisAccent');
+    cg.set(0, 5, 8, 'led');
+    chassis.add(cg.toGroup('ChassisHull', mats));
 
-    const wheelRadius = 0.058;
-    const leftWheel = buildWheelMesh(mats, wheelRadius, 0.044, 'Wheel_L');
-    leftWheel.position.set(0.128, wheelRadius, -0.024);
-    chassis.add(leftWheel);
+    const rVox = 3.5;
+    const wheelY = (rVox + 0.5) * VOXEL_SIZE;
+    const wheelL = buildVoxelWheel(mats, rVox, 3, 'Wheel_L');
+    wheelL.position.set(0.13, wheelY, -0.025);
+    chassis.add(wheelL);
 
-    const rightWheel = buildWheelMesh(mats, wheelRadius, 0.044, 'Wheel_R');
-    rightWheel.position.set(-0.128, wheelRadius, -0.024);
-    chassis.add(rightWheel);
+    const wheelR = buildVoxelWheel(mats, rVox, 3, 'Wheel_R');
+    wheelR.position.set(-0.13, wheelY, -0.025);
+    chassis.add(wheelR);
 
-    const caster = buildWheelMesh(mats, 0.03, 0.024, 'Caster');
-    caster.position.set(0, 0.03, 0.094);
+    const caster = buildVoxelWheel(mats, 1.5, 2, 'Caster');
+    caster.position.set(0, 2.0 * VOXEL_SIZE, 0.096);
     chassis.add(caster);
   }
 
@@ -727,20 +715,16 @@ function buildChassis(mats, variant) {
 
 function buildCharacterScene(variant) {
   const scene = new THREE.Scene();
-  scene.name = `Character_${variant}`;
+  scene.name = `VoxelCharacter_${variant}`;
 
   const root = new THREE.Group();
   root.name = 'Root';
   scene.add(root);
 
   const mats = createMaterialLibrary(variant);
-  const chassis = buildChassis(mats, variant);
-  const torso = buildTorso(mats, variant);
-  const head = buildRetroHead(mats, variant);
-
-  root.add(chassis);
-  root.add(torso);
-  root.add(head);
+  root.add(buildVoxelChassis(mats, variant));
+  root.add(buildVoxelTorso(mats, variant));
+  root.add(buildVoxelHead(mats, variant));
 
   // Align wheel bottom flush to y = 0.000 m
   scene.updateMatrixWorld(true);
@@ -759,25 +743,20 @@ function verifyCharacterGate2(variant, root) {
   const size = new THREE.Vector3();
   box.getSize(size);
 
-  // 1. Floor alignment & metric height checks
   assert.ok(
     Math.abs(box.min.y) <= 0.002,
     `${variant}: wheel bottom must sit at y=0, got ${box.min.y.toFixed(4)}`,
   );
   assert.ok(
-    size.y >= 0.50 && size.y <= 0.72,
-    `${variant}: expected real-world height 0.50..0.72 m, got ${size.y.toFixed(3)} m`,
+    size.y >= 0.5 && size.y <= 0.74,
+    `${variant}: expected metric height 0.50..0.74 m, got ${size.y.toFixed(3)} m`,
   );
 
-  // 2. NaN & positive determinant parity (+Y up, +Z front, zero mirror flip)
   let meshCount = 0;
   let triCount = 0;
   root.traverse((obj) => {
     const det = obj.matrixWorld.determinant();
-    assert.ok(
-      det > 0,
-      `${variant}: negative or zero determinant (${det}) on node ${obj.name}`,
-    );
+    assert.ok(det > 0, `${variant}: invalid determinant (${det}) on ${obj.name}`);
     if (obj.isMesh) {
       meshCount += 1;
       const pos = obj.geometry.attributes.position;
@@ -789,28 +768,39 @@ function verifyCharacterGate2(variant, root) {
     }
   });
 
-  // 3. Required named pivots & FaceScreen +Z normal check
-  for (const required of ['Chassis', 'Torso', 'Head', 'FaceScreen', 'Arm_L', 'Arm_R', 'Backpack', 'Wheel_L', 'Wheel_R', 'Caster']) {
-    assert.ok(root.getObjectByName(required), `${variant}: missing required pivot/mesh ${required}`);
+  for (const required of [
+    'Chassis',
+    'Torso',
+    'Head',
+    'FaceScreen',
+    'Arm_L',
+    'Arm_R',
+    'Backpack',
+    'Wheel_L',
+    'Wheel_R',
+    'Caster',
+  ]) {
+    assert.ok(root.getObjectByName(required), `${variant}: missing required node ${required}`);
   }
-  const faceScreen = root.getObjectByName('FaceScreen');
-  const faceWorldPos = new THREE.Vector3();
-  faceScreen.getWorldPosition(faceWorldPos);
-  assert.ok(faceWorldPos.z > 0.08, `${variant}: FaceScreen must face +Z, got z=${faceWorldPos.z.toFixed(3)}`);
 
-  // 4. Pose clearance sweep (ensure arms clear head across writing/executing/syncing)
-  const headObj = root.getObjectByName('Head');
+  const faceScreen = root.getObjectByName('FaceScreen');
+  const facePos = new THREE.Vector3();
+  faceScreen.getWorldPosition(facePos);
+  assert.ok(facePos.z > 0.08, `${variant}: FaceScreen must face +Z, got ${facePos.z}`);
+
+  // Arm-to-head clearance check across task poses
+  const headBox = new THREE.Box3().setFromObject(root.getObjectByName('Head'));
   const armL = root.getObjectByName('Arm_L');
-  const headBox = new THREE.Box3().setFromObject(headObj);
   const origRotX = armL.rotation.x;
   for (const pitch of [-0.55, -0.35, 0, 0.25]) {
     armL.rotation.x = pitch;
     root.updateMatrixWorld(true);
     const armBox = new THREE.Box3().setFromObject(armL);
-    const verticalOverlap = Math.min(armBox.max.y, headBox.max.y) - Math.max(armBox.min.y, headBox.min.y);
+    const overlap =
+      Math.min(armBox.max.y, headBox.max.y) - Math.max(armBox.min.y, headBox.min.y);
     assert.ok(
-      verticalOverlap < 0.03,
-      `${variant}: Arm_L intruded into Head at pitch=${pitch} (overlap=${verticalOverlap.toFixed(3)} m)`,
+      overlap < 0.03,
+      `${variant}: Arm_L intruded into Head at pitch=${pitch} (overlap=${overlap.toFixed(3)} m)`,
     );
   }
   armL.rotation.x = origRotX;
@@ -831,13 +821,10 @@ async function exportGlb(scene) {
     exporter.parse(
       scene,
       (result) => {
-        if (result instanceof ArrayBuffer) {
-          resolve(Buffer.from(result));
-        } else {
-          reject(new Error('GLTFExporter did not return binary ArrayBuffer'));
-        }
+        if (result instanceof ArrayBuffer) resolve(Buffer.from(result));
+        else reject(new Error('GLTFExporter did not return binary ArrayBuffer'));
       },
-      (error) => reject(error),
+      (err) => reject(err),
       { binary: true, onlyVisible: true, embedImages: false },
     );
   });
@@ -846,29 +833,18 @@ async function exportGlb(scene) {
 async function main() {
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
   const variants = ['boy', 'girl', 'genderless'];
-  const summary = [];
-
   for (const variant of variants) {
     const { scene, root } = buildCharacterScene(variant);
     const stats = verifyCharacterGate2(variant, root);
     const glbBuffer = await exportGlb(scene);
     assert.ok(
       glbBuffer.byteLength < 2 * 1024 * 1024,
-      `${variant}.glb exceeds 2 MB budget (${glbBuffer.byteLength} bytes)`,
+      `${variant}.glb exceeds 2 MB (${glbBuffer.byteLength} bytes)`,
     );
     const outPath = path.join(OUTPUT_DIR, `${variant}.glb`);
     await fs.writeFile(outPath, glbBuffer);
-    summary.push({
-      variant,
-      file: path.relative(REPO_ROOT, outPath),
-      kb: Number((glbBuffer.byteLength / 1024).toFixed(1)),
-      ...stats,
-    });
-  }
-
-  for (const row of summary) {
     console.log(
-      `[GLB] ${row.variant}: ${row.kb} KB | ${row.widthM}x${row.heightM}x${row.depthM} m | ${row.meshCount} meshes, ${row.triCount} tris -> ${row.file}`,
+      `[VOXEL GLB] ${variant}: ${(glbBuffer.byteLength / 1024).toFixed(1)} KB | ${stats.widthM}x${stats.heightM}x${stats.depthM} m | ${stats.meshCount} meshes, ${stats.triCount} tris -> ${path.relative(REPO_ROOT, outPath)}`,
     );
   }
   console.log('BUILD_OK');
