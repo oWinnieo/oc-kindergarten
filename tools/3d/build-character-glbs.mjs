@@ -442,87 +442,153 @@ function createMaterialLibrary(variant) {
   };
 }
 
+// Exact steamed-bun ("馒头") dome profile helper used by head shell & snug cap fitting
+function bunHalfExtentsAtY(y) {
+  const rxMax = 9.5;
+  const rzMax = 7.4;
+  const yEquator = -1.4;
+  if (y >= yEquator) {
+    const u = (y - yEquator) / 10.6; // reaches apex smoothly around y = +9.2
+    if (u >= 1) return { rx: 0, rz: 0 };
+    const s = Math.pow(Math.max(0, 1 - Math.pow(u, 2.2)), 1 / 2.2);
+    return { rx: rxMax * s, rz: rzMax * s };
+  }
+  const d = (yEquator - y) / 5.0; // soft full cheeks curving into chin at y = -6
+  if (d >= 1) return { rx: 0, rz: 0 };
+  const s = Math.pow(Math.max(0, 1 - Math.pow(d, 3.0)), 1 / 3.0);
+  return { rx: rxMax * s, rz: rzMax * s };
+}
+
 function buildVoxelHead(mats, variant) {
   const head = new THREE.Group();
   head.name = 'Head';
-  head.position.set(0, 0.395, 0);
+  head.position.set(0, 0.382, 0);
 
   const g = new VoxelGrid();
-  // Main retro CRT monitor voxel housing: width 19 (-9..9), height 15 (-7..7), depth 13 (-6..6)
-  g.fillRoundedBox(0, 0, 0, 9.2, 7.2, 6.2, 2.4, 'shell');
-  // Retro CRT rear cathode bulge
-  g.fillRoundedBox(0, 0, -6.4, 6.6, 4.8, 2.2, 1.5, 'shell');
-  // Subtle rear cooling vents
-  for (let x = -4; x <= 4; x += 2) {
-    g.set(x, 3, -8, 'shellAccent');
-    g.set(x, 4, -8, 'shellAccent');
+
+  // 1. Plump steamed-bun ("馒头") domed white shell: wider soft cheeks below, smooth arched dome on top
+  for (let y = -6; y <= 9; y += 1) {
+    const { rx, rz } = bunHalfExtentsAtY(y);
+    if (rx < 0.5 || rz < 0.5) continue;
+    const xMax = Math.ceil(rx);
+    const zMax = Math.ceil(rz);
+    for (let x = -xMax; x <= xMax; x += 1) {
+      for (let z = -zMax; z <= zMax; z += 1) {
+        const nx = Math.abs(x) / rx;
+        const nz = Math.abs(z) / rz;
+        // Soft rounded superellipse (p = 2.4) -> plump steamed-bun silhouette with zero boxy corners
+        if (Math.pow(nx, 2.4) + Math.pow(nz, 2.4) <= 1.02) {
+          g.set(x, y, z, 'shell');
+        }
+      }
+    }
   }
-  // Left & right chunky voxel ear-caps
+
+  // 2. Signature cute rounded white/silver forehead pill detail above screen center (from 2D concept art)
+  for (let x = -1; x <= 1; x += 1) {
+    for (let y = 3; y <= 4; y += 1) {
+      const { rx, rz } = bunHalfExtentsAtY(y);
+      const nx = Math.abs(x) / Math.max(0.5, rx);
+      const zFront = Math.round(rz * Math.pow(Math.max(0, 1 - Math.pow(nx, 2.4)), 1 / 2.4));
+      g.set(x, y, zFront, 'shellAccent');
+    }
+  }
+
+  // 3. Left & right plump pill-shaped ear cushions sitting at cheek level
   for (const side of [-1, 1]) {
-    g.fillRoundedBox(side * 10, 0, 0, 1.2, 2.6, 2.6, 1.0, 'shell');
-    g.fillRoundedBox(side * 10.6, 0, 0, 0.6, 1.6, 1.6, 0.6, 'shellAccent');
+    g.fillRoundedBox(side * 10.0, -1.6, -0.2, 1.3, 2.5, 2.2, 1.1, 'shell');
+    g.fillRoundedBox(side * 10.7, -1.6, -0.2, 0.5, 1.5, 1.4, 0.5, 'shellAccent');
   }
-  // Recessed dark screen bezel around front face
-  g.fillRoundedBox(0, 0, 6, 7.2, 5.2, 0.8, 1.3, 'screenFrame');
-  // Carve inner cavity 1 voxel deep so FaceScreen sits crisp inside the voxel frame
+
+  // 4. Lower-centered rounded black terminal screen bezel nestled into the bun front
+  const screenCenterY = -1.6;
+  const screenFrontZ = 7;
+  for (let y = -5; y <= 2; y += 1) {
+    for (let x = -6; x <= 6; x += 1) {
+      const isOuterCorner = Math.abs(x) === 6 && (y === -5 || y === 2);
+      if (isOuterCorner) continue;
+      // Carve 1-voxel recessed dark bezel frame on the bun's front face
+      g.set(x, y, screenFrontZ - 1, 'screenFrame');
+      g.set(x, y, screenFrontZ, 'screenFrame');
+      g.set(x, y, screenFrontZ + 1, null);
+    }
+  }
+  // Smooth chin rim below screen so white lower lip wraps cleanly around the dark screen
   for (let x = -6; x <= 6; x += 1) {
-    for (let y = -4; y <= 4; y += 1) {
-      if (Math.abs(x) === 6 && Math.abs(y) === 4) continue;
-      g.set(x, y, 6, 'screenFrame');
-      g.set(x, y, 7, null);
+    if (Math.abs(x) <= 5) {
+      g.set(x, -6, screenFrontZ - 1, 'shell');
     }
   }
 
   head.add(g.toGroup('HeadVoxels', mats));
 
-  // Dedicated UV-mapped flat terminal FaceScreen facing +Z inside the voxel bezel
+  // Dedicated UV-mapped flat terminal FaceScreen facing +Z inside the rounded bun bezel
   const screenMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(13 * VOXEL_SIZE, 9 * VOXEL_SIZE),
+    new THREE.PlaneGeometry(11.6 * VOXEL_SIZE, 7.2 * VOXEL_SIZE),
     mats.screen,
   );
   screenMesh.name = 'FaceScreen';
-  screenMesh.position.set(0, 0, 6.62 * VOXEL_SIZE);
+  screenMesh.position.set(0, screenCenterY * VOXEL_SIZE, (screenFrontZ + 0.56) * VOXEL_SIZE);
   head.add(screenMesh);
 
-  // Head Accessory (Voxel!)
+  // 5. Head Accessory snugly fitted to the steamed-bun dome
   const accessory = new THREE.Group();
   accessory.name = 'HeadAccessory';
   head.add(accessory);
 
   if (variant === 'boy') {
     const cg = new VoxelGrid();
-    // Blue rear/side cap crown
-    cg.fillEllipsoid(0, 0, 0, 7.6, 5.6, 7.4, 'accessoryPrimary', (_x, y) => y >= 0);
-    // Yellow front panel
-    cg.fillEllipsoid(
-      0,
-      0,
-      0.4,
-      7.7,
-      5.6,
-      7.4,
-      'accessoryAccent',
-      (x, y, z) => y >= 0 && z >= 2 && Math.abs(x) <= 4,
-    );
-    // Two dark-blue playful dots on front panel
-    cg.fillBox(-3, -2, 2, 3, 7, 7, 'darkDetail');
-    cg.fillBox(2, 3, 2, 3, 7, 7, 'darkDetail');
-    // Stepped curved yellow visor brim extending forward (+Z)
-    for (let x = -7; x <= 7; x += 1) {
-      const zMax = Math.round(10.8 - (x * x) * 0.085);
-      for (let z = 5; z <= zMax; z += 1) {
-        cg.set(x, 0, z, 'accessoryAccent');
-        if (z <= zMax - 1 && Math.abs(x) <= 5) cg.set(x, 1, z, 'accessoryAccent');
+    // Hug the upper steamed-bun dome (y = 3..10) with a snug 1.5-voxel cap shell
+    for (let y = 3; y <= 10; y += 1) {
+      const { rx, rz } = bunHalfExtentsAtY(Math.min(8.8, y - 0.6));
+      const capRx = rx + 1.3;
+      const capRz = rz + 1.3;
+      const xMax = Math.ceil(capRx);
+      const zMax = Math.ceil(capRz);
+      for (let x = -xMax; x <= xMax; x += 1) {
+        for (let z = -zMax; z <= zMax; z += 1) {
+          const nx = Math.abs(x) / capRx;
+          const nz = Math.abs(z) / capRz;
+          const outer = Math.pow(nx, 2.3) + Math.pow(nz, 2.3);
+          if (outer > 1.04) continue;
+
+          // Keep interior hollow where it overlaps the head shell (except crown cap y >= 9)
+          const innerExt = bunHalfExtentsAtY(y);
+          if (y <= 8 && innerExt.rx > 0.5 && innerExt.rz > 0.5) {
+            const inx = Math.abs(x) / Math.max(0.5, innerExt.rx - 0.2);
+            const inz = Math.abs(z) / Math.max(0.5, innerExt.rz - 0.2);
+            if (Math.pow(inx, 2.4) + Math.pow(inz, 2.4) < 0.92) continue;
+          }
+
+          const isFrontPanel = z >= 1 && Math.abs(x) <= 4 && y <= 9;
+          cg.set(x, y, z, isFrontPanel ? 'accessoryAccent' : 'accessoryPrimary');
+        }
       }
     }
-    // Top blue button
-    cg.fillBox(-1, 1, 6, 6, -1, 1, 'accessoryPrimary');
+    // Two cute dark-blue cap dots on the yellow front panel
+    for (const dx of [-3, 2]) {
+      for (let y = 6; y <= 7; y += 1) {
+        const { rz } = bunHalfExtentsAtY(y - 0.6);
+        const zDot = Math.round(rz + 1.1);
+        cg.set(dx, y, zDot, 'darkDetail');
+        cg.set(dx + 1, y, zDot, 'darkDetail');
+      }
+    }
+    // Curved stepped yellow visor brim sweeping right above the screen (y = 3..4)
+    for (let x = -7; x <= 7; x += 1) {
+      const zMax = Math.round(11.4 - x * x * 0.09);
+      for (let z = 6; z <= zMax; z += 1) {
+        cg.set(x, 3, z, 'accessoryAccent');
+        if (z <= zMax - 1 && Math.abs(x) <= 5) cg.set(x, 4, z, 'accessoryAccent');
+      }
+    }
+    // Cute blue top button right at the bun apex
+    cg.fillBox(-1, 1, 11, 11, -1, 1, 'accessoryPrimary');
     const cap = cg.toGroup('Cap', mats);
-    cap.position.set(0, 7.2 * VOXEL_SIZE, 0);
     accessory.add(cap);
   } else if (variant === 'girl') {
     const fg = new VoxelGrid();
-    // 5-petal voxel coral flower + yellow center
+    // 5-petal coral-red voxel flower + yellow center nestled onto upper-right bun slope
     const petals = [
       [0, 2],
       [2, 1],
@@ -535,22 +601,19 @@ function buildVoxelHead(mats, variant) {
     }
     fg.fillBox(-1, 1, -1, 1, 1, 2, 'accessoryAccent');
     const flower = fg.toGroup('Flower', mats);
-    flower.position.set(7.2 * VOXEL_SIZE, 6.8 * VOXEL_SIZE, 3.8 * VOXEL_SIZE);
-    flower.rotation.set(0.22, 0.25, -0.25);
+    flower.position.set(6.0 * VOXEL_SIZE, 6.2 * VOXEL_SIZE, 4.6 * VOXEL_SIZE);
+    flower.rotation.set(-0.28, 0.42, -0.35);
     accessory.add(flower);
   } else {
     const antennaPivot = new THREE.Group();
     antennaPivot.name = 'AntennaPivot';
-    antennaPivot.position.set(0, 7.4 * VOXEL_SIZE, 0);
+    antennaPivot.position.set(0, 9.2 * VOXEL_SIZE, 0);
     accessory.add(antennaPivot);
 
     const ag = new VoxelGrid();
-    // Base collar
     ag.fillBox(-1, 1, 0, 0, -1, 1, 'shellAccent');
-    // Slender white voxel stem
     ag.fillBox(0, 0, 1, 4, 0, 0, 'accessoryAccent');
-    // Glowing voxel sky-blue sphere orb on top
-    ag.fillEllipsoid(0, 6.5, 0, 2.3, 2.3, 2.3, 'accessoryPrimary');
+    ag.fillEllipsoid(0, 6.3, 0, 2.2, 2.2, 2.2, 'accessoryPrimary');
     const antGroup = ag.toGroup('AntennaTip', mats);
     antennaPivot.add(antGroup);
   }

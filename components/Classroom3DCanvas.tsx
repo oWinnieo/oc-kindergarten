@@ -112,7 +112,9 @@ interface CharacterRigInstance {
   root: THREE.Group;
   chassis: THREE.Object3D | null;
   torso: THREE.Object3D | null;
+  torsoBaseY: number;
   head: THREE.Object3D | null;
+  headBaseY: number;
   armL: THREE.Object3D | null;
   armR: THREE.Object3D | null;
   wheelL: THREE.Object3D | null;
@@ -277,13 +279,18 @@ function instantiateCharacterRig(
   selectionRing.visible = false;
   root.add(selectionRing);
 
+  const torsoObj = root.getObjectByName('Torso') ?? null;
+  const headObj = root.getObjectByName('Head') ?? null;
+
   return {
     variant,
     appearancePreset: preset,
     root,
     chassis: root.getObjectByName('Chassis') ?? null,
-    torso: root.getObjectByName('Torso') ?? null,
-    head: root.getObjectByName('Head') ?? null,
+    torso: torsoObj,
+    torsoBaseY: torsoObj ? torsoObj.position.y : 0.155,
+    head: headObj,
+    headBaseY: headObj ? headObj.position.y : 0.382,
     armL: root.getObjectByName('Arm_L') ?? null,
     armR: root.getObjectByName('Arm_R') ?? null,
     wheelL: root.getObjectByName('Wheel_L') ?? null,
@@ -989,12 +996,12 @@ export default function Classroom3DCanvas({
         const phase = elapsedSec * 3.6 + slot * 1.3;
         const idleBob = Math.sin(phase) * 0.007;
         if (rig.torso) {
-          rig.torso.position.y = 0.155 + idleBob;
+          rig.torso.position.y = rig.torsoBaseY + idleBob;
           rig.torso.rotation.x = pitchTilt;
           rig.torso.rotation.z = rollTilt;
         }
         if (rig.head) {
-          rig.head.position.y = 0.395 + idleBob * 1.35;
+          rig.head.position.y = rig.headBaseY + idleBob * 1.35;
           rig.head.rotation.x = pitchTilt * 0.8 + (agent.taskState === 'writing' && !agent.moving ? 0.18 : 0);
           rig.head.rotation.z =
             rollTilt * 0.8 +
