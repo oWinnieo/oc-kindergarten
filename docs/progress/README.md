@@ -4,4 +4,4 @@
 
 ## 当前日志
 
-- [2026-11-29](./2026-11-29.md) — 写入 OpenClaw 开发与生产发布规范（`AGENTS.md` 与 `.agents/rules/openclaw-dev-prod-workflow.md`），建立 `docs/progress/` 日志机制，并修正 dev 仓库 SSH 推送远端。
+- [2026-11-29](./2026-11-29.md) — 写入 OpenClaw 开发与生产发布规范并建立 `docs/progress/` 日志机制；完成 OC Kindergarten Playable 3D 教室（3 个轮式角色 `.glb`、零分配 60Hz 物理内核、Three.js 3D 教室与首页 `2D / 3D` 切换及 WASD+Space 访客漫游）与 Zig WASM 迁移备忘文档。

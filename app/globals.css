@@ -3024,6 +3024,171 @@ button:focus-visible {
   box-shadow: 0 24px 80px rgba(38, 74, 92, 0.2);
 }
 
+.viewModeSwitcher {
+  position: absolute;
+  z-index: 18;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 253, 246, 0.92);
+  box-shadow: 0 8px 24px rgba(23, 50, 74, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.viewModeButton {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.2;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.viewModeButton:hover {
+  color: var(--ink);
+}
+
+.viewModeButton.isActive {
+  background: var(--ink);
+  color: #fff;
+}
+
+.sceneViewport.is3DView canvas.classroom3DCanvasElement {
+  image-rendering: auto;
+  cursor: grab;
+  touch-action: none;
+}
+
+.sceneViewport.is3DView canvas.classroom3DCanvasElement:active {
+  cursor: grabbing;
+}
+
+.classroom3DRoot,
+.classroom3DMount {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.classroom3DOverlayLayer {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.classroom3DNameTag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 132px;
+  padding: 2px 8px;
+  border: 1.5px solid var(--blue);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 12px rgba(23, 50, 74, 0.16);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.classroom3DNameTag.isSelected {
+  box-shadow: 0 0 0 2px rgba(41, 125, 182, 0.22), 0 6px 16px rgba(23, 50, 74, 0.22);
+}
+
+.classroom3DHud {
+  position: absolute;
+  z-index: 16;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.classroom3DHudButton {
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 999px;
+  padding: 7px 12px;
+  background: rgba(255, 253, 246, 0.92);
+  box-shadow: 0 6px 18px rgba(23, 50, 74, 0.14);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  backdrop-filter: blur(10px);
+}
+
+.classroom3DHudButton:hover {
+  background: #fff;
+}
+
+.classroom3DHudButton.isActive {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.classroom3DRoamHint {
+  position: absolute;
+  z-index: 16;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 12px;
+  background: rgba(23, 50, 74, 0.84);
+  color: #fffdf6;
+  font-size: 11px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
+
+.classroom3DTouchPad {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.classroom3DTouchPad button {
+  min-width: 30px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+
+.classroom3DTouchPad button.isJump {
+  background: var(--yellow);
+  color: var(--ink);
+  border-color: transparent;
+}
+
 .agentSpeechLayer {
   position: absolute;
   z-index: 4;
@@ -3457,6 +3622,45 @@ button:focus-visible {
 
   .canvasOnlyViewport {
     border-radius: 12px;
+  }
+
+  .viewModeSwitcher {
+    top: 8px;
+    left: 8px;
+    padding: 2px;
+  }
+
+  .viewModeButton {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .classroom3DHud {
+    right: 8px;
+    bottom: 8px;
+    gap: 4px;
+  }
+
+  .classroom3DHudButton {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .classroom3DRoamHint {
+    left: 8px;
+    bottom: 44px;
+    padding: 5px 8px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .classroom3DRoamHint > span {
+    display: none;
+  }
+
+  .classroom3DTouchPad {
+    display: inline-flex;
   }
 
   .agentSpeechBubble {

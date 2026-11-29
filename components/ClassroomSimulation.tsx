@@ -1,8 +1,10 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import {
   type FormEvent,
   type MouseEvent as ReactMouseEvent,
+  type MutableRefObject,
   useCallback,
   useEffect,
   useRef,
@@ -83,6 +85,15 @@ import berryGirlResearchingUrl from '@/assets/design/sprites/characters/v2/color
 import berryGirlSyncingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/syncing/girl-child-syncing-berry-v1-strip-48x64.png';
 import berryGirlWritingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/writing/girl-child-writing-berry-v1-strip-48x64.png';
 import AgentSpeechBubble from './AgentSpeechBubble';
+import type { Classroom3DAgentState } from './Classroom3DCanvas';
+
+const Classroom3DCanvas = dynamic(() => import('./Classroom3DCanvas'), {
+  ssr: false,
+  loading: () => <div className="sceneLoading">正在载入 3D 渲染引擎…</div>,
+});
+
+const VIEW_MODE_STORAGE_KEY = 'oc-kindergarten-view-mode';
+type SceneViewMode = '2d' | '3d';
 import { agentActionNotice } from '@/lib/agent-action-notice';
 import { agentRuntimeStateNotice } from '@/lib/agent-runtime-notice';
 import {
@@ -272,6 +283,7 @@ type ImageKey =
 interface AgentSpec {
   id: string;
   character: CharacterId;
+  appearancePreset: AgentAppearancePreset;
   name: string;
   role: string;
   color: string;
@@ -545,6 +557,7 @@ function profileToAgentSpec(profile: AgentProfile): AgentSpec {
   return {
     id: profile.agentId,
     character: profile.characterVariant,
+    appearancePreset: profile.appearancePreset,
     name: profile.displayName,
     role: profile.role ?? 'AI agent',
     color: profile.color ?? colorFromAgentId(profile.agentId),
@@ -732,6 +745,7 @@ function createAgents(profiles: readonly AgentProfile[]): RuntimeAgent[] {
 function updateAgentFromProfile(agent: RuntimeAgent, profile: AgentProfile) {
   const spec = profileToAgentSpec(profile);
   agent.character = spec.character;
+  agent.appearancePreset = spec.appearancePreset;
   agent.name = spec.name;
   agent.role = spec.role;
   agent.color = spec.color;
@@ -844,6 +858,43 @@ export default function ClassroomSimulation({
   const [adminToken, setAdminToken] = useState('');
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<SceneViewMode>('2d');
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const paramView = params.get('view');
+      if (paramView === '3d' || paramView === '2d') {
+        setViewMode(paramView);
+        return;
+      }
+      const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+      if (saved === '3d' || saved === '2d') {
+        setViewMode(saved);
+      }
+    } catch {
+      // Ignore storage restrictions in private browsing modes.
+    }
+  }, []);
+
+  const handleViewModeChange = useCallback((nextMode: SceneViewMode) => {
+    setViewMode(nextMode);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // Ignore storage quota / privacy errors.
+    }
+  }, []);
+
+  const handleFallbackTo2D = useCallback((reason: string) => {
+    setViewMode('2d');
+    setClassroomNotice(reason);
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, '2d');
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
 
   useEffect(() => {
     debugRef.current = debug;
@@ -1687,20 +1738,14 @@ export default function ClassroomSimulation({
     return () => window.clearInterval(timer);
   }, [autoMode, dispatchAgentEvent]);
 
+  // Shared view-agnostic A* waypoint movement loop (runs in both 2D and 3D modes)
   useEffect(() => {
-    if (!ready) return;
-    const canvas = canvasRef.current;
-    const images = imagesRef.current as Record<ImageKey, HTMLImageElement>;
-    if (!canvas) return;
-    const context = canvas.getContext('2d');
-    if (!context) return;
-
     let animationFrame = 0;
     let previousTime = performance.now();
     let previousUiUpdate = previousTime;
 
-    const render = (time: number) => {
-      const deltaSeconds = Math.min(0.05, (time - previousTime) / 1000);
+    const tick = (time: number) => {
+      const deltaSeconds = Math.min(0.05, Math.max(0, (time - previousTime) / 1000));
       previousTime = time;
 
       for (const agent of agentsRef.current) {
@@ -1739,6 +1784,29 @@ export default function ClassroomSimulation({
         }
       }
 
+      if (time - previousUiUpdate > 160) {
+        setAgentViews(toAgentViews(agentsRef.current));
+        previousUiUpdate = time;
+      }
+      animationFrame = window.requestAnimationFrame(tick);
+    };
+
+    animationFrame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(animationFrame);
+  }, []);
+
+  // 2D pixel-art canvas renderer (active only in 2D mode)
+  useEffect(() => {
+    if (!ready || viewMode !== '2d') return;
+    const canvas = canvasRef.current;
+    const images = imagesRef.current as Record<ImageKey, HTMLImageElement>;
+    if (!canvas) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+
+    let animationFrame = 0;
+
+    const render = (time: number) => {
       context.clearRect(0, 0, WORLD_SIZE.width, WORLD_SIZE.height);
       context.imageSmoothingEnabled = false;
       context.drawImage(images.foundation, 0, 0);
@@ -1873,16 +1941,12 @@ export default function ClassroomSimulation({
       );
       for (const { agent } of nameTagLayers) drawAgentNameTag(context, agent);
 
-      if (time - previousUiUpdate > 160) {
-        setAgentViews(toAgentViews(agentsRef.current));
-        previousUiUpdate = time;
-      }
       animationFrame = window.requestAnimationFrame(render);
     };
 
     animationFrame = window.requestAnimationFrame(render);
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [ready]);
+  }, [ready, viewMode]);
 
   const closeAdminPanel = useCallback(() => {
     setAdminPanelOpen(false);
@@ -2014,6 +2078,48 @@ export default function ClassroomSimulation({
     }
   };
 
+  const handleSelectAgentById = useCallback(
+    (agentId: string) => {
+      const clickedAgent = agentsRef.current.find(
+        (agent) => agent.id === agentId && agent.visible,
+      );
+      if (!clickedAgent) return;
+      selectedAgentIdRef.current = agentId;
+      setSelectedAgentId(agentId);
+      if (isAdmin && adminPanelOpen) {
+        setSceneActionStatus(`${clickedAgent.name} 已成为场景操作对象`);
+      }
+    },
+    [adminPanelOpen, isAdmin],
+  );
+
+  const handleTriggerPropAction = useCallback(
+    async (actionState: AgentTaskState) => {
+      if (!isAdmin || !adminPanelOpen || presenceTransition !== null) return;
+      const selectedAgent = agentsRef.current.find(
+        (agent) => agent.id === selectedAgentIdRef.current && agent.visible,
+      );
+      const targetAgent =
+        selectedAgent ?? agentsRef.current.find((agent) => agent.visible);
+      if (!targetAgent) {
+        setSceneActionStatus('目前没有已入场的 Agent 可接收场景指令');
+        return;
+      }
+      setAutoMode(false);
+      try {
+        await publishAdminAction(targetAgent.id, actionState);
+        setSceneActionStatus(
+          `已让 ${targetAgent.name} 前往${STATE_CONFIG[actionState].location}`,
+        );
+      } catch (error) {
+        setSceneActionStatus(
+          error instanceof Error ? error.message : '场景行为指令发送失败',
+        );
+      }
+    },
+    [adminPanelOpen, isAdmin, presenceTransition, publishAdminAction],
+  );
+
   const handleCanvasClick = async (event: ReactMouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas || !ready) return;
@@ -2061,14 +2167,7 @@ export default function ClassroomSimulation({
       characterLayers,
     );
     if (clickedAgentId) {
-      const clickedAgent = visibleAgents.find(
-        (agent) => agent.id === clickedAgentId,
-      );
-      selectedAgentIdRef.current = clickedAgentId;
-      setSelectedAgentId(clickedAgentId);
-      if (clickedAgent && isAdmin && adminPanelOpen) {
-        setSceneActionStatus(`${clickedAgent.name} 已成为场景操作对象`);
-      }
+      handleSelectAgentById(clickedAgentId);
       return;
     }
 
@@ -2083,28 +2182,7 @@ export default function ClassroomSimulation({
           y <= candidate.y + candidate.height,
       );
     if (!prop) return;
-
-    const selectedAgent = agentsRef.current.find(
-      (agent) => agent.id === selectedAgentId && agent.visible,
-    );
-    const targetAgent =
-      selectedAgent ?? agentsRef.current.find((agent) => agent.visible);
-    if (!targetAgent) {
-      setSceneActionStatus('目前没有已入场的 Agent 可接收场景指令');
-      return;
-    }
-
-    setAutoMode(false);
-    try {
-      await publishAdminAction(targetAgent.id, prop.actionState);
-      setSceneActionStatus(
-        `已让 ${targetAgent.name} 前往${STATE_CONFIG[prop.actionState].location}`,
-      );
-    } catch (error) {
-      setSceneActionStatus(
-        error instanceof Error ? error.message : '场景行为指令发送失败',
-      );
-    }
+    await handleTriggerPropAction(prop.actionState);
   };
 
   const reset = () => {
@@ -2215,34 +2293,76 @@ export default function ClassroomSimulation({
   return (
     <section className="canvasWorkspace" aria-label="OC Kindergarten 实时场景">
       <div className="classroomStage">
-        <div className="sceneViewport canvasOnlyViewport">
-          <canvas
-            ref={canvasRef}
-            width={WORLD_SIZE.width}
-            height={WORLD_SIZE.height}
-            onClick={(event) => void handleCanvasClick(event)}
-            className={agentViews.some((agent) => agent.visible) || (isAdmin && adminPanelOpen) ? 'isSceneInteractive' : ''}
-            data-selected-agent={selectedAgentView?.id ?? ''}
-            aria-label="动态注册的 AI agent 从教室入口入场，并在不同功能区之间移动的实时场景"
-          />
-          <div className="agentSpeechLayer" aria-live="polite">
-            {agentViews.flatMap((agent) => {
-              const speech = agentSpeech[agent.id];
-              if (!agent.visible || !speech) return [];
-              return [
-                <AgentSpeechBubble
-                  key={`${agent.id}:${speech.eventId}`}
-                  agentName={agent.name}
-                  content={speech.content}
-                  accentColor={agent.color}
-                  xPercent={(agent.x / WORLD_SIZE.width) * 100}
-                  yPercent={((agent.y - 86) / WORLD_SIZE.height) * 100}
-                />,
-              ];
-            })}
+        <div
+          className={`sceneViewport canvasOnlyViewport ${viewMode === '3d' ? 'is3DView' : ''}`}
+          data-view-mode={viewMode}
+        >
+          <div className="viewModeSwitcher" role="tablist" aria-label="教室视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === '2d'}
+              className={`viewModeButton ${viewMode === '2d' ? 'isActive' : ''}`}
+              onClick={() => handleViewModeChange('2d')}
+              title="轻量 2D 像素教室（低带宽与低配置设备推荐）"
+            >
+              2D 像素
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={viewMode === '3d'}
+              className={`viewModeButton ${viewMode === '3d' ? 'isActive' : ''}`}
+              onClick={() => handleViewModeChange('3d')}
+              title="Three.js 立体 3D 教室（支持 360° 观察与 WASD 漫游）"
+            >
+              3D 教室
+            </button>
           </div>
-          {!ready && !loadError && (
-            <div className="sceneLoading">正在载入运行时资源…</div>
+
+          {viewMode === '2d' ? (
+            <>
+              <canvas
+                ref={canvasRef}
+                width={WORLD_SIZE.width}
+                height={WORLD_SIZE.height}
+                onClick={(event) => void handleCanvasClick(event)}
+                className={agentViews.some((agent) => agent.visible) || (isAdmin && adminPanelOpen) ? 'isSceneInteractive' : ''}
+                data-selected-agent={selectedAgentView?.id ?? ''}
+                aria-label="动态注册的 AI agent 从教室入口入场，并在不同功能区之间移动的实时场景"
+              />
+              <div className="agentSpeechLayer" aria-live="polite">
+                {agentViews.flatMap((agent) => {
+                  const speech = agentSpeech[agent.id];
+                  if (!agent.visible || !speech) return [];
+                  return [
+                    <AgentSpeechBubble
+                      key={`${agent.id}:${speech.eventId}`}
+                      agentName={agent.name}
+                      content={speech.content}
+                      accentColor={agent.color}
+                      xPercent={(agent.x / WORLD_SIZE.width) * 100}
+                      yPercent={((agent.y - 86) / WORLD_SIZE.height) * 100}
+                    />,
+                  ];
+                })}
+              </div>
+              {!ready && !loadError && (
+                <div className="sceneLoading">正在载入运行时资源…</div>
+              )}
+            </>
+          ) : (
+            <Classroom3DCanvas
+              agentsRef={agentsRef as MutableRefObject<Classroom3DAgentState[]>}
+              doorRef={doorRef}
+              debugRef={debugRef}
+              selectedAgentId={selectedAgentView?.id ?? ''}
+              agentSpeech={agentSpeech}
+              canInteractProps={isAdmin && adminPanelOpen && presenceTransition === null}
+              onSelectAgent={handleSelectAgentById}
+              onTriggerPropAction={(state) => void handleTriggerPropAction(state)}
+              onFallbackTo2D={handleFallbackTo2D}
+            />
           )}
           {loadError && <div className="sceneLoading sceneError">{loadError}</div>}
         </div>

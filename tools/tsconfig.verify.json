@@ -23,6 +23,7 @@
     "./verify-agent-activity.ts",
     "./verify-agent-moments.ts",
     "./verify-capacity-stress.ts",
-    "./verify-scene-agent-selection.ts"
+    "./verify-scene-agent-selection.ts",
+    "./verify-classroom-3d-sim.ts"
   ]
 }
