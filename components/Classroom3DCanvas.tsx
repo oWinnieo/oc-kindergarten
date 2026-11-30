@@ -228,6 +228,20 @@ function applyColorwayToRig(
       default:
         break;
     }
+    // Gentle self-lit pastel fill so white shell & yellow outfits stay crisp and never turn muddy grey
+    if (
+      mat.name !== 'Mat_Screen' &&
+      mat.name !== 'Mat_ScreenFrame' &&
+      mat.name !== 'Mat_Led' &&
+      mat.name !== 'Mat_Tire' &&
+      mat.name !== 'Mat_DarkDetail' &&
+      !(variant === 'genderless' && mat.name === 'Mat_AccessoryPrimary')
+    ) {
+      mat.emissive.copy(mat.color);
+      mat.emissiveIntensity = mat.name === 'Mat_Shell' || mat.name === 'Mat_Mitten' ? 0.16 : 0.12;
+      mat.roughness = Math.max(0.58, mat.roughness);
+      mat.metalness = 0.0;
+    }
   });
 }
 
@@ -245,8 +259,9 @@ function instantiateCharacterRig(
   root.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
+    // Cast clean ground/table shadows, but disable voxel self-shadowing to eliminate shadow acne blotches
     mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.receiveShadow = false;
     mesh.userData.agentId = agentId;
 
     if (!Array.isArray(mesh.material)) {
@@ -340,13 +355,13 @@ export default function Classroom3DCanvas({
 }: Classroom3DCanvasProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [modelsLoaded, setModelsLoaded] = useState(false);
-  const [pixelStyle, setPixelStyle] = useState(true);
+  const [pixelStyle, setPixelStyle] = useState(false);
   const [roamActive, setRoamActive] = useState(false);
   const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
   const [followSelected, setFollowSelected] = useState(false);
   const [overlays, setOverlays] = useState<ProjectedOverlayItem[]>([]);
 
-  const pixelStyleRef = useRef(true);
+  const pixelStyleRef = useRef(false);
   const roamActiveRef = useRef(false);
   const roamVariantRef = useRef<AgentCharacterVariant>('genderless');
   const followSelectedRef = useRef(false);
@@ -453,7 +468,7 @@ export default function Classroom3DCanvas({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: false,
+        antialias: true,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -516,11 +531,11 @@ export default function Classroom3DCanvas({
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('end', onControlEnd);
 
-    // Warm sunny kindergarten lighting
-    const hemiLight = new THREE.HemisphereLight(0xd9f2ff, 0xecd3ad, 0.92);
+    // Soft, bright pastel kindergarten lighting (high diffuse lift so voxels look crisp & clean)
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0xfff0d6, 1.32);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff5e0, 2.05);
+    const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.38);
     sunLight.position.set(4.8, 7.6, 5.2);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
@@ -530,11 +545,13 @@ export default function Classroom3DCanvas({
     sunLight.shadow.camera.right = 5.2;
     sunLight.shadow.camera.top = 3.8;
     sunLight.shadow.camera.bottom = -3.8;
-    sunLight.shadow.bias = -0.00045;
+    sunLight.shadow.bias = -0.0003;
+    sunLight.shadow.normalBias = 0.025;
+    sunLight.shadow.radius = 2.5;
     scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight(0xd2edff, 0.55);
-    fillLight.position.set(-4.5, 3.2, 3.6);
+    const fillLight = new THREE.DirectionalLight(0xdff3ff, 0.72);
+    fillLight.position.set(-4.5, 3.6, 4.2);
     scene.add(fillLight);
 
     // Build classroom room + 8 interactive furniture pieces
@@ -1334,9 +1351,9 @@ export default function Classroom3DCanvas({
           type="button"
           className={`classroom3DHudButton ${pixelStyle ? 'isActive' : ''}`}
           onClick={handleTogglePixelStyle}
-          title="切换 2D 像素颗粒描边渲染 / 高清体素渲染"
+          title="切换高清抗锯齿体素 / 干净像素外轮廓模式"
         >
-          {pixelStyle ? '像素描边：开' : '像素描边：关'}
+          {pixelStyle ? '像素轮廓：开' : '高清体素'}
         </button>
 
         <button

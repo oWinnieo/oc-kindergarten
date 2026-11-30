@@ -588,21 +588,18 @@ function buildVoxelHead(mats, variant) {
     accessory.add(cap);
   } else if (variant === 'girl') {
     const fg = new VoxelGrid();
-    // 5-petal coral-red voxel flower + yellow center nestled onto upper-right bun slope
-    const petals = [
-      [0, 2],
-      [2, 1],
-      [1, -2],
-      [-1, -2],
-      [-2, 1],
-    ];
-    for (const [px, py] of petals) {
-      fg.fillBox(px - 1, px + 1, py - 1, py + 1, 0, 1, 'accessoryPrimary');
+    // 5 clearly separated coral-red petals around a sunny-yellow center (finer voxel pitch for crisp flower)
+    const flowerPitch = VOXEL_SIZE * 0.72;
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * Math.PI * 2 + Math.PI / 10;
+      const cx = Math.cos(a) * 2.9;
+      const cy = Math.sin(a) * 2.9;
+      fg.fillEllipsoid(cx, cy, 0, 1.45, 1.45, 0.9, 'accessoryPrimary');
     }
-    fg.fillBox(-1, 1, -1, 1, 1, 2, 'accessoryAccent');
-    const flower = fg.toGroup('Flower', mats);
-    flower.position.set(6.0 * VOXEL_SIZE, 6.2 * VOXEL_SIZE, 4.6 * VOXEL_SIZE);
-    flower.rotation.set(-0.28, 0.42, -0.35);
+    fg.fillEllipsoid(0, 0, 0.8, 1.35, 1.35, 0.9, 'accessoryAccent');
+    const flower = fg.toGroup('Flower', mats, flowerPitch);
+    flower.position.set(6.0 * VOXEL_SIZE, 6.2 * VOXEL_SIZE, 4.7 * VOXEL_SIZE);
+    flower.rotation.set(-0.28, 0.42, -0.25);
     accessory.add(flower);
   } else {
     const antennaPivot = new THREE.Group();

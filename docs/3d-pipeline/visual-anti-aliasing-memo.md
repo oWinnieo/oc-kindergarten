@@ -1,6 +1,6 @@
 # 备忘：3D 教室去锯齿与视觉质感优化方案
 
-> **文档状态**：待用户拍板后实施（基于提交 `cf912d8` 的线上真机体验复盘）
+> **文档状态**：已于 2026-11-30 按「方案一（默认高清 MSAA 抗锯齿体素手办 + 角色关闭自接收阴影去脏提亮）+ 方案二（升级版无内噪 `640×360` 可选像素外轮廓）」落地实施；方案三仍作为未来可选风格留存。
 > **记录日期**：2026-11-29
 > **关联文档**：[`oc-kindergarten-playable-3d-instructions.md`](./oc-kindergarten-playable-3d-instructions.md)、[`zig-wasm-migration-memo.md`](./zig-wasm-migration-memo.md)
 
