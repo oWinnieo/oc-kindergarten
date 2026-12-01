@@ -12,7 +12,7 @@
 - `sprites/characters/v2/ai-agent-child-boy/`：男孩静态图、idle、moving 与任务动作。
 - `sprites/characters/v2/ai-agent-child-girl/`：女孩静态图、idle、moving 与任务动作。
 - `sprites/characters/v2/ai-agent-child-genderless/`：无性别孩子静态图、idle、moving 与任务动作。
-- `sprites/characters/v2/ai-agent-child-rabbit/`：纯毛绒小兔子静态图与后续动作精灵（Phase 2 推进中）。
+- `sprites/characters/v2/ai-agent-child-rabbit/`：纯毛绒小兔子完整 56 帧（`static`、`idle`、8 方向 `moving`、5 类任务动作），配合 `lib/rabbit-appearance.ts` 统一配置在 2D/3D 运行时实时染为温和肉粉红（`classic`）。
 - `sprites/characters/v2/trio/`：三人同框静态图和同步 idle 预览。
 
 ## Sprite Conventions

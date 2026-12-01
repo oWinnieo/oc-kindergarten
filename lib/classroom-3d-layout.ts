@@ -197,6 +197,18 @@ export const CHARACTER_3D_COLORWAYS: Record<
       wheelHub: '#83c7f5',
       wheelCenter: '#2e6eb8',
     },
+    rabbit: {
+      outfitPrimary: '#f3d2cc',
+      outfitAccent: '#fdf5f1',
+      shirt: '#fdf5f1',
+      backpack: '#f3d2cc',
+      backpackAccent: '#d88e94',
+      accessoryPrimary: '#e0342e',
+      accessoryAccent: '#fdf5f1',
+      chassisAccent: '#d88e94',
+      wheelHub: '#f3d2cc',
+      wheelCenter: '#d88e94',
+    },
   },
   meadow: {
     boy: {
@@ -234,6 +246,18 @@ export const CHARACTER_3D_COLORWAYS: Record<
       chassisAccent: '#3d9685',
       wheelHub: '#86decb',
       wheelCenter: '#2f776a',
+    },
+    rabbit: {
+      outfitPrimary: '#f3d2cc',
+      outfitAccent: '#fdf5f1',
+      shirt: '#fdf5f1',
+      backpack: '#f3d2cc',
+      backpackAccent: '#d88e94',
+      accessoryPrimary: '#e0342e',
+      accessoryAccent: '#fdf5f1',
+      chassisAccent: '#d88e94',
+      wheelHub: '#f3d2cc',
+      wheelCenter: '#d88e94',
     },
   },
   berry: {
@@ -273,6 +297,18 @@ export const CHARACTER_3D_COLORWAYS: Record<
       wheelHub: '#f7a6b6',
       wheelCenter: '#a83c52',
     },
+    rabbit: {
+      outfitPrimary: '#f3d2cc',
+      outfitAccent: '#fdf5f1',
+      shirt: '#fdf5f1',
+      backpack: '#f3d2cc',
+      backpackAccent: '#d88e94',
+      accessoryPrimary: '#e0342e',
+      accessoryAccent: '#fdf5f1',
+      chassisAccent: '#d88e94',
+      wheelHub: '#f3d2cc',
+      wheelCenter: '#d88e94',
+    },
   },
 };
 
@@ -280,4 +316,5 @@ export const CHARACTER_GLB_URLS: Record<AgentCharacterVariant, string> = {
   boy: '/models/characters/boy.glb',
   girl: '/models/characters/girl.glb',
   genderless: '/models/characters/genderless.glb',
+  rabbit: '/models/characters/rabbit.glb',
 };

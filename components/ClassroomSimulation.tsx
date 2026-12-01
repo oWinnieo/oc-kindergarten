@@ -84,6 +84,14 @@ import berryGirlErrorUrl from '@/assets/design/sprites/characters/v2/colorways/v
 import berryGirlResearchingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/researching/girl-child-researching-berry-v1-strip-48x64.png';
 import berryGirlSyncingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/syncing/girl-child-syncing-berry-v1-strip-48x64.png';
 import berryGirlWritingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/writing/girl-child-writing-berry-v1-strip-48x64.png';
+import rabbitIdleUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-strip-48x64.png';
+import rabbitMoveUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/rabbit-child-move-8dir-4frame-plush-v1-48x64.png';
+import rabbitExecutingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/executing/rabbit-child-executing-4frame-plush-v1-strip-48x64.png';
+import rabbitErrorUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/error/rabbit-child-error-4frame-plush-v1-strip-48x64.png';
+import rabbitResearchingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/researching/rabbit-child-researching-4frame-plush-v1-strip-48x64.png';
+import rabbitSyncingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/syncing/rabbit-child-syncing-4frame-plush-v1-strip-48x64.png';
+import rabbitWritingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/writing/rabbit-child-writing-4frame-plush-v1-strip-48x64.png';
+import { recolorRabbitSpriteSheet } from '@/lib/rabbit-appearance';
 import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
 
@@ -278,7 +286,14 @@ type ImageKey =
   | 'berryGenderlessWriting'
   | 'berryGenderlessExecuting'
   | 'berryGenderlessError'
-  | 'berryGenderlessSyncing';
+  | 'berryGenderlessSyncing'
+  | 'rabbitIdle'
+  | 'rabbitMove'
+  | 'rabbitResearching'
+  | 'rabbitWriting'
+  | 'rabbitExecuting'
+  | 'rabbitError'
+  | 'rabbitSyncing';
 
 interface AgentSpec {
   id: string;
@@ -468,6 +483,17 @@ const CHARACTER_ASSETS: Record<
         error: 'genderlessError',
       },
     },
+    rabbit: {
+      movingImage: 'rabbitMove',
+      stateImages: {
+        idle: 'rabbitIdle',
+        writing: 'rabbitWriting',
+        researching: 'rabbitResearching',
+        executing: 'rabbitExecuting',
+        syncing: 'rabbitSyncing',
+        error: 'rabbitError',
+      },
+    },
   },
   meadow: {
     boy: {
@@ -503,6 +529,17 @@ const CHARACTER_ASSETS: Record<
         error: 'meadowGenderlessError',
       },
     },
+    rabbit: {
+      movingImage: 'rabbitMove',
+      stateImages: {
+        idle: 'rabbitIdle',
+        writing: 'rabbitWriting',
+        researching: 'rabbitResearching',
+        executing: 'rabbitExecuting',
+        syncing: 'rabbitSyncing',
+        error: 'rabbitError',
+      },
+    },
   },
   berry: {
     boy: {
@@ -536,6 +573,17 @@ const CHARACTER_ASSETS: Record<
         executing: 'berryGenderlessExecuting',
         syncing: 'berryGenderlessSyncing',
         error: 'berryGenderlessError',
+      },
+    },
+    rabbit: {
+      movingImage: 'rabbitMove',
+      stateImages: {
+        idle: 'rabbitIdle',
+        writing: 'rabbitWriting',
+        researching: 'rabbitResearching',
+        executing: 'rabbitExecuting',
+        syncing: 'rabbitSyncing',
+        error: 'rabbitError',
       },
     },
   },
@@ -722,6 +770,13 @@ const IMAGE_URLS: Record<ImageKey, string> = {
   berryGenderlessExecuting: berryGenderlessExecutingUrl.src,
   berryGenderlessError: berryGenderlessErrorUrl.src,
   berryGenderlessSyncing: berryGenderlessSyncingUrl.src,
+  rabbitIdle: rabbitIdleUrl.src,
+  rabbitMove: rabbitMoveUrl.src,
+  rabbitResearching: rabbitResearchingUrl.src,
+  rabbitWriting: rabbitWritingUrl.src,
+  rabbitExecuting: rabbitExecutingUrl.src,
+  rabbitError: rabbitErrorUrl.src,
+  rabbitSyncing: rabbitSyncingUrl.src,
 };
 
 function createAgents(profiles: readonly AgentProfile[]): RuntimeAgent[] {
@@ -1894,11 +1949,15 @@ export default function ClassroomSimulation({
             const directionRow = agent.moving
               ? DIRECTION_ORDER.indexOf(agent.direction)
               : 0;
-            const source = images[
+            const rawSource = images[
               agent.moving
                 ? agent.movingImage
                 : agent.stateImages[agent.taskState]
             ];
+            const source =
+              agent.character === 'rabbit'
+                ? recolorRabbitSpriteSheet(rawSource, agent.appearancePreset)
+                : rawSource;
             context.drawImage(
               source,
               frame * FRAME_SIZE.width,

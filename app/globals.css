@@ -1040,6 +1040,12 @@ button:focus-visible {
   box-shadow: 0 0 0 2px rgba(41, 125, 182, 0.1);
 }
 
+.agentAppearanceOptions > label.isDisabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: rgba(244, 247, 250, 0.85);
+}
+
 .agentAppearanceOptions input,
 .agentConfirmForm .agentAppearanceOptions input {
   position: absolute;

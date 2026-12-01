@@ -890,6 +890,565 @@ async function exportGlb(scene) {
   });
 }
 
+function hash3(x, y, z) {
+  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+function smoothNoise3(x, y, z) {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fy = y - iy;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const n000 = hash3(ix, iy, iz);
+  const n100 = hash3(ix + 1, iy, iz);
+  const n010 = hash3(ix, iy + 1, iz);
+  const n110 = hash3(ix + 1, iy + 1, iz);
+  const n001 = hash3(ix, iy, iz + 1);
+  const n101 = hash3(ix + 1, iy, iz + 1);
+  const n011 = hash3(ix, iy + 1, iz + 1);
+  const n111 = hash3(ix + 1, iy + 1, iz + 1);
+  return lerp(
+    lerp(lerp(n000, n100, ux), lerp(n010, n110, ux), uy),
+    lerp(lerp(n001, n101, ux), lerp(n011, n111, ux), uy),
+    uz,
+  );
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+// Welds seam normals across SphereGeometry longitude seams so opaque combed shell extrusion has zero cracks
+function fluffifyGeometry(geom, amp = 0.0025, freq = 16.0) {
+  const pos = geom.attributes.position;
+  geom.computeVertexNormals();
+  const norm = geom.attributes.normal;
+  const weldMap = new Map();
+  for (let i = 0; i < pos.count; i += 1) {
+    const key = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    let acc = weldMap.get(key);
+    if (!acc) {
+      acc = [0, 0, 0, []];
+      weldMap.set(key, acc);
+    }
+    acc[0] += norm.getX(i);
+    acc[1] += norm.getY(i);
+    acc[2] += norm.getZ(i);
+    acc[3].push(i);
+  }
+  for (const acc of weldMap.values()) {
+    const len = Math.hypot(acc[0], acc[1], acc[2]) || 1;
+    const nx = acc[0] / len;
+    const ny = acc[1] / len;
+    const nz = acc[2] / len;
+    for (const idx of acc[3]) {
+      const x = pos.getX(idx);
+      const y = pos.getY(idx);
+      const z = pos.getZ(idx);
+      const n = (smoothNoise3(x * freq, y * freq, z * freq) - 0.5) * 2.0;
+      const d = n * amp;
+      pos.setXYZ(idx, x + nx * d, y + ny * d, z + nz * d);
+    }
+  }
+  pos.needsUpdate = true;
+  geom.computeVertexNormals();
+  const norm2 = geom.attributes.normal;
+  for (const acc of weldMap.values()) {
+    let sx = 0;
+    let sy = 0;
+    let sz = 0;
+    for (const idx of acc[3]) {
+      sx += norm2.getX(idx);
+      sy += norm2.getY(idx);
+      sz += norm2.getZ(idx);
+    }
+    const len = Math.hypot(sx, sy, sz) || 1;
+    for (const idx of acc[3]) norm2.setXYZ(idx, sx / len, sy / len, sz / len);
+  }
+  norm2.needsUpdate = true;
+  return geom;
+}
+
+// Packs uv.x = furLengthMultiplier, uv.y = creamMask (0=main fur, 1=cream belly/muzzle/inner-ear/tail),
+// plus fallback classic fleshy-pink vertex colors for generic GLB viewers.
+function paintRabbitFurAttributes(geom, cMain, cCream, fn) {
+  const pos = geom.attributes.position;
+  const colors = new Float32Array(pos.count * 3);
+  const uvs = new Float32Array(pos.count * 2);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 1) {
+    const { lenMul, creamMask } = fn(pos.getX(i), pos.getY(i), pos.getZ(i));
+    const clampedMask = Math.max(0, Math.min(1, creamMask));
+    c.copy(cMain).lerp(cCream, clampedMask);
+    colors[i * 3] = c.r;
+    colors[i * 3 + 1] = c.g;
+    colors[i * 3 + 2] = c.b;
+    uvs[i * 2] = lenMul;
+    uvs[i * 2 + 1] = clampedMask;
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geom.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return geom;
+}
+
+function createRabbitMaterials() {
+  return {
+    furVertex: new THREE.MeshStandardMaterial({
+      name: 'Mat_RabbitFurVertex',
+      vertexColors: true,
+      roughness: 0.95,
+      metalness: 0.0,
+    }),
+    eye: new THREE.MeshStandardMaterial({
+      name: 'Mat_RabbitEye',
+      color: 0x22140e,
+      roughness: 0.06,
+      metalness: 0.04,
+    }),
+    eyeCatchlight: new THREE.MeshStandardMaterial({
+      name: 'Mat_RabbitEyeCatchlight',
+      color: 0xffffff,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.65,
+      roughness: 0.08,
+    }),
+    heartNose: new THREE.MeshStandardMaterial({
+      name: 'Mat_RabbitHeartNose',
+      color: 0xe0342e,
+      roughness: 0.22,
+      metalness: 0.02,
+    }),
+    pawPad: new THREE.MeshStandardMaterial({
+      name: 'Mat_RabbitPawPad',
+      color: 0xd88e94,
+      roughness: 0.76,
+      metalness: 0.0,
+    }),
+  };
+}
+
+function createRabbitHeartGeometry() {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.013);
+  s.bezierCurveTo(0.017, -0.002, 0.021, 0.014, 0.0105, 0.018);
+  s.bezierCurveTo(0.004, 0.02, 0.0, 0.0135, 0.0, 0.0105);
+  s.bezierCurveTo(0.0, 0.0135, -0.004, 0.02, -0.0105, 0.018);
+  s.bezierCurveTo(-0.021, 0.014, -0.017, -0.002, 0, -0.013);
+  const geom = new THREE.ExtrudeGeometry(s, {
+    depth: 0.008,
+    bevelEnabled: true,
+    bevelThickness: 0.0045,
+    bevelSize: 0.0035,
+    bevelSegments: 3,
+    curveSegments: 10,
+  });
+  geom.center();
+  return geom;
+}
+
+function buildRabbitFoldedEar(mats, side, cMain, cCream) {
+  const pivot = new THREE.Group();
+  pivot.name = side > 0 ? 'Ear_L' : 'Ear_R';
+
+  const pts = [
+    new THREE.Vector3(0, 0.0, 0.0),
+    new THREE.Vector3(side * 0.022, 0.056, -0.004),
+    new THREE.Vector3(side * 0.038, 0.112, 0.014),
+    new THREE.Vector3(side * 0.042, 0.126, 0.058),
+    new THREE.Vector3(side * 0.034, 0.1, 0.088),
+  ];
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const segs = 12;
+  const radSegs = 10;
+  const positions = [];
+  const colors = [];
+  const uvs = [];
+  const indices = [];
+  const cTmp = new THREE.Color();
+
+  for (let i = 0; i <= segs; i += 1) {
+    const t = i / segs;
+    const p = curve.getPoint(t);
+    const tangent = curve.getTangent(t).normalize();
+    const upRef = new THREE.Vector3(side * 0.25, 0, 1).normalize();
+    const right = new THREE.Vector3().crossVectors(tangent, upRef);
+    if (right.lengthSq() < 1e-4) right.set(1, 0, 0);
+    right.normalize();
+    const binorm = new THREE.Vector3().crossVectors(right, tangent).normalize();
+
+    const tipClose =
+      t > 0.8
+        ? Math.sqrt(Math.max(0.0001, 1.0 - Math.pow((t - 0.8) / 0.2, 2)))
+        : 1.0;
+    const midPaddle = 0.56 + 0.54 * Math.sin(Math.pow(t, 0.72) * Math.PI);
+    const rx = 0.038 * midPaddle * tipClose;
+    const rz = 0.022 * (0.76 + 0.34 * Math.sin(t * Math.PI)) * tipClose;
+
+    for (let j = 0; j <= radSegs; j += 1) {
+      const a = (j / radSegs) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      positions.push(
+        p.x + right.x * ca * rx + binorm.x * sa * rz,
+        p.y + right.y * ca * rx + binorm.y * sa * rz,
+        p.z + right.z * ca * rx + binorm.z * sa * rz,
+      );
+      const frontFacing = Math.max(0, sa);
+      const innerMask =
+        smoothstep(0.18, 0.72, frontFacing) *
+        smoothstep(0.08, 0.28, t) *
+        (1.0 - smoothstep(0.72, 0.9, t));
+      const creamMask = innerMask * 0.88;
+      cTmp.copy(cMain).lerp(cCream, creamMask);
+      colors.push(cTmp.r, cTmp.g, cTmp.b);
+      uvs.push(0.95 - innerMask * 0.5, creamMask);
+    }
+  }
+
+  const stride = radSegs + 1;
+  for (let i = 0; i < segs; i += 1) {
+    for (let j = 0; j < radSegs; j += 1) {
+      const a = i * stride + j;
+      const b = (i + 1) * stride + j;
+      const c = (i + 1) * stride + (j + 1);
+      const d = i * stride + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const earGeom = new THREE.BufferGeometry();
+  earGeom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  earGeom.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  earGeom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  earGeom.setIndex(indices);
+  fluffifyGeometry(earGeom, 0.002, 20);
+
+  const earMesh = new THREE.Mesh(earGeom, mats.furVertex);
+  earMesh.name = side > 0 ? 'EarMesh_L' : 'EarMesh_R';
+  earMesh.userData.furShell = true;
+  pivot.add(earMesh);
+  return pivot;
+}
+
+function buildRabbitPawPads(mats, group, isHand = false) {
+  if (isHand) {
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 5), mats.pawPad);
+    pad.scale.set(0.95, 1.0, 0.55);
+    pad.position.set(0, -0.056, 0.025);
+    group.add(pad);
+    return;
+  }
+  const sole = new THREE.Mesh(new THREE.SphereGeometry(0.024, 7, 5), mats.pawPad);
+  sole.scale.set(1.0, 0.3, 0.96);
+  sole.position.set(0, -0.064, 0.008);
+  group.add(sole);
+
+  for (const tx of [-0.016, 0, 0.016]) {
+    const toe = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 6, 5), mats.pawPad);
+    toe.scale.set(0.88, 0.62, 0.9);
+    toe.position.set(tx, -0.056, 0.048);
+    group.add(toe);
+  }
+}
+
+function buildRabbitScene() {
+  const scene = new THREE.Scene();
+  scene.name = 'PlushPolygonCharacter_rabbit';
+
+  const root = new THREE.Group();
+  root.name = 'Root';
+  scene.add(root);
+
+  const mats = createRabbitMaterials();
+  const cMain = new THREE.Color(0xf3d2cc);
+  const cCream = new THREE.Color(0xfdf5f1);
+
+  const torso = new THREE.Group();
+  torso.name = 'Torso';
+  torso.position.set(0, 0.195, 0);
+  root.add(torso);
+
+  const torsoGeom = new THREE.SphereGeometry(0.118, 16, 12);
+  const tPos = torsoGeom.attributes.position;
+  for (let i = 0; i < tPos.count; i += 1) {
+    const x = tPos.getX(i);
+    const y = tPos.getY(i);
+    const z = tPos.getZ(i);
+    const ny = y / 0.118;
+    const pear = 1.0 + Math.max(0, -ny) * 0.24 - Math.max(0, ny) * 0.06;
+    const chestFluff = z > 0 ? Math.exp(-Math.pow((ny - 0.58) * 2.5, 2)) * 0.018 : 0;
+    const bellyBulge =
+      z > 0 ? 1.0 + Math.max(0, 1 - Math.abs(ny + 0.16)) * 0.15 : 1.0;
+    tPos.setXYZ(
+      i,
+      x * 1.12 * pear,
+      y * 1.14,
+      z * 0.98 * pear * bellyBulge + chestFluff,
+    );
+  }
+  tPos.needsUpdate = true;
+  fluffifyGeometry(torsoGeom, 0.0028, 16);
+
+  paintRabbitFurAttributes(torsoGeom, cMain, cCream, (x, y, z) => {
+    const distBelly = Math.hypot(x / 0.095, (y + 0.005) / 0.118);
+    const frontMask = smoothstep(-0.01, 0.072, z);
+    const chestMask = smoothstep(0.03, 0.105, y) * smoothstep(-0.03, 0.06, z);
+    const creamMask = Math.min(
+      1,
+      Math.max((1.0 - smoothstep(0.62, 1.08, distBelly)) * frontMask, chestMask * 0.92),
+    );
+    const sideFluff = smoothstep(0.04, 0.12, Math.abs(x)) * 0.25;
+    const chestExtra = chestMask * 0.35;
+    return { lenMul: 1.05 + sideFluff + chestExtra, creamMask };
+  });
+
+  const torsoMesh = new THREE.Mesh(torsoGeom, mats.furVertex);
+  torsoMesh.name = 'TorsoCore';
+  torsoMesh.userData.furShell = true;
+  torso.add(torsoMesh);
+
+  for (const side of [-1, 1]) {
+    const armPivot = new THREE.Group();
+    armPivot.name = side > 0 ? 'Arm_L' : 'Arm_R';
+    armPivot.position.set(side * 0.122, 0.056, 0.014);
+    armPivot.rotation.z = side * 0.38;
+    torso.add(armPivot);
+
+    const armGeom = new THREE.CapsuleGeometry(0.034, 0.052, 6, 10);
+    fluffifyGeometry(armGeom, 0.0022, 20);
+    paintRabbitFurAttributes(armGeom, cMain, cCream, (_x, y) => ({
+      lenMul: 1.05,
+      creamMask: smoothstep(-0.02, -0.055, y) * 0.65,
+    }));
+    const armMesh = new THREE.Mesh(armGeom, mats.furVertex);
+    armMesh.name = side > 0 ? 'ArmMesh_L' : 'ArmMesh_R';
+    armMesh.position.set(0, -0.042, 0);
+    armMesh.userData.furShell = true;
+    armPivot.add(armMesh);
+
+    buildRabbitPawPads(mats, armPivot, true);
+  }
+
+  for (const side of [-1, 1]) {
+    const legPivot = new THREE.Group();
+    legPivot.name = side > 0 ? 'Leg_L' : 'Leg_R';
+    legPivot.position.set(side * 0.062, -0.106, 0.006);
+    torso.add(legPivot);
+
+    const legGeom = new THREE.CapsuleGeometry(0.044, 0.044, 6, 10);
+    legGeom.scale(1.0, 1.0, 1.14);
+    fluffifyGeometry(legGeom, 0.0022, 20);
+    paintRabbitFurAttributes(legGeom, cMain, cCream, (_x, y) => ({
+      lenMul: 1.0,
+      creamMask: smoothstep(-0.015, -0.055, y) * 0.45,
+    }));
+    const legMesh = new THREE.Mesh(legGeom, mats.furVertex);
+    legMesh.name = side > 0 ? 'LegMesh_L' : 'LegMesh_R';
+    legMesh.position.set(0, -0.028, 0.004);
+    legMesh.userData.furShell = true;
+    legPivot.add(legMesh);
+
+    buildRabbitPawPads(mats, legPivot, false);
+  }
+
+  const tailPivot = new THREE.Group();
+  tailPivot.name = 'Tail';
+  tailPivot.position.set(0, -0.066, -0.122);
+  torso.add(tailPivot);
+
+  const tailGeom = fluffifyGeometry(new THREE.SphereGeometry(0.048, 12, 9), 0.004, 18);
+  paintRabbitFurAttributes(tailGeom, cMain, cCream, () => ({
+    lenMul: 1.45,
+    creamMask: 1.0,
+  }));
+  const tailMesh = new THREE.Mesh(tailGeom, mats.furVertex);
+  tailMesh.name = 'TailCore';
+  tailMesh.position.set(0, 0, -0.022);
+  tailMesh.userData.furShell = true;
+  tailPivot.add(tailMesh);
+
+  const socketNeck = new THREE.Group();
+  socketNeck.name = 'Socket_Neck';
+  socketNeck.position.set(0, 0.105, 0.075);
+  torso.add(socketNeck);
+
+  const socketBack = new THREE.Group();
+  socketBack.name = 'Socket_Back';
+  socketBack.position.set(0, 0.02, -0.115);
+  torso.add(socketBack);
+
+  const head = new THREE.Group();
+  head.name = 'Head';
+  head.position.set(0, 0.39, 0.005);
+  root.add(head);
+
+  const headGeom = new THREE.SphereGeometry(0.132, 18, 14);
+  const hPos = headGeom.attributes.position;
+  for (let i = 0; i < hPos.count; i += 1) {
+    const x = hPos.getX(i);
+    const y = hPos.getY(i);
+    const z = hPos.getZ(i);
+    const ny = y / 0.132;
+    const cheekFull = 1.0 + Math.exp(-Math.pow((ny + 0.24) * 2.1, 2)) * 0.17;
+    const muzzleDist = Math.hypot(x / 0.06, (y + 0.032) / 0.046);
+    const muzzleBulge = z > 0.05 ? Math.max(0, 1.0 - muzzleDist) * 0.024 : 0;
+    hPos.setXYZ(
+      i,
+      x * 1.12 * cheekFull,
+      y * 0.95,
+      z * 0.98 * cheekFull + muzzleBulge,
+    );
+  }
+  hPos.needsUpdate = true;
+  fluffifyGeometry(headGeom, 0.0028, 16);
+
+  paintRabbitFurAttributes(headGeom, cMain, cCream, (x, y, z) => {
+    const mDist = Math.hypot(x / 0.068, (y + 0.034) / 0.052);
+    const front = smoothstep(0.06, 0.105, z);
+    const muzzleMask = (1.0 - smoothstep(0.62, 1.05, mDist)) * front;
+
+    const faceDist = Math.hypot(x / 0.095, (y + 0.012) / 0.075);
+    const isFace = (1.0 - smoothstep(0.55, 1.05, faceDist)) * smoothstep(0.05, 0.11, z);
+    const cheekBoost = smoothstep(0.075, 0.145, Math.abs(x)) * 0.45;
+    const crownBoost = smoothstep(0.065, 0.125, y) * 0.35;
+    return {
+      lenMul: Math.max(0.38, 1.0 - isFace * 0.56 + cheekBoost + crownBoost),
+      creamMask: muzzleMask,
+    };
+  });
+
+  const headMesh = new THREE.Mesh(headGeom, mats.furVertex);
+  headMesh.name = 'HeadCore';
+  headMesh.userData.furShell = true;
+  headMesh.userData.eyeClearance = true;
+  head.add(headMesh);
+
+  const heartNose = new THREE.Mesh(createRabbitHeartGeometry(), mats.heartNose);
+  heartNose.name = 'HeartNose';
+  heartNose.position.set(0, -0.022, 0.161);
+  head.add(heartNose);
+
+  for (const side of [-1, 1]) {
+    const eyeGroup = new THREE.Group();
+    eyeGroup.name = side > 0 ? 'Eye_L' : 'Eye_R';
+    eyeGroup.position.set(side * 0.068, 0.006, 0.132);
+    head.add(eyeGroup);
+
+    const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), mats.eye);
+    eyeball.scale.set(1.0, 1.06, 0.85);
+    eyeGroup.add(eyeball);
+
+    const catchlight = new THREE.Mesh(
+      new THREE.SphereGeometry(0.0065, 8, 6),
+      mats.eyeCatchlight,
+    );
+    catchlight.position.set(-0.0058, 0.0072, 0.0155);
+    eyeGroup.add(catchlight);
+
+    const catchlight2 = new THREE.Mesh(
+      new THREE.SphereGeometry(0.003, 6, 5),
+      mats.eyeCatchlight,
+    );
+    catchlight2.position.set(0.0055, -0.0055, 0.0155);
+    eyeGroup.add(catchlight2);
+  }
+
+  const earL = buildRabbitFoldedEar(mats, 1, cMain, cCream);
+  earL.position.set(0.044, 0.104, -0.004);
+  head.add(earL);
+
+  const earR = buildRabbitFoldedEar(mats, -1, cMain, cCream);
+  earR.position.set(-0.044, 0.104, -0.004);
+  head.add(earR);
+
+  const socketEar = new THREE.Group();
+  socketEar.name = 'Socket_Ear';
+  socketEar.position.set(0.065, 0.125, 0.022);
+  head.add(socketEar);
+
+  scene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  if (Math.abs(box.min.y) > 1e-4) {
+    root.position.y -= box.min.y;
+    scene.updateMatrixWorld(true);
+  }
+
+  return { scene, root };
+}
+
+function verifyRabbitGate2(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+
+  assert.ok(
+    Math.abs(box.min.y) <= 0.002,
+    `rabbit: feet bottom must sit at y=0, got ${box.min.y.toFixed(4)}`,
+  );
+  assert.ok(
+    size.y >= 0.54 && size.y <= 0.72,
+    `rabbit: expected metric height 0.54..0.72 m, got ${size.y.toFixed(3)} m`,
+  );
+
+  let meshCount = 0;
+  let triCount = 0;
+  root.traverse((obj) => {
+    const det = obj.matrixWorld.determinant();
+    assert.ok(det > 0, `rabbit: invalid determinant (${det}) on ${obj.name}`);
+    if (obj.isMesh) {
+      meshCount += 1;
+      const pos = obj.geometry.attributes.position;
+      assert.ok(pos && pos.count > 0, `rabbit: empty geometry on ${obj.name}`);
+      for (let i = 0; i < pos.array.length; i += 1) {
+        assert.ok(Number.isFinite(pos.array[i]), `rabbit: NaN vertex in ${obj.name}`);
+      }
+      triCount += obj.geometry.index ? obj.geometry.index.count / 3 : pos.count / 3;
+    }
+  });
+
+  for (const required of [
+    'Torso',
+    'Head',
+    'HeartNose',
+    'Eye_L',
+    'Eye_R',
+    'Ear_L',
+    'Ear_R',
+    'Arm_L',
+    'Arm_R',
+    'Leg_L',
+    'Leg_R',
+    'Tail',
+    'Socket_Neck',
+    'Socket_Back',
+    'Socket_Ear',
+  ]) {
+    assert.ok(root.getObjectByName(required), `rabbit: missing required node ${required}`);
+  }
+
+  const nose = root.getObjectByName('HeartNose');
+  const nosePos = new THREE.Vector3();
+  nose.getWorldPosition(nosePos);
+  assert.ok(nosePos.z > 0.12, `rabbit: HeartNose must face +Z, got ${nosePos.z}`);
+
+  return {
+    meshCount,
+    triCount: Math.round(triCount),
+    heightM: Number(size.y.toFixed(3)),
+    widthM: Number(size.x.toFixed(3)),
+    depthM: Number(size.z.toFixed(3)),
+  };
+}
+
 async function main() {
   await fs.mkdir(OUTPUT_DIR, { recursive: true });
   const variants = ['boy', 'girl', 'genderless'];
@@ -907,6 +1466,19 @@ async function main() {
       `[VOXEL GLB] ${variant}: ${(glbBuffer.byteLength / 1024).toFixed(1)} KB | ${stats.widthM}x${stats.heightM}x${stats.depthM} m | ${stats.meshCount} meshes, ${stats.triCount} tris -> ${path.relative(REPO_ROOT, outPath)}`,
     );
   }
+
+  const { scene: rabbitScene, root: rabbitRoot } = buildRabbitScene();
+  const rabbitStats = verifyRabbitGate2(rabbitRoot);
+  const rabbitGlb = await exportGlb(rabbitScene);
+  assert.ok(
+    rabbitGlb.byteLength < 512 * 1024,
+    `rabbit.glb exceeds 512 KB (${rabbitGlb.byteLength} bytes)`,
+  );
+  const rabbitOutPath = path.join(OUTPUT_DIR, 'rabbit.glb');
+  await fs.writeFile(rabbitOutPath, rabbitGlb);
+  console.log(
+    `[PLUSH GLB] rabbit: ${(rabbitGlb.byteLength / 1024).toFixed(1)} KB | ${rabbitStats.widthM}x${rabbitStats.heightM}x${rabbitStats.depthM} m | ${rabbitStats.meshCount} meshes, ${rabbitStats.triCount} tris -> ${path.relative(REPO_ROOT, rabbitOutPath)}`,
+  );
   console.log('BUILD_OK');
 }
 

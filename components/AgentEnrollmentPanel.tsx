@@ -2,7 +2,10 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { AgentAppearancePreset } from '@/lib/agent-registry-contract';
+import type {
+  AgentAppearancePreset,
+  AgentCharacterVariant,
+} from '@/lib/agent-registry-contract';
 import {
   AGENT_DEPLOYMENTS,
   AGENT_PROVIDER_CATALOG,
@@ -17,10 +20,10 @@ import type { RuntimeCommandSettings } from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import { welcomeAgentHref } from '@/lib/classroom-welcome';
 import AgentAppearancePicker, {
-  APPEARANCE_PRESET_LABELS,
+  appearancePresetLabelForVariant,
 } from './AgentAppearancePicker';
 
-type CharacterVariant = 'boy' | 'girl' | 'genderless';
+type CharacterVariant = AgentCharacterVariant;
 type EnrollmentStatus =
   | 'draft'
   | 'awaiting_pairing'
@@ -166,6 +169,7 @@ const VARIANT_LABELS: Record<CharacterVariant, string> = {
   boy: '男孩外观',
   girl: '女孩外观',
   genderless: '无性别孩子外观',
+  rabbit: '毛绒小兔子',
 };
 
 function draftForActivation(enrollment: AgentEnrollment): ActivationDraft {
@@ -1018,6 +1022,9 @@ export default function AgentEnrollmentPanel() {
                               onChange={() =>
                                 updateActivation(enrollment.id, {
                                   characterVariant: variant,
+                                  ...(variant === 'rabbit'
+                                    ? { appearancePreset: 'classic' as const }
+                                    : {}),
                                 })
                               }
                             />
@@ -1067,9 +1074,10 @@ export default function AgentEnrollmentPanel() {
                       {providerCatalog.label} · {providerCatalog.identityLabel}：
                       {enrollment.nativeAgentId} · 外观：
                       {VARIANT_LABELS[enrollment.agent.characterVariant]} ·{' '}
-                      {APPEARANCE_PRESET_LABELS[
-                        enrollment.agent.appearancePreset ?? 'classic'
-                      ]}
+                      {appearancePresetLabelForVariant(
+                        enrollment.agent.characterVariant,
+                        enrollment.agent.appearancePreset ?? 'classic',
+                      )}
                     </p>
                     <p>Agent 已在园；打开教室会直接恢复它的当前状态。</p>
                   </div>

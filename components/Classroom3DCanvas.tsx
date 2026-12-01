@@ -56,6 +56,13 @@ import {
   PIXEL_RENDER_WIDTH,
 } from '@/lib/classroom-3d-pixel-pass';
 import {
+  applyRabbitCombedFur,
+  disposeRabbitFur,
+  type RabbitFurRigHandle,
+  updateRabbitFurPalette,
+} from '@/lib/classroom-3d-rabbit-fur';
+import { getRabbitColorway } from '@/lib/rabbit-appearance';
+import {
   createTerminalFaceTextureSet,
   type TerminalFaceExpression,
 } from '@/lib/classroom-3d-textures';
@@ -117,11 +124,17 @@ interface CharacterRigInstance {
   headBaseY: number;
   armL: THREE.Object3D | null;
   armR: THREE.Object3D | null;
+  legL: THREE.Object3D | null;
+  legR: THREE.Object3D | null;
+  earL: THREE.Object3D | null;
+  earR: THREE.Object3D | null;
+  tail: THREE.Object3D | null;
   wheelL: THREE.Object3D | null;
   wheelR: THREE.Object3D | null;
   caster: THREE.Object3D | null;
   antennaPivot: THREE.Object3D | null;
   faceScreenMat: THREE.MeshStandardMaterial | null;
+  rabbitFur: RabbitFurRigHandle | null;
   selectionRing: THREE.Mesh;
   lastExpression: TerminalFaceExpression | null;
 }
@@ -139,7 +152,12 @@ interface ProjectedOverlayItem {
 const DOOR_TRANSITION_MS = 360;
 const OVERVIEW_CAM_POS = new THREE.Vector3(0, 3.75, 4.45);
 const OVERVIEW_CAM_TARGET = new THREE.Vector3(0, 0.34, 0.08);
-const VARIANTS: readonly AgentCharacterVariant[] = ['boy', 'girl', 'genderless'];
+const VARIANTS: readonly AgentCharacterVariant[] = [
+  'boy',
+  'girl',
+  'genderless',
+  'rabbit',
+];
 
 function directionToYaw(direction: Direction): number {
   switch (direction) {
@@ -279,7 +297,12 @@ function instantiateCharacterRig(
     }
   });
 
-  applyColorwayToRig(root, variant, preset);
+  let rabbitFur: RabbitFurRigHandle | null = null;
+  if (variant === 'rabbit') {
+    rabbitFur = applyRabbitCombedFur(root, getRabbitColorway(preset), agentId);
+  } else {
+    applyColorwayToRig(root, variant, preset);
+  }
 
   const ringGeo = new THREE.RingGeometry(0.18, 0.23, 28);
   const ringMat = new THREE.MeshBasicMaterial({
@@ -308,17 +331,26 @@ function instantiateCharacterRig(
     headBaseY: headObj ? headObj.position.y : 0.382,
     armL: root.getObjectByName('Arm_L') ?? null,
     armR: root.getObjectByName('Arm_R') ?? null,
+    legL: root.getObjectByName('Leg_L') ?? null,
+    legR: root.getObjectByName('Leg_R') ?? null,
+    earL: root.getObjectByName('Ear_L') ?? null,
+    earR: root.getObjectByName('Ear_R') ?? null,
+    tail: root.getObjectByName('Tail') ?? null,
     wheelL: root.getObjectByName('Wheel_L') ?? null,
     wheelR: root.getObjectByName('Wheel_R') ?? null,
     caster: root.getObjectByName('Caster') ?? null,
     antennaPivot: root.getObjectByName('AntennaPivot') ?? null,
     faceScreenMat,
+    rabbitFur,
     selectionRing,
     lastExpression: null,
   };
 }
 
 function disposeCharacterRig(rig: CharacterRigInstance) {
+  if (rig.rabbitFur) {
+    disposeRabbitFur(rig.rabbitFur);
+  }
   const mats = new Set<THREE.Material>();
   rig.root.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
@@ -941,7 +973,14 @@ export default function Classroom3DCanvas({
             agentRigs.set(agent.id, rig);
             scene.add(rig.root);
           } else if (rig.appearancePreset !== agent.appearancePreset) {
-            applyColorwayToRig(rig.root, agent.character, agent.appearancePreset);
+            if (rig.variant === 'rabbit' && rig.rabbitFur) {
+              updateRabbitFurPalette(
+                rig.rabbitFur,
+                getRabbitColorway(agent.appearancePreset),
+              );
+            } else {
+              applyColorwayToRig(rig.root, agent.character, agent.appearancePreset);
+            }
             rig.appearancePreset = agent.appearancePreset;
           }
           rig.root.visible = agent.visible;
@@ -1002,7 +1041,11 @@ export default function Classroom3DCanvas({
         const springX = sim.agents[base + AG_SPRING_X];
         const springZ = sim.agents[base + AG_SPRING_Z];
 
-        rig.root.position.set(ax, ay, az);
+        const hopLift =
+          rig.variant === 'rabbit' && agent.moving
+            ? Math.abs(Math.sin(wheelAngle * 1.15)) * 0.036
+            : 0;
+        rig.root.position.set(ax, ay + hopLift, az);
         rig.root.rotation.set(0, yaw, 0);
 
         if (rig.wheelL) rig.wheelL.rotation.x = wheelAngle;
@@ -1027,6 +1070,23 @@ export default function Classroom3DCanvas({
         if (rig.antennaPivot) {
           rig.antennaPivot.rotation.z = -springX * 0.9;
           rig.antennaPivot.rotation.x = springZ * 0.9;
+        }
+        if (rig.variant === 'rabbit') {
+          const stride = agent.moving ? Math.sin(wheelAngle * 1.15) * 0.42 : 0;
+          if (rig.legL) rig.legL.rotation.x = stride;
+          if (rig.legR) rig.legR.rotation.x = -stride;
+          const earIdle = Math.sin(phase * 1.15) * 0.05;
+          if (rig.earL) {
+            rig.earL.rotation.x = springZ * 0.75 + earIdle;
+            rig.earL.rotation.z = 0.04 - springX * 0.65;
+          }
+          if (rig.earR) {
+            rig.earR.rotation.x = springZ * 0.75 - earIdle;
+            rig.earR.rotation.z = -0.04 - springX * 0.65;
+          }
+          if (rig.tail) {
+            rig.tail.rotation.y = Math.sin(phase * 1.9) * 0.14 - springX * 0.45;
+          }
         }
 
         // Expressive arm poses per task state
@@ -1106,6 +1166,23 @@ export default function Classroom3DCanvas({
         if (roamerRig.antennaPivot) {
           roamerRig.antennaPivot.rotation.z = -rSpX * 1.1;
           roamerRig.antennaPivot.rotation.x = rSpZ * 1.1;
+        }
+        if (roamerRig.variant === 'rabbit') {
+          const rStride = grounded ? Math.sin(rwheel * 1.15) * 0.42 : 0.35;
+          if (roamerRig.legL) roamerRig.legL.rotation.x = rStride;
+          if (roamerRig.legR) roamerRig.legR.rotation.x = grounded ? -rStride : 0.35;
+          const rEarIdle = Math.sin(elapsedSec * 3.6) * 0.045;
+          if (roamerRig.earL) {
+            roamerRig.earL.rotation.x = rSpZ * 0.85 + rEarIdle + (grounded ? 0 : -0.22);
+            roamerRig.earL.rotation.z = 0.04 - rSpX * 0.75;
+          }
+          if (roamerRig.earR) {
+            roamerRig.earR.rotation.x = rSpZ * 0.85 - rEarIdle + (grounded ? 0 : -0.22);
+            roamerRig.earR.rotation.z = -0.04 - rSpX * 0.75;
+          }
+          if (roamerRig.tail) {
+            roamerRig.tail.rotation.y = Math.sin(elapsedSec * 6.5) * 0.16 - rSpX * 0.5;
+          }
         }
         if (roamerRig.armL && roamerRig.armR) {
           if (!grounded) {
@@ -1376,7 +1453,9 @@ export default function Classroom3DCanvas({
               ? '男孩'
               : roamVariant === 'girl'
                 ? '女孩'
-                : '无性别'}
+                : roamVariant === 'rabbit'
+                  ? '小兔子'
+                  : '无性别'}
           </button>
         )}
 

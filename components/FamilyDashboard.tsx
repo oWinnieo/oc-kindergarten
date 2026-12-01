@@ -12,7 +12,10 @@ import {
   AGENT_ACTION_LOCATIONS,
   agentActionNotice,
 } from '@/lib/agent-action-notice';
-import type { AgentAppearancePreset } from '@/lib/agent-registry-contract';
+import type {
+  AgentAppearancePreset,
+  AgentCharacterVariant,
+} from '@/lib/agent-registry-contract';
 import { providerLabel } from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import {
@@ -24,7 +27,7 @@ import {
   parentTimezoneValue,
 } from '@/lib/parent-profile-options';
 import AgentAppearancePicker, {
-  APPEARANCE_PRESET_LABELS,
+  appearancePresetLabelForVariant,
 } from './AgentAppearancePicker';
 import AgentActivityTimeline from './AgentActivityTimeline';
 import AgentMomentLibrary from './AgentMomentLibrary';
@@ -47,7 +50,7 @@ type AgentAction =
   | 'syncing'
   | 'error';
 
-type CharacterVariant = 'boy' | 'girl' | 'genderless';
+type CharacterVariant = AgentCharacterVariant;
 
 interface ParentProfile {
   id: string;
@@ -125,6 +128,7 @@ const VARIANT_LABELS: Record<EnrollmentAgent['characterVariant'], string> = {
   boy: '男孩角色',
   girl: '女孩角色',
   genderless: '无性别角色',
+  rabbit: '毛绒小兔子',
 };
 
 function requestId() {
@@ -746,7 +750,10 @@ export default function FamilyDashboard() {
                       </div>
                       <p>
                         {agent.role ?? 'AI Agent'} · {VARIANT_LABELS[agent.characterVariant]} ·{' '}
-                        {APPEARANCE_PRESET_LABELS[agent.appearancePreset ?? 'classic']}
+                        {appearancePresetLabelForVariant(
+                          agent.characterVariant,
+                          agent.appearancePreset ?? 'classic',
+                        )}
                       </p>
                       <code>
                         {providerLabel(enrollment.provider)} ·{' '}
@@ -892,6 +899,9 @@ export default function FamilyDashboard() {
                                   onChange={() =>
                                     updateProfileDraft(enrollment.id, {
                                       characterVariant: variant,
+                                      ...(variant === 'rabbit'
+                                        ? { appearancePreset: 'classic' as const }
+                                        : {}),
                                     })
                                   }
                                 />

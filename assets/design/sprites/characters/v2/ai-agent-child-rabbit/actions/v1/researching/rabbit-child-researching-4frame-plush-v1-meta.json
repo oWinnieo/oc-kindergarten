@@ -1,0 +1,69 @@
+{
+  "character": "ai-agent-child-rabbit",
+  "action": "researching",
+  "version": "plush-v1",
+  "status": "approved",
+  "approved_on": "2026-12-02",
+  "frame_size": [
+    48,
+    64
+  ],
+  "anchor": [
+    24,
+    64
+  ],
+  "strip": {
+    "path": "rabbit-child-researching-4frame-plush-v1-strip-48x64.png",
+    "size": [
+      192,
+      64
+    ],
+    "sha256": "79e973b3f0acc26eb8c9707912a8966f6f6e3b46c8c9645824d9c8650c1b33b5"
+  },
+  "grid_2x2": {
+    "path": "rabbit-child-researching-4frame-plush-v1-2x2-48x64.png",
+    "size": [
+      96,
+      128
+    ],
+    "sha256": "4ced39472a7ac4b8283abf77665f8e955c20dabb7f5c7709b4b033d2468962b9"
+  },
+  "frames": [
+    {
+      "frame": 1,
+      "path": "frames/rabbit-child-researching-plush-v1-1-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "fcb2fcf89e2d6cd87cafc8ca280584830b1c8a4ee3db7f2f39f7713a9ac18f3f"
+    },
+    {
+      "frame": 2,
+      "path": "frames/rabbit-child-researching-plush-v1-2-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "99aa2afd7fba992b824e113a4b627f2ea74263aa26bb84c77a524230268ea30f"
+    },
+    {
+      "frame": 3,
+      "path": "frames/rabbit-child-researching-plush-v1-3-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "ccf4ad6e9d57d7f53230c56cbf55a67e4668f3b4050b042a0a18430686130b11"
+    },
+    {
+      "frame": 4,
+      "path": "frames/rabbit-child-researching-plush-v1-4-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "83c6ee0e75d74938ea12f50f118fc01e84a8900d19f68c21a596da296d1a4b0b"
+    }
+  ]
+}
