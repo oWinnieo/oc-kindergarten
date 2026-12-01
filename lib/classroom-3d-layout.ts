@@ -1,0 +1,283 @@
+import type { AgentAppearancePreset, AgentCharacterVariant } from './agent-registry-contract';
+import { WORLD_SIZE, type AgentTaskState } from './classroom-runtime';
+
+export const CLASSROOM_3D_ROOM = {
+  width: 8.0,
+  depth: 4.5,
+  floorMinX: -4.0,
+  floorMaxX: 4.0,
+  backWallZ: -1.25,
+  frontEdgeZ: 2.25,
+  wallHeight: 2.45,
+  tileMeters: 0.5,
+  roamerRadius: 0.17,
+  agentRadius: 0.16,
+  cameraMinY: 0.18,
+  cameraMaxY: 5.4,
+} as const;
+
+export type ColliderKind = 'solid' | 'jumpable' | 'floor_detail';
+
+export interface Classroom3DFurnitureSpec {
+  id: string;
+  label: string;
+  actionState: AgentTaskState | null;
+  colliderKind: ColliderKind;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  topY: number;
+}
+
+export function pixelToWorld3D(px: number, py: number): { x: number; z: number } {
+  return {
+    x: (px / WORLD_SIZE.width - 0.5) * CLASSROOM_3D_ROOM.width,
+    z: (py / WORLD_SIZE.height - 0.5) * CLASSROOM_3D_ROOM.depth,
+  };
+}
+
+export function world3DToPixel(wx: number, wz: number): { x: number; y: number } {
+  return {
+    x: (wx / CLASSROOM_3D_ROOM.width + 0.5) * WORLD_SIZE.width,
+    y: (wz / CLASSROOM_3D_ROOM.depth + 0.5) * WORLD_SIZE.height,
+  };
+}
+
+export const CLASSROOM_3D_DOOR = {
+  id: 'entrance-door',
+  centerX: pixelToWorld3D(328, 36).x, // +1.125 m
+  z: CLASSROOM_3D_ROOM.backWallZ,
+  width: 0.96,
+  height: 1.18,
+} as const;
+
+export const CLASSROOM_3D_FURNITURE: readonly Classroom3DFurnitureSpec[] = [
+  {
+    id: 'reading-bookshelf',
+    label: '阅读书架',
+    actionState: 'researching',
+    colliderKind: 'solid',
+    minX: -3.62,
+    maxX: -2.14,
+    minZ: -1.24,
+    maxZ: -0.78,
+    topY: 0.84,
+  },
+  {
+    id: 'reading-book-bin',
+    label: '绘本箱',
+    actionState: 'researching',
+    colliderKind: 'jumpable',
+    minX: -1.98,
+    maxX: -1.28,
+    minZ: -1.18,
+    maxZ: -0.72,
+    topY: 0.42,
+  },
+  {
+    id: 'reading-rug',
+    label: '阅读地毯',
+    actionState: 'researching',
+    colliderKind: 'floor_detail',
+    minX: -3.52,
+    maxX: -1.02,
+    minZ: -0.26,
+    maxZ: 1.24,
+    topY: 0.018,
+  },
+  {
+    id: 'writing-table',
+    label: '写画桌',
+    actionState: 'writing',
+    colliderKind: 'jumpable',
+    minX: -0.88,
+    maxX: 0.62,
+    minZ: -1.06,
+    maxZ: -0.48,
+    topY: 0.45,
+  },
+  {
+    id: 'block-table',
+    label: '积木桌',
+    actionState: 'executing',
+    colliderKind: 'jumpable',
+    minX: 1.62,
+    maxX: 3.12,
+    minZ: -1.06,
+    maxZ: -0.48,
+    topY: 0.45,
+  },
+  {
+    id: 'toy-bin',
+    label: '玩具箱',
+    actionState: 'executing',
+    colliderKind: 'jumpable',
+    minX: 3.24,
+    maxX: 3.86,
+    minZ: -1.04,
+    maxZ: -0.46,
+    topY: 0.48,
+  },
+  {
+    id: 'diagnostic-repair-station',
+    label: '诊断修理站',
+    actionState: 'error',
+    colliderKind: 'jumpable',
+    minX: -1.78,
+    maxX: -0.32,
+    minZ: 1.24,
+    maxZ: 1.82,
+    topY: 0.48,
+  },
+  {
+    id: 'sync-mail-station',
+    label: '同步邮件站',
+    actionState: 'syncing',
+    colliderKind: 'jumpable',
+    minX: 0.72,
+    maxX: 2.18,
+    minZ: 1.24,
+    maxZ: 1.82,
+    topY: 0.48,
+  },
+] as const;
+
+export interface CharacterColorwayPalette {
+  outfitPrimary: string;
+  outfitAccent: string;
+  shirt: string;
+  backpack: string;
+  backpackAccent: string;
+  accessoryPrimary: string;
+  accessoryAccent: string;
+  chassisAccent: string;
+  wheelHub: string;
+  wheelCenter: string;
+}
+
+export const CHARACTER_3D_COLORWAYS: Record<
+  AgentAppearancePreset,
+  Record<AgentCharacterVariant, CharacterColorwayPalette>
+> = {
+  classic: {
+    boy: {
+      outfitPrimary: '#f7c948',
+      outfitAccent: '#de9a1f',
+      shirt: '#7dc9f4',
+      backpack: '#f5be35',
+      backpackAccent: '#2f7ed8',
+      accessoryPrimary: '#2c79d6',
+      accessoryAccent: '#f9c846',
+      chassisAccent: '#3984d4',
+      wheelHub: '#3480d4',
+      wheelCenter: '#f9c846',
+    },
+    girl: {
+      outfitPrimary: '#f7c948',
+      outfitAccent: '#e29e20',
+      shirt: '#7dc9f4',
+      backpack: '#f5be35',
+      backpackAccent: '#e49f22',
+      accessoryPrimary: '#f0574a',
+      accessoryAccent: '#ffd449',
+      chassisAccent: '#4290dc',
+      wheelHub: '#4694df',
+      wheelCenter: '#dbeeff',
+    },
+    genderless: {
+      outfitPrimary: '#f7c948',
+      outfitAccent: '#de9a1f',
+      shirt: '#7dc9f4',
+      backpack: '#f5be35',
+      backpackAccent: '#3682d6',
+      accessoryPrimary: '#47c8ff',
+      accessoryAccent: '#f2f6fb',
+      chassisAccent: '#3e88d6',
+      wheelHub: '#83c7f5',
+      wheelCenter: '#2e6eb8',
+    },
+  },
+  meadow: {
+    boy: {
+      outfitPrimary: '#63c69a',
+      outfitAccent: '#389974',
+      shirt: '#bcefe2',
+      backpack: '#52b98e',
+      backpackAccent: '#765dd4',
+      accessoryPrimary: '#765dd4',
+      accessoryAccent: '#b6a5f5',
+      chassisAccent: '#3d9884',
+      wheelHub: '#46a38d',
+      wheelCenter: '#b6a5f5',
+    },
+    girl: {
+      outfitPrimary: '#63c69a',
+      outfitAccent: '#389974',
+      shirt: '#bcefe2',
+      backpack: '#52b98e',
+      backpackAccent: '#3b9575',
+      accessoryPrimary: '#ff7d6b',
+      accessoryAccent: '#ffe270',
+      chassisAccent: '#449e8a',
+      wheelHub: '#4aa892',
+      wheelCenter: '#dff8ef',
+    },
+    genderless: {
+      outfitPrimary: '#63c69a',
+      outfitAccent: '#389974',
+      shirt: '#bcefe2',
+      backpack: '#52b98e',
+      backpackAccent: '#398878',
+      accessoryPrimary: '#52e0d4',
+      accessoryAccent: '#f2f8f6',
+      chassisAccent: '#3d9685',
+      wheelHub: '#86decb',
+      wheelCenter: '#2f776a',
+    },
+  },
+  berry: {
+    boy: {
+      outfitPrimary: '#f27280',
+      outfitAccent: '#c9495c',
+      shirt: '#ffd7dc',
+      backpack: '#e96474',
+      backpackAccent: '#f9c846',
+      accessoryPrimary: '#c9495c',
+      accessoryAccent: '#f9c846',
+      chassisAccent: '#c95268',
+      wheelHub: '#d95c72',
+      wheelCenter: '#f9c846',
+    },
+    girl: {
+      outfitPrimary: '#f27280',
+      outfitAccent: '#c9495c',
+      shirt: '#ffd7dc',
+      backpack: '#e96474',
+      backpackAccent: '#cc4c60',
+      accessoryPrimary: '#ff5268',
+      accessoryAccent: '#ffd966',
+      chassisAccent: '#d65a70',
+      wheelHub: '#de657a',
+      wheelCenter: '#ffe5e9',
+    },
+    genderless: {
+      outfitPrimary: '#f27280',
+      outfitAccent: '#c9495c',
+      shirt: '#ffd7dc',
+      backpack: '#e96474',
+      backpackAccent: '#c44a60',
+      accessoryPrimary: '#ff8ea6',
+      accessoryAccent: '#fff2f5',
+      chassisAccent: '#cf566c',
+      wheelHub: '#f7a6b6',
+      wheelCenter: '#a83c52',
+    },
+  },
+};
+
+export const CHARACTER_GLB_URLS: Record<AgentCharacterVariant, string> = {
+  boy: '/models/characters/boy.glb',
+  girl: '/models/characters/girl.glb',
+  genderless: '/models/characters/genderless.glb',
+};

@@ -1,0 +1,1480 @@
+'use client';
+
+import {
+  type MutableRefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+import AgentSpeechBubble from './AgentSpeechBubble';
+import type {
+  AgentAppearancePreset,
+  AgentCharacterVariant,
+} from '@/lib/agent-registry-contract';
+import {
+  CHARACTER_3D_COLORWAYS,
+  CHARACTER_GLB_URLS,
+  CLASSROOM_3D_FURNITURE,
+  CLASSROOM_3D_ROOM,
+  pixelToWorld3D,
+} from '@/lib/classroom-3d-layout';
+import { buildClassroom3DEnvironment } from '@/lib/classroom-3d-furniture';
+import {
+  AG_PITCH_TILT,
+  AG_ROLL_TILT,
+  AG_SPRING_X,
+  AG_SPRING_Z,
+  AG_WHEEL_ANGLE,
+  AG_X,
+  AG_Y,
+  AG_YAW,
+  AG_Z,
+  createClassroom3DSim,
+  RM_GROUNDED,
+  RM_PITCH_TILT,
+  RM_SPRING_X,
+  RM_SPRING_Z,
+  RM_SQUASH,
+  RM_WHEEL_ANGLE,
+  RM_X,
+  RM_Y,
+  RM_YAW,
+  RM_Z,
+  SIM_AGENT_STRIDE,
+  SIM_MAX_AGENTS,
+} from '@/lib/classroom-3d-sim';
+import {
+  createPixelArtPostPipeline,
+  PIXEL_RENDER_HEIGHT,
+  PIXEL_RENDER_WIDTH,
+} from '@/lib/classroom-3d-pixel-pass';
+import {
+  createTerminalFaceTextureSet,
+  type TerminalFaceExpression,
+} from '@/lib/classroom-3d-textures';
+import {
+  type AgentTaskState,
+  type Direction,
+  type Point,
+  TILE_SIZE,
+  WALKABILITY,
+} from '@/lib/classroom-runtime';
+
+export interface Classroom3DAgentState {
+  id: string;
+  character: AgentCharacterVariant;
+  appearancePreset: AgentAppearancePreset;
+  name: string;
+  role: string;
+  color: string;
+  x: number;
+  y: number;
+  direction: Direction;
+  moving: boolean;
+  taskState: AgentTaskState;
+  path: Point[];
+  pathIndex: number;
+  visible: boolean;
+}
+
+export interface Classroom3DDoorState {
+  phase: 'closed' | 'opening' | 'open' | 'closing';
+  phaseStartedAt: number;
+}
+
+export interface Classroom3DSpeechEntry {
+  eventId: string;
+  content: string;
+}
+
+interface Classroom3DCanvasProps {
+  agentsRef: MutableRefObject<Classroom3DAgentState[]>;
+  doorRef: MutableRefObject<Classroom3DDoorState>;
+  debugRef: MutableRefObject<boolean>;
+  selectedAgentId: string;
+  agentSpeech: Record<string, Classroom3DSpeechEntry>;
+  canInteractProps: boolean;
+  onSelectAgent: (agentId: string) => void;
+  onTriggerPropAction: (actionState: AgentTaskState) => void;
+  onFallbackTo2D: (reason: string) => void;
+}
+
+interface CharacterRigInstance {
+  variant: AgentCharacterVariant;
+  appearancePreset: AgentAppearancePreset;
+  root: THREE.Group;
+  chassis: THREE.Object3D | null;
+  torso: THREE.Object3D | null;
+  torsoBaseY: number;
+  head: THREE.Object3D | null;
+  headBaseY: number;
+  armL: THREE.Object3D | null;
+  armR: THREE.Object3D | null;
+  wheelL: THREE.Object3D | null;
+  wheelR: THREE.Object3D | null;
+  caster: THREE.Object3D | null;
+  antennaPivot: THREE.Object3D | null;
+  faceScreenMat: THREE.MeshStandardMaterial | null;
+  selectionRing: THREE.Mesh;
+  lastExpression: TerminalFaceExpression | null;
+}
+
+interface ProjectedOverlayItem {
+  id: string;
+  name: string;
+  color: string;
+  xPercent: number;
+  yPercent: number;
+  selected: boolean;
+  speech?: Classroom3DSpeechEntry;
+}
+
+const DOOR_TRANSITION_MS = 360;
+const OVERVIEW_CAM_POS = new THREE.Vector3(0, 3.75, 4.45);
+const OVERVIEW_CAM_TARGET = new THREE.Vector3(0, 0.34, 0.08);
+const VARIANTS: readonly AgentCharacterVariant[] = ['boy', 'girl', 'genderless'];
+
+function directionToYaw(direction: Direction): number {
+  switch (direction) {
+    case 'down':
+      return 0;
+    case 'up':
+      return Math.PI;
+    case 'right':
+      return Math.PI / 2;
+    case 'left':
+      return -Math.PI / 2;
+    case 'down_right':
+      return Math.PI / 4;
+    case 'down_left':
+      return -Math.PI / 4;
+    case 'up_right':
+      return (3 * Math.PI) / 4;
+    case 'up_left':
+      return -(3 * Math.PI) / 4;
+    default:
+      return 0;
+  }
+}
+
+function desiredIdleYaw(state: AgentTaskState, direction: Direction): number {
+  switch (state) {
+    case 'writing':
+    case 'executing':
+      return Math.PI; // face the back-wall tables
+    case 'syncing':
+    case 'error':
+      return 0; // face the front-row stations / camera
+    case 'researching':
+      return -Math.PI / 4;
+    default:
+      return directionToYaw(direction);
+  }
+}
+
+function applyColorwayToRig(
+  root: THREE.Object3D,
+  variant: AgentCharacterVariant,
+  preset: AgentAppearancePreset,
+) {
+  const palette = CHARACTER_3D_COLORWAYS[preset][variant];
+  root.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    if (!mat || !mat.name) return;
+    switch (mat.name) {
+      case 'Mat_OutfitPrimary':
+        mat.color.set(palette.outfitPrimary);
+        break;
+      case 'Mat_OutfitAccent':
+        mat.color.set(palette.outfitAccent);
+        break;
+      case 'Mat_Shirt':
+        mat.color.set(palette.shirt);
+        break;
+      case 'Mat_Backpack':
+        mat.color.set(palette.backpack);
+        break;
+      case 'Mat_BackpackAccent':
+        mat.color.set(palette.backpackAccent);
+        break;
+      case 'Mat_AccessoryPrimary':
+        mat.color.set(palette.accessoryPrimary);
+        if (variant === 'genderless') {
+          mat.emissive.set(palette.accessoryPrimary);
+          mat.emissiveIntensity = 0.55;
+        }
+        break;
+      case 'Mat_AccessoryAccent':
+        mat.color.set(palette.accessoryAccent);
+        break;
+      case 'Mat_ChassisAccent':
+        mat.color.set(palette.chassisAccent);
+        break;
+      case 'Mat_WheelHub':
+        mat.color.set(palette.wheelHub);
+        break;
+      case 'Mat_WheelCenter':
+        mat.color.set(palette.wheelCenter);
+        break;
+      default:
+        break;
+    }
+    // Gentle self-lit pastel fill so white shell & yellow outfits stay crisp and never turn muddy grey
+    if (
+      mat.name !== 'Mat_Screen' &&
+      mat.name !== 'Mat_ScreenFrame' &&
+      mat.name !== 'Mat_Led' &&
+      mat.name !== 'Mat_Tire' &&
+      mat.name !== 'Mat_DarkDetail' &&
+      !(variant === 'genderless' && mat.name === 'Mat_AccessoryPrimary')
+    ) {
+      mat.emissive.copy(mat.color);
+      mat.emissiveIntensity = mat.name === 'Mat_Shell' || mat.name === 'Mat_Mitten' ? 0.16 : 0.12;
+      mat.roughness = Math.max(0.58, mat.roughness);
+      mat.metalness = 0.0;
+    }
+  });
+}
+
+function instantiateCharacterRig(
+  template: THREE.Group,
+  variant: AgentCharacterVariant,
+  preset: AgentAppearancePreset,
+  agentId: string,
+  accentColor: string,
+): CharacterRigInstance {
+  const root = template.clone(true);
+  const clonedMaterials = new Map<THREE.Material, THREE.Material>();
+  let faceScreenMat: THREE.MeshStandardMaterial | null = null;
+
+  root.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    // Cast clean ground/table shadows, but disable voxel self-shadowing to eliminate shadow acne blotches
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    mesh.userData.agentId = agentId;
+
+    if (!Array.isArray(mesh.material)) {
+      let cloned = clonedMaterials.get(mesh.material);
+      if (!cloned) {
+        cloned = mesh.material.clone();
+        clonedMaterials.set(mesh.material, cloned);
+      }
+      mesh.material = cloned;
+      if (mesh.name === 'FaceScreen') {
+        faceScreenMat = cloned as THREE.MeshStandardMaterial;
+        faceScreenMat.emissive.set(0xffffff);
+        faceScreenMat.emissiveIntensity = 0.92;
+      }
+    }
+  });
+
+  applyColorwayToRig(root, variant, preset);
+
+  const ringGeo = new THREE.RingGeometry(0.18, 0.23, 28);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: accentColor,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+  });
+  const selectionRing = new THREE.Mesh(ringGeo, ringMat);
+  selectionRing.rotation.x = -Math.PI / 2;
+  selectionRing.position.y = 0.012;
+  selectionRing.visible = false;
+  root.add(selectionRing);
+
+  const torsoObj = root.getObjectByName('Torso') ?? null;
+  const headObj = root.getObjectByName('Head') ?? null;
+
+  return {
+    variant,
+    appearancePreset: preset,
+    root,
+    chassis: root.getObjectByName('Chassis') ?? null,
+    torso: torsoObj,
+    torsoBaseY: torsoObj ? torsoObj.position.y : 0.155,
+    head: headObj,
+    headBaseY: headObj ? headObj.position.y : 0.382,
+    armL: root.getObjectByName('Arm_L') ?? null,
+    armR: root.getObjectByName('Arm_R') ?? null,
+    wheelL: root.getObjectByName('Wheel_L') ?? null,
+    wheelR: root.getObjectByName('Wheel_R') ?? null,
+    caster: root.getObjectByName('Caster') ?? null,
+    antennaPivot: root.getObjectByName('AntennaPivot') ?? null,
+    faceScreenMat,
+    selectionRing,
+    lastExpression: null,
+  };
+}
+
+function disposeCharacterRig(rig: CharacterRigInstance) {
+  const mats = new Set<THREE.Material>();
+  rig.root.traverse((obj) => {
+    if (!(obj as THREE.Mesh).isMesh) return;
+    const mesh = obj as THREE.Mesh;
+    if (mesh === rig.selectionRing) mesh.geometry.dispose();
+    if (Array.isArray(mesh.material)) {
+      for (const m of mesh.material) mats.add(m);
+    } else if (mesh.material) {
+      mats.add(mesh.material);
+    }
+  });
+  mats.forEach((m) => m.dispose());
+}
+
+function clampCameraPosition(cam: THREE.PerspectiveCamera) {
+  cam.position.x = Math.max(-5.2, Math.min(5.2, cam.position.x));
+  cam.position.z = Math.max(-1.05, Math.min(6.4, cam.position.z));
+  cam.position.y = Math.max(
+    CLASSROOM_3D_ROOM.cameraMinY,
+    Math.min(CLASSROOM_3D_ROOM.cameraMaxY, cam.position.y),
+  );
+}
+
+export default function Classroom3DCanvas({
+  agentsRef,
+  doorRef,
+  debugRef,
+  selectedAgentId,
+  agentSpeech,
+  canInteractProps,
+  onSelectAgent,
+  onTriggerPropAction,
+  onFallbackTo2D,
+}: Classroom3DCanvasProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const [modelsLoaded, setModelsLoaded] = useState(false);
+  const [pixelStyle, setPixelStyle] = useState(false);
+  const [roamActive, setRoamActive] = useState(false);
+  const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
+  const [followSelected, setFollowSelected] = useState(false);
+  const [overlays, setOverlays] = useState<ProjectedOverlayItem[]>([]);
+
+  const pixelStyleRef = useRef(false);
+  const roamActiveRef = useRef(false);
+  const roamVariantRef = useRef<AgentCharacterVariant>('genderless');
+  const followSelectedRef = useRef(false);
+  const selectedAgentIdRef = useRef(selectedAgentId);
+  const agentSpeechRef = useRef(agentSpeech);
+  const canInteractPropsRef = useRef(canInteractProps);
+  const onSelectAgentRef = useRef(onSelectAgent);
+  const onTriggerPropActionRef = useRef(onTriggerPropAction);
+  const onFallbackTo2DRef = useRef(onFallbackTo2D);
+
+  const keysRef = useRef({
+    w: false,
+    a: false,
+    s: false,
+    d: false,
+    space: false,
+  });
+  const touchInputRef = useRef({ moveX: 0, moveZ: 0, jump: false });
+  const resetCameraFnRef = useRef<() => void>(() => {});
+  const recenterRoamerCameraFnRef = useRef<() => void>(() => {});
+  const toggleRoamFnRef = useRef<(next: boolean) => void>(() => {});
+
+  useEffect(() => {
+    selectedAgentIdRef.current = selectedAgentId;
+  }, [selectedAgentId]);
+  useEffect(() => {
+    agentSpeechRef.current = agentSpeech;
+  }, [agentSpeech]);
+  useEffect(() => {
+    canInteractPropsRef.current = canInteractProps;
+  }, [canInteractProps]);
+  useEffect(() => {
+    onSelectAgentRef.current = onSelectAgent;
+  }, [onSelectAgent]);
+  useEffect(() => {
+    onTriggerPropActionRef.current = onTriggerPropAction;
+  }, [onTriggerPropAction]);
+  useEffect(() => {
+    onFallbackTo2DRef.current = onFallbackTo2D;
+  }, [onFallbackTo2D]);
+  useEffect(() => {
+    roamVariantRef.current = roamVariant;
+  }, [roamVariant]);
+  useEffect(() => {
+    followSelectedRef.current = followSelected;
+  }, [followSelected]);
+  useEffect(() => {
+    pixelStyleRef.current = pixelStyle;
+  }, [pixelStyle]);
+
+  const handleTogglePixelStyle = useCallback(() => {
+    setPixelStyle((current) => !current);
+  }, []);
+
+  const handleToggleRoam = useCallback(() => {
+    const next = !roamActiveRef.current;
+    roamActiveRef.current = next;
+    setRoamActive(next);
+    if (next) {
+      followSelectedRef.current = false;
+      setFollowSelected(false);
+    }
+    toggleRoamFnRef.current(next);
+  }, []);
+
+  const handleCycleRoamVariant = useCallback(() => {
+    setRoamVariant((current) => {
+      const idx = VARIANTS.indexOf(current);
+      return VARIANTS[(idx + 1) % VARIANTS.length];
+    });
+  }, []);
+
+  const handleToggleFollow = useCallback(() => {
+    if (roamActiveRef.current) {
+      roamActiveRef.current = false;
+      setRoamActive(false);
+      toggleRoamFnRef.current(false);
+    }
+    setFollowSelected((current) => !current);
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    if (roamActiveRef.current) {
+      recenterRoamerCameraFnRef.current();
+    } else {
+      followSelectedRef.current = false;
+      setFollowSelected(false);
+      resetCameraFnRef.current();
+    }
+  }, []);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    // Verify WebGL 2 context availability before mounting Three.js
+    const probeCanvas = document.createElement('canvas');
+    const gl2 = probeCanvas.getContext('webgl2');
+    if (!gl2) {
+      onFallbackTo2DRef.current('当前浏览器不支持 WebGL 2，已自动切换回 2D 像素教室。');
+      return;
+    }
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      onFallbackTo2DRef.current('无法初始化 3D WebGL 渲染器，已自动切换回 2D 像素教室。');
+      return;
+    }
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.className = 'classroom3DCanvasElement';
+    renderer.domElement.setAttribute(
+      'aria-label',
+      'OC Kindergarten Three.js 3D 实时教室，支持拖拽旋转观察与 WASD 自由漫游',
+    );
+    container.appendChild(renderer.domElement);
+
+    const pixelPipeline = createPixelArtPostPipeline(
+      PIXEL_RENDER_WIDTH,
+      PIXEL_RENDER_HEIGHT,
+    );
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe6f6ff);
+    scene.fog = new THREE.Fog(0xe6f6ff, 11, 24);
+
+    // Subtle procedural PMREM room lighting for crisp retro CRT shell reflections
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    scene.environment = envTarget.texture;
+    scene.environmentIntensity = 0.28;
+
+    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.08, 40);
+    camera.position.copy(OVERVIEW_CAM_POS);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.copy(OVERVIEW_CAM_TARGET);
+    controls.minDistance = 1.1;
+    controls.maxDistance = 8.4;
+    controls.maxPolarAngle = Math.PI * 0.475;
+    controls.minPolarAngle = 0.22;
+
+    // Yield follow camera smoothly whenever user manually orbits/zooms
+    let userOrbiting = false;
+    const onControlStart = () => {
+      userOrbiting = true;
+      if (followSelectedRef.current) {
+        followSelectedRef.current = false;
+        setFollowSelected(false);
+      }
+    };
+    const onControlEnd = () => {
+      userOrbiting = false;
+    };
+    controls.addEventListener('start', onControlStart);
+    controls.addEventListener('end', onControlEnd);
+
+    // Soft, bright pastel kindergarten lighting (high diffuse lift so voxels look crisp & clean)
+    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0xfff0d6, 1.32);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.38);
+    sunLight.position.set(4.8, 7.6, 5.2);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 1.0;
+    sunLight.shadow.camera.far = 18.0;
+    sunLight.shadow.camera.left = -5.2;
+    sunLight.shadow.camera.right = 5.2;
+    sunLight.shadow.camera.top = 3.8;
+    sunLight.shadow.camera.bottom = -3.8;
+    sunLight.shadow.bias = -0.0003;
+    sunLight.shadow.normalBias = 0.025;
+    sunLight.shadow.radius = 2.5;
+    scene.add(sunLight);
+
+    const fillLight = new THREE.DirectionalLight(0xdff3ff, 0.72);
+    fillLight.position.set(-4.5, 3.6, 4.2);
+    scene.add(fillLight);
+
+    // Build classroom room + 8 interactive furniture pieces
+    const envRig = buildClassroom3DEnvironment();
+    scene.add(envRig.root);
+
+    // Debug overlay group (walkability tiles + colliders + dynamic paths)
+    const debugGroup = new THREE.Group();
+    debugGroup.visible = false;
+    scene.add(debugGroup);
+
+    const gridTileGroup = new THREE.Group();
+    const walkableMat = new THREE.MeshBasicMaterial({
+      color: 0x2aba7a,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+    });
+    const blockedMat = new THREE.MeshBasicMaterial({
+      color: 0xd3363f,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+    });
+    const tileGeo = new THREE.PlaneGeometry(0.46, 0.46);
+    for (let row = 2; row < WALKABILITY.length; row += 1) {
+      for (let col = 0; col < WALKABILITY[row].length; col += 1) {
+        const wPos = pixelToWorld3D((col + 0.5) * TILE_SIZE, (row + 0.5) * TILE_SIZE);
+        const tile = new THREE.Mesh(
+          tileGeo,
+          WALKABILITY[row][col] === 1 ? walkableMat : blockedMat,
+        );
+        tile.rotation.x = -Math.PI / 2;
+        tile.position.set(wPos.x, 0.015, wPos.z);
+        gridTileGroup.add(tile);
+      }
+    }
+    for (const furn of CLASSROOM_3D_FURNITURE) {
+      const boxGeo = new THREE.BoxGeometry(
+        furn.maxX - furn.minX,
+        Math.max(0.03, furn.topY),
+        furn.maxZ - furn.minZ,
+      );
+      const edges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(boxGeo),
+        new THREE.LineBasicMaterial({
+          color: furn.colliderKind === 'solid' ? 0xe14b4b : 0x6b4ce6,
+        }),
+      );
+      edges.position.set(
+        (furn.minX + furn.maxX) / 2,
+        Math.max(0.03, furn.topY) / 2,
+        (furn.minZ + furn.maxZ) / 2,
+      );
+      boxGeo.dispose();
+      gridTileGroup.add(edges);
+    }
+    debugGroup.add(gridTileGroup);
+
+    const dynamicPathsGroup = new THREE.Group();
+    debugGroup.add(dynamicPathsGroup);
+
+    // Stage 3 deterministic zero-allocation 60 Hz physics & spring kernel
+    const sim = createClassroom3DSim();
+    const faceTextures = createTerminalFaceTextureSet();
+
+    // Load modular GLB templates
+    const loader = new GLTFLoader();
+    const templates = new Map<AgentCharacterVariant, THREE.Group>();
+    const agentRigs = new Map<string, CharacterRigInstance>();
+    const agentSlotMap = new Map<string, number>();
+    let roamerRig: CharacterRigInstance | null = null;
+    let roamerRigVariant: AgentCharacterVariant = roamVariantRef.current;
+
+    let disposed = false;
+
+    const rebuildRoamerRig = (variant: AgentCharacterVariant) => {
+      const tpl = templates.get(variant);
+      if (!tpl) return;
+      if (roamerRig) {
+        scene.remove(roamerRig.root);
+        disposeCharacterRig(roamerRig);
+      }
+      roamerRig = instantiateCharacterRig(
+        tpl,
+        variant,
+        'classic',
+        '__visitor_roamer__',
+        '#297db6',
+      );
+      roamerRig.selectionRing.visible = true;
+      roamerRig.root.visible = roamActiveRef.current;
+      if (roamerRig.faceScreenMat) {
+        const tex = faceTextures.get('roamer');
+        roamerRig.faceScreenMat.map = tex;
+        roamerRig.faceScreenMat.emissiveMap = tex;
+        roamerRig.faceScreenMat.needsUpdate = true;
+      }
+      roamerRigVariant = variant;
+      scene.add(roamerRig.root);
+    };
+
+    Promise.all(
+      VARIANTS.map(
+        (variant) =>
+          new Promise<void>((resolve, reject) => {
+            loader.load(
+              CHARACTER_GLB_URLS[variant],
+              (gltf) => {
+                if (disposed) return resolve();
+                templates.set(variant, gltf.scene);
+                resolve();
+              },
+              undefined,
+              (err) => reject(err),
+            );
+          }),
+      ),
+    )
+      .then(() => {
+        if (disposed) return;
+        rebuildRoamerRig(roamVariantRef.current);
+        setModelsLoaded(true);
+      })
+      .catch(() => {
+        if (!disposed) {
+          onFallbackTo2DRef.current('3D 角色模型载入失败，已自动切回 2D 像素教室。');
+        }
+      });
+
+    // Camera helper callbacks exposed to HUD buttons
+    resetCameraFnRef.current = () => {
+      camera.position.copy(OVERVIEW_CAM_POS);
+      controls.target.copy(OVERVIEW_CAM_TARGET);
+      controls.update();
+    };
+
+    recenterRoamerCameraFnRef.current = () => {
+      const rx = sim.roamer[RM_X];
+      const ry = sim.roamer[RM_Y];
+      const rz = sim.roamer[RM_Z];
+      const yaw = sim.roamer[RM_YAW];
+      const dist = 2.0;
+      camera.position.set(
+        rx - Math.sin(yaw) * dist,
+        ry + 1.25,
+        rz - Math.cos(yaw) * dist,
+      );
+      clampCameraPosition(camera);
+      controls.target.set(rx, ry + 0.38, rz);
+      controls.update();
+    };
+
+    toggleRoamFnRef.current = (active: boolean) => {
+      if (active) {
+        sim.resetRoamer(0, 0.55, Math.PI);
+        sim.setRoamerActive(true);
+        if (roamerRig) roamerRig.root.visible = true;
+        recenterRoamerCameraFnRef.current();
+      } else {
+        sim.setRoamerActive(false);
+        if (roamerRig) roamerRig.root.visible = false;
+        keysRef.current = { w: false, a: false, s: false, d: false, space: false };
+        touchInputRef.current = { moveX: 0, moveZ: 0, jump: false };
+        resetCameraFnRef.current();
+      }
+    };
+
+    // Keyboard controls for Level 2 WASD + Space Playable Roam
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!roamActiveRef.current) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (event.code === 'Escape') {
+        roamActiveRef.current = false;
+        setRoamActive(false);
+        toggleRoamFnRef.current(false);
+        return;
+      }
+      if (event.code === 'KeyF') {
+        recenterRoamerCameraFnRef.current();
+        return;
+      }
+
+      let handled = true;
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          keysRef.current.w = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          keysRef.current.s = true;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          keysRef.current.a = true;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          keysRef.current.d = true;
+          break;
+        case 'Space':
+          keysRef.current.space = true;
+          break;
+        default:
+          handled = false;
+      }
+      if (handled) event.preventDefault();
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          keysRef.current.w = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          keysRef.current.s = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          keysRef.current.a = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          keysRef.current.d = false;
+          break;
+        case 'Space':
+          keysRef.current.space = false;
+          break;
+        default:
+          break;
+      }
+    };
+
+    const onWindowBlur = () => {
+      keysRef.current = { w: false, a: false, s: false, d: false, space: false };
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+
+    // Pointer click raycasting (distinguished from orbit drags)
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownX = 0;
+    let pointerDownY = 0;
+
+    const onPointerDown = (event: PointerEvent) => {
+      pointerDownX = event.clientX;
+      pointerDownY = event.clientY;
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+      if (Math.hypot(event.clientX - pointerDownX, event.clientY - pointerDownY) > 6) {
+        return;
+      }
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      pointerNdc.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      // Check agents first
+      const rigRoots = Array.from(agentRigs.values())
+        .filter((r) => r.root.visible)
+        .map((r) => r.root);
+      const agentHits = raycaster.intersectObjects(rigRoots, true);
+      if (agentHits.length > 0) {
+        const hitAgentId = agentHits[0].object.userData.agentId as string | undefined;
+        if (hitAgentId && hitAgentId !== '__visitor_roamer__') {
+          onSelectAgentRef.current(hitAgentId);
+          return;
+        }
+      }
+
+      // Check interactive furniture props when admin panel is active
+      if (canInteractPropsRef.current) {
+        const propHits = raycaster.intersectObjects(envRig.interactiveMeshes, false);
+        if (propHits.length > 0) {
+          const actionState = propHits[0].object.userData.actionState as
+            | AgentTaskState
+            | undefined;
+          if (actionState) {
+            onTriggerPropActionRef.current(actionState);
+          }
+        }
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    // Responsive ResizeObserver (keep crisp 1:1 square art pixels at ~252px tall)
+    const syncSize = () => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+      const pixelH = PIXEL_RENDER_HEIGHT;
+      const pixelW = Math.max(160, Math.round(pixelH * (w / h)));
+      pixelPipeline.setPixelSize(pixelW, pixelH);
+    };
+    syncSize();
+    const resizeObserver = new ResizeObserver(syncSize);
+    resizeObserver.observe(container);
+
+    // Reusable scratch vectors (zero per-frame allocations)
+    const projVec = new THREE.Vector3();
+    const desiredTarget = new THREE.Vector3();
+    const deltaTarget = new THREE.Vector3();
+    const desiredCamPos = new THREE.Vector3();
+    const camDir = new THREE.Vector3();
+
+    let animFrame = 0;
+    let prevTime = performance.now();
+    let lastOverlaySync = 0;
+    let lastDebugSync = 0;
+
+    const animate = (now: number) => {
+      if (disposed) return;
+      const dt = Math.min(0.05, Math.max(0, (now - prevTime) / 1000));
+      prevTime = now;
+      const elapsedSec = now * 0.001;
+
+      // Rebuild roamer rig if user switched visitor character variant
+      if (templates.size === VARIANTS.length && roamerRigVariant !== roamVariantRef.current) {
+        rebuildRoamerRig(roamVariantRef.current);
+      }
+
+      // 1. Reconcile live AI agents from shared ClassroomSimulation ref
+      const currentAgents = agentsRef.current;
+      const activeIds = new Set<string>();
+
+      for (const agent of currentAgents) {
+        activeIds.add(agent.id);
+        let slot = agentSlotMap.get(agent.id);
+        if (slot === undefined) {
+          const used = new Set(agentSlotMap.values());
+          for (let candidate = 0; candidate < SIM_MAX_AGENTS; candidate += 1) {
+            if (!used.has(candidate)) {
+              slot = candidate;
+              agentSlotMap.set(agent.id, candidate);
+              break;
+            }
+          }
+        }
+        if (slot === undefined) continue;
+
+        const worldTarget = pixelToWorld3D(agent.x, agent.y);
+        const yaw = agent.moving
+          ? directionToYaw(agent.direction)
+          : desiredIdleYaw(agent.taskState, agent.direction);
+        sim.syncAgentSlot(slot, agent.visible, worldTarget.x, worldTarget.z, yaw, false);
+
+        // Instantiate / update 3D rig once GLBs are loaded
+        const template = templates.get(agent.character);
+        if (template) {
+          let rig = agentRigs.get(agent.id);
+          if (rig && rig.variant !== agent.character) {
+            scene.remove(rig.root);
+            disposeCharacterRig(rig);
+            agentRigs.delete(agent.id);
+            rig = undefined;
+          }
+          if (!rig) {
+            rig = instantiateCharacterRig(
+              template,
+              agent.character,
+              agent.appearancePreset,
+              agent.id,
+              agent.color,
+            );
+            agentRigs.set(agent.id, rig);
+            scene.add(rig.root);
+          } else if (rig.appearancePreset !== agent.appearancePreset) {
+            applyColorwayToRig(rig.root, agent.character, agent.appearancePreset);
+            rig.appearancePreset = agent.appearancePreset;
+          }
+          rig.root.visible = agent.visible;
+          const ringMat = rig.selectionRing.material as THREE.MeshBasicMaterial;
+          ringMat.color.set(agent.color);
+          rig.selectionRing.visible = agent.visible && agent.id === selectedAgentIdRef.current;
+        }
+      }
+
+      // Clean up removed agents
+      for (const [id, rig] of Array.from(agentRigs.entries())) {
+        if (!activeIds.has(id)) {
+          scene.remove(rig.root);
+          disposeCharacterRig(rig);
+          agentRigs.delete(id);
+          const slot = agentSlotMap.get(id);
+          if (slot !== undefined) {
+            sim.syncAgentSlot(slot, false, 0, 0, 0, true);
+            agentSlotMap.delete(id);
+          }
+        }
+      }
+
+      // 2. Feed roamer keyboard/touch inputs relative to camera azimuth
+      if (roamActiveRef.current) {
+        camera.getWorldDirection(camDir);
+        const camYaw = Math.atan2(-camDir.x, -camDir.z);
+        const moveX =
+          (keysRef.current.d ? 1 : 0) -
+          (keysRef.current.a ? 1 : 0) +
+          touchInputRef.current.moveX;
+        const moveZ =
+          (keysRef.current.w ? 1 : 0) -
+          (keysRef.current.s ? 1 : 0) +
+          touchInputRef.current.moveZ;
+        const jumpPressed = keysRef.current.space || touchInputRef.current.jump;
+        if (touchInputRef.current.jump) touchInputRef.current.jump = false;
+        sim.setRoamerInput({ moveX, moveZ, jumpPressed, cameraYaw: camYaw });
+      }
+
+      // 3. Step Stage 3 zero-allocation 60 Hz physics kernel
+      sim.step(dt);
+
+      // 4. Apply physics transforms & expressive task animations to AI agent rigs
+      for (const agent of currentAgents) {
+        const rig = agentRigs.get(agent.id);
+        const slot = agentSlotMap.get(agent.id);
+        if (!rig || slot === undefined || !agent.visible) continue;
+
+        const base = slot * SIM_AGENT_STRIDE;
+        const ax = sim.agents[base + AG_X];
+        const ay = sim.agents[base + AG_Y];
+        const az = sim.agents[base + AG_Z];
+        const yaw = sim.agents[base + AG_YAW];
+        const wheelAngle = sim.agents[base + AG_WHEEL_ANGLE];
+        const pitchTilt = sim.agents[base + AG_PITCH_TILT];
+        const rollTilt = sim.agents[base + AG_ROLL_TILT];
+        const springX = sim.agents[base + AG_SPRING_X];
+        const springZ = sim.agents[base + AG_SPRING_Z];
+
+        rig.root.position.set(ax, ay, az);
+        rig.root.rotation.set(0, yaw, 0);
+
+        if (rig.wheelL) rig.wheelL.rotation.x = wheelAngle;
+        if (rig.wheelR) rig.wheelR.rotation.x = wheelAngle;
+        if (rig.caster) rig.caster.rotation.x = wheelAngle * 2.0;
+
+        // Gentle suspension bob & acceleration pitch/roll
+        const phase = elapsedSec * 3.6 + slot * 1.3;
+        const idleBob = Math.sin(phase) * 0.007;
+        if (rig.torso) {
+          rig.torso.position.y = rig.torsoBaseY + idleBob;
+          rig.torso.rotation.x = pitchTilt;
+          rig.torso.rotation.z = rollTilt;
+        }
+        if (rig.head) {
+          rig.head.position.y = rig.headBaseY + idleBob * 1.35;
+          rig.head.rotation.x = pitchTilt * 0.8 + (agent.taskState === 'writing' && !agent.moving ? 0.18 : 0);
+          rig.head.rotation.z =
+            rollTilt * 0.8 +
+            (agent.taskState === 'error' && !agent.moving ? Math.sin(elapsedSec * 9) * 0.09 : 0);
+        }
+        if (rig.antennaPivot) {
+          rig.antennaPivot.rotation.z = -springX * 0.9;
+          rig.antennaPivot.rotation.x = springZ * 0.9;
+        }
+
+        // Expressive arm poses per task state
+        if (rig.armL && rig.armR) {
+          if (agent.moving) {
+            const swing = Math.sin(wheelAngle * 1.4) * 0.25;
+            rig.armL.rotation.set(swing, 0, 0.42);
+            rig.armR.rotation.set(-swing, 0, -0.42);
+          } else if (agent.taskState === 'writing') {
+            rig.armR.rotation.set(-0.62 + Math.sin(elapsedSec * 9.5) * 0.18, 0, -0.22);
+            rig.armL.rotation.set(-0.32, 0, 0.35);
+          } else if (agent.taskState === 'researching') {
+            rig.armL.rotation.set(-0.55 + Math.sin(elapsedSec * 3.2) * 0.06, 0, 0.24);
+            rig.armR.rotation.set(-0.55 - Math.sin(elapsedSec * 3.2) * 0.06, 0, -0.24);
+          } else if (agent.taskState === 'executing') {
+            rig.armL.rotation.set(-0.52 + Math.sin(elapsedSec * 6.5) * 0.22, 0, 0.26);
+            rig.armR.rotation.set(-0.52 - Math.sin(elapsedSec * 6.5) * 0.22, 0, -0.26);
+          } else if (agent.taskState === 'syncing') {
+            const pulse = -0.45 + Math.sin(elapsedSec * 5.2) * 0.14;
+            rig.armL.rotation.set(pulse, 0, 0.55);
+            rig.armR.rotation.set(pulse, 0, -0.55);
+          } else if (agent.taskState === 'error') {
+            const wiggle = Math.sin(elapsedSec * 12) * 0.24;
+            rig.armL.rotation.set(-0.4 + wiggle, 0, 0.65);
+            rig.armR.rotation.set(-0.4 - wiggle, 0, -0.65);
+          } else {
+            rig.armL.rotation.set(Math.sin(phase) * 0.06, 0, 0.42);
+            rig.armR.rotation.set(-Math.sin(phase) * 0.06, 0, -0.42);
+          }
+        }
+
+        // Dynamic pixel Terminal Face texture (with natural periodic blinking)
+        if (rig.faceScreenMat) {
+          const blinkCycle = (elapsedSec + slot * 0.73) % 3.8;
+          const isBlinking =
+            !agent.moving &&
+            agent.taskState === 'idle' &&
+            blinkCycle > 3.64;
+          const expr: TerminalFaceExpression = isBlinking
+            ? 'blink'
+            : agent.moving
+              ? 'moving'
+              : agent.taskState;
+          if (rig.lastExpression !== expr) {
+            const tex = faceTextures.get(expr);
+            rig.faceScreenMat.map = tex;
+            rig.faceScreenMat.emissiveMap = tex;
+            rig.faceScreenMat.needsUpdate = true;
+            rig.lastExpression = expr;
+          }
+        }
+      }
+
+      // 5. Apply roamer physics transform
+      if (roamerRig && roamActiveRef.current) {
+        const rx = sim.roamer[RM_X];
+        const ry = sim.roamer[RM_Y];
+        const rz = sim.roamer[RM_Z];
+        const ryaw = sim.roamer[RM_YAW];
+        const rwheel = sim.roamer[RM_WHEEL_ANGLE];
+        const squash = sim.roamer[RM_SQUASH];
+        const rpitch = sim.roamer[RM_PITCH_TILT];
+        const rSpX = sim.roamer[RM_SPRING_X];
+        const rSpZ = sim.roamer[RM_SPRING_Z];
+        const grounded = sim.roamer[RM_GROUNDED] > 0.5;
+
+        roamerRig.root.position.set(rx, ry, rz);
+        roamerRig.root.rotation.set(0, ryaw, 0);
+        const sy = Math.max(0.74, Math.min(1.24, 1 - squash));
+        const sxz = 1 / Math.sqrt(sy);
+        roamerRig.root.scale.set(sxz, sy, sxz);
+
+        if (roamerRig.wheelL) roamerRig.wheelL.rotation.x = rwheel;
+        if (roamerRig.wheelR) roamerRig.wheelR.rotation.x = rwheel;
+        if (roamerRig.caster) roamerRig.caster.rotation.x = rwheel * 2.0;
+        if (roamerRig.torso) roamerRig.torso.rotation.x = rpitch;
+        if (roamerRig.antennaPivot) {
+          roamerRig.antennaPivot.rotation.z = -rSpX * 1.1;
+          roamerRig.antennaPivot.rotation.x = rSpZ * 1.1;
+        }
+        if (roamerRig.armL && roamerRig.armR) {
+          if (!grounded) {
+            roamerRig.armL.rotation.set(-0.7, 0, 0.72);
+            roamerRig.armR.rotation.set(-0.7, 0, -0.72);
+          } else {
+            const sw = Math.sin(rwheel * 1.2) * 0.22;
+            roamerRig.armL.rotation.set(sw, 0, 0.42);
+            roamerRig.armR.rotation.set(-sw, 0, -0.42);
+          }
+        }
+      }
+
+      // 6. Animate entrance door leaf & glowing station beacons
+      const door = doorRef.current;
+      const doorElapsed = Math.max(0, now - door.phaseStartedAt);
+      const doorProgress = Math.min(1, doorElapsed / DOOR_TRANSITION_MS);
+      const openAmount =
+        door.phase === 'open'
+          ? 1
+          : door.phase === 'opening'
+            ? doorProgress
+            : door.phase === 'closing'
+              ? 1 - doorProgress
+              : 0;
+      envRig.doorLeafPivot.rotation.y = -openAmount * (Math.PI * 0.46);
+
+      const syncMat = envRig.syncOrbMesh.material as THREE.MeshStandardMaterial;
+      syncMat.emissiveIntensity = 0.75 + Math.sin(elapsedSec * 3.4) * 0.35;
+      const repairMat = envRig.repairLampMesh.material as THREE.MeshStandardMaterial;
+      repairMat.emissiveIntensity = 0.65 + Math.sin(elapsedSec * 5.2) * 0.35;
+
+      // 7. Update camera (follow roamer or selected agent while yielding to OrbitControls)
+      if (roamActiveRef.current) {
+        const rx = sim.roamer[RM_X];
+        const ry = sim.roamer[RM_Y];
+        const rz = sim.roamer[RM_Z];
+        desiredTarget.set(rx, ry + 0.38, rz);
+        deltaTarget.copy(desiredTarget).sub(controls.target);
+        const lerpAlpha = Math.min(1, 7.5 * dt);
+        controls.target.addScaledVector(deltaTarget, lerpAlpha);
+        if (!userOrbiting) {
+          camera.position.addScaledVector(deltaTarget, lerpAlpha);
+        }
+      } else if (followSelectedRef.current && selectedAgentIdRef.current) {
+        const selectedRig = agentRigs.get(selectedAgentIdRef.current);
+        if (selectedRig && selectedRig.root.visible) {
+          desiredTarget.set(
+            selectedRig.root.position.x,
+            selectedRig.root.position.y + 0.38,
+            selectedRig.root.position.z,
+          );
+          desiredCamPos.set(
+            desiredTarget.x,
+            desiredTarget.y + 1.45,
+            desiredTarget.z + 2.15,
+          );
+          const alpha = Math.min(1, 5.5 * dt);
+          controls.target.lerp(desiredTarget, alpha);
+          camera.position.lerp(desiredCamPos, alpha * 0.65);
+        }
+      }
+
+      controls.update();
+      clampCameraPosition(camera);
+
+      // 8. Debug grid & live A* paths
+      debugGroup.visible = debugRef.current;
+      if (debugRef.current && now - lastDebugSync > 200) {
+        lastDebugSync = now;
+        while (dynamicPathsGroup.children.length > 0) {
+          const child = dynamicPathsGroup.children.pop() as THREE.Line;
+          child.geometry.dispose();
+          (child.material as THREE.Material).dispose();
+        }
+        for (const agent of currentAgents) {
+          if (!agent.visible || agent.path.length <= agent.pathIndex) continue;
+          const pts: THREE.Vector3[] = [];
+          const curW = pixelToWorld3D(agent.x, agent.y);
+          pts.push(new THREE.Vector3(curW.x, 0.04, curW.z));
+          for (let i = agent.pathIndex; i < agent.path.length; i += 1) {
+            const wp = pixelToWorld3D(agent.path[i].x, agent.path[i].y);
+            pts.push(new THREE.Vector3(wp.x, 0.04, wp.z));
+          }
+          const geo = new THREE.BufferGeometry().setFromPoints(pts);
+          const mat = new THREE.LineBasicMaterial({ color: agent.color });
+          dynamicPathsGroup.add(new THREE.Line(geo, mat));
+        }
+      }
+
+      if (pixelStyleRef.current) {
+        pixelPipeline.render(renderer, scene, camera);
+      } else {
+        renderer.setRenderTarget(null);
+        renderer.render(scene, camera);
+      }
+
+      // 9. Project floating 3D name tags & speech bubbles (throttled ~20 Hz for React efficiency)
+      if (now - lastOverlaySync > 50) {
+        lastOverlaySync = now;
+        const nextOverlays: ProjectedOverlayItem[] = [];
+        for (const agent of currentAgents) {
+          const rig = agentRigs.get(agent.id);
+          if (!rig || !agent.visible) continue;
+          projVec.set(
+            rig.root.position.x,
+            rig.root.position.y + 0.72,
+            rig.root.position.z,
+          );
+          projVec.project(camera);
+          if (projVec.z > 1) continue;
+          const xPercent = (projVec.x * 0.5 + 0.5) * 100;
+          const yPercent = (-projVec.y * 0.5 + 0.5) * 100;
+          if (xPercent < -5 || xPercent > 105 || yPercent < -5 || yPercent > 105) {
+            continue;
+          }
+          nextOverlays.push({
+            id: agent.id,
+            name: agent.name,
+            color: agent.color,
+            xPercent,
+            yPercent,
+            selected: agent.id === selectedAgentIdRef.current,
+            speech: agentSpeechRef.current[agent.id],
+          });
+        }
+        if (roamActiveRef.current && roamerRig) {
+          projVec.set(
+            roamerRig.root.position.x,
+            roamerRig.root.position.y + 0.74,
+            roamerRig.root.position.z,
+          );
+          projVec.project(camera);
+          if (projVec.z <= 1) {
+            nextOverlays.push({
+              id: '__visitor_roamer__',
+              name: '访客漫游中',
+              color: '#297db6',
+              xPercent: (projVec.x * 0.5 + 0.5) * 100,
+              yPercent: (-projVec.y * 0.5 + 0.5) * 100,
+              selected: true,
+            });
+          }
+        }
+        setOverlays(nextOverlays);
+      }
+
+      animFrame = window.requestAnimationFrame(animate);
+    };
+
+    animFrame = window.requestAnimationFrame(animate);
+
+    return () => {
+      disposed = true;
+      window.cancelAnimationFrame(animFrame);
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      controls.removeEventListener('start', onControlStart);
+      controls.removeEventListener('end', onControlEnd);
+      controls.dispose();
+
+      agentRigs.forEach((rig) => disposeCharacterRig(rig));
+      agentRigs.clear();
+      if (roamerRig) disposeCharacterRig(roamerRig);
+      templates.forEach((tpl) => {
+        tpl.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            (obj as THREE.Mesh).geometry.dispose();
+          }
+        });
+      });
+      templates.clear();
+
+      pixelPipeline.dispose();
+      envRig.dispose();
+      faceTextures.dispose();
+      tileGeo.dispose();
+      walkableMat.dispose();
+      blockedMat.dispose();
+      envTarget.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [agentsRef, debugRef, doorRef]);
+
+  const selectedLabel = useMemo(() => {
+    const found = overlays.find(
+      (item) => item.id === selectedAgentId && item.id !== '__visitor_roamer__',
+    );
+    return found?.name ?? null;
+  }, [overlays, selectedAgentId]);
+
+  return (
+    <div
+      className="classroom3DRoot"
+      data-3d-ready={modelsLoaded ? 'true' : 'false'}
+      data-3d-roaming={roamActive ? 'true' : 'false'}
+      data-3d-pixel={pixelStyle ? 'true' : 'false'}
+    >
+      <div className="classroom3DMount" ref={mountRef} />
+
+      <div className="classroom3DOverlayLayer" aria-live="polite">
+        {overlays.map((item) => (
+          <div
+            key={item.id}
+            className={`classroom3DNameTag ${item.selected ? 'isSelected' : ''}`}
+            style={{
+              left: `${item.xPercent}%`,
+              top: `${item.yPercent}%`,
+              borderColor: item.color,
+            }}
+            onClick={() => {
+              if (item.id !== '__visitor_roamer__') onSelectAgent(item.id);
+            }}
+          >
+            <span>{item.name}</span>
+          </div>
+        ))}
+        {overlays.flatMap((item) => {
+          if (!item.speech) return [];
+          return [
+            <AgentSpeechBubble
+              key={`${item.id}:${item.speech.eventId}`}
+              agentName={item.name}
+              content={item.speech.content}
+              accentColor={item.color}
+              xPercent={item.xPercent}
+              yPercent={Math.max(10, item.yPercent - 9)}
+            />,
+          ];
+        })}
+      </div>
+
+      <div className="classroom3DHud" aria-label="3D 教室控制栏">
+        <button
+          type="button"
+          className={`classroom3DHudButton ${pixelStyle ? 'isActive' : ''}`}
+          onClick={handleTogglePixelStyle}
+          title="切换高清抗锯齿体素 / 干净像素外轮廓模式"
+        >
+          {pixelStyle ? '像素轮廓：开' : '高清体素'}
+        </button>
+
+        <button
+          type="button"
+          className={`classroom3DHudButton ${roamActive ? 'isActive' : ''}`}
+          onClick={handleToggleRoam}
+        >
+          {roamActive ? '退出漫游 (Esc)' : '逛一逛教室 (WASD)'}
+        </button>
+
+        {roamActive && (
+          <button
+            type="button"
+            className="classroom3DHudButton"
+            onClick={handleCycleRoamVariant}
+            title="切换访客宝宝造型"
+          >
+            换造型：
+            {roamVariant === 'boy'
+              ? '男孩'
+              : roamVariant === 'girl'
+                ? '女孩'
+                : '无性别'}
+          </button>
+        )}
+
+        {!roamActive && selectedLabel && (
+          <button
+            type="button"
+            className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
+            onClick={handleToggleFollow}
+          >
+            {followSelected ? `取消跟随 ${selectedLabel}` : `跟随 ${selectedLabel}`}
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="classroom3DHudButton"
+          onClick={handleResetView}
+        >
+          {roamActive ? '回正视角 (F)' : '重置全景'}
+        </button>
+      </div>
+
+      {roamActive && (
+        <div className="classroom3DRoamHint" role="status">
+          <span>W/A/S/D 移动 · Space 跳跃上桌 · 拖拽旋转视角 · Esc 退出</span>
+          <div className="classroom3DTouchPad" aria-label="移动端漫游控制">
+            <button
+              type="button"
+              onPointerDown={() => {
+                touchInputRef.current.moveZ = 1;
+              }}
+              onPointerUp={() => {
+                touchInputRef.current.moveZ = 0;
+              }}
+              onPointerLeave={() => {
+                touchInputRef.current.moveZ = 0;
+              }}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              onPointerDown={() => {
+                touchInputRef.current.moveX = -1;
+              }}
+              onPointerUp={() => {
+                touchInputRef.current.moveX = 0;
+              }}
+              onPointerLeave={() => {
+                touchInputRef.current.moveX = 0;
+              }}
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              onPointerDown={() => {
+                touchInputRef.current.moveZ = -1;
+              }}
+              onPointerUp={() => {
+                touchInputRef.current.moveZ = 0;
+              }}
+              onPointerLeave={() => {
+                touchInputRef.current.moveZ = 0;
+              }}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              onPointerDown={() => {
+                touchInputRef.current.moveX = 1;
+              }}
+              onPointerUp={() => {
+                touchInputRef.current.moveX = 0;
+              }}
+              onPointerLeave={() => {
+                touchInputRef.current.moveX = 0;
+              }}
+            >
+              →
+            </button>
+            <button
+              type="button"
+              className="isJump"
+              onPointerDown={() => {
+                touchInputRef.current.jump = true;
+              }}
+            >
+              跳
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!modelsLoaded && (
+        <div className="sceneLoading">正在载入 3D 教室与角色模型…</div>
+      )}
+    </div>
+  );
+}
