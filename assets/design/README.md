@@ -9,18 +9,19 @@
 - `3d-references/`：各角色 2K 四视图参考（含 `boy`、`girl`、`genderless`、`rabbit`）。
 - `maps/`：场景布局草图、地图 metadata 和后续地图美术。
 - `specs/`：角色尺寸、配色、Polygon 绒毛与动画规则。
-- `sprites/characters/ai-agent-child-boy/`：男孩静态图与 planted idle。
-- `sprites/characters/ai-agent-child-girl/`：女孩静态图与 planted idle。
-- `sprites/characters/ai-agent-child-genderless/`：无性别孩子静态图与 planted idle。
-- `sprites/characters/trio/`：三人同框静态图和同步 idle 预览。
+- `sprites/characters/v2/ai-agent-child-boy/`：男孩静态图、idle、moving 与任务动作。
+- `sprites/characters/v2/ai-agent-child-girl/`：女孩静态图、idle、moving 与任务动作。
+- `sprites/characters/v2/ai-agent-child-genderless/`：无性别孩子静态图、idle、moving 与任务动作。
+- `sprites/characters/v2/ai-agent-child-rabbit/`：纯毛绒小兔子静态图与后续动作精灵（Phase 2 推进中）。
+- `sprites/characters/v2/trio/`：三人同框静态图和同步 idle 预览。
 
 ## Sprite Conventions
 
 - 世界网格：`32x32` tile。
 - 主角色帧：`48x64`。
 - 紧凑无性别角色帧：`36x48`，仅作为早期比例参考保留。
-- 三名主角色当前整体可见宽度均为 `38px`。
-- planted idle：4 帧，每帧 `360ms`。
+- 三名主角色当前整体可见宽度均为 `38px`（`rabbit` 可见宽 `34px`、高 `57px`、底线 `y=62`）。
+- planted idle：4 帧，每帧 `220ms`（v2 标准）。
 - planted idle 中身体和脚底必须逐像素固定。
 - 透明生产文件优先使用 PNG 帧与 PNG sheet；GIF 用于预览和简单运行时验证。
 
