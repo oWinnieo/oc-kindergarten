@@ -5,8 +5,10 @@
 ## Structure
 
 - `concepts/kindergarten-ai-agent-trio/`：三名 AI agent 小朋友的定妆概念图。
+- `concepts/kindergarten-ai-agent-rabbit/`：新角色「纯毛绒小兔子（`rabbit`）」定妆概念图。
+- `3d-references/`：各角色 2K 四视图参考（含 `boy`、`girl`、`genderless`、`rabbit`）。
 - `maps/`：场景布局草图、地图 metadata 和后续地图美术。
-- `specs/`：角色尺寸、配色和动画规则。
+- `specs/`：角色尺寸、配色、Polygon 绒毛与动画规则。
 - `sprites/characters/ai-agent-child-boy/`：男孩静态图与 planted idle。
 - `sprites/characters/ai-agent-child-girl/`：女孩静态图与 planted idle。
 - `sprites/characters/ai-agent-child-genderless/`：无性别孩子静态图与 planted idle。
