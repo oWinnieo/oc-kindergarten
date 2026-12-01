@@ -1,0 +1,318 @@
+{
+  "character_id": "ai-agent-child-rabbit",
+  "asset": "movement_cardinal",
+  "revision": "plush-v1-move-cardinal",
+  "status": "approved_cardinal_pending_diagonals",
+  "action": "plush_bunny_hop",
+  "directions": [
+    "down",
+    "left",
+    "right",
+    "up"
+  ],
+  "frames_per_direction": 4,
+  "frame_size_px": [
+    48,
+    64
+  ],
+  "anchor_px": [
+    24,
+    64
+  ],
+  "ground_baseline_y_exclusive": 62,
+  "frame_duration_ms": 125,
+  "mirror_policy": {
+    "left": "exact horizontal mirror of right",
+    "down_frame_3": "exact horizontal mirror of down frame 1"
+  },
+  "frames": {
+    "down": [
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-1-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-2-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-3-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-4-48x64.png"
+    ],
+    "left": [
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-1-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-2-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-3-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-4-48x64.png"
+    ],
+    "right": [
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-1-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-2-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-3-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-4-48x64.png"
+    ],
+    "up": [
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-1-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-2-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-3-48x64.png",
+      "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-4-48x64.png"
+    ]
+  },
+  "strips": {
+    "down": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-down-plush-v1-strip-48x64.png",
+    "left": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-left-plush-v1-strip-48x64.png",
+    "right": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-right-plush-v1-strip-48x64.png",
+    "up": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-up-plush-v1-strip-48x64.png"
+  },
+  "preview_gif": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/previews/rabbit-child-move-cardinal-4dir-plush-v1-preview-6x.gif",
+  "qc": {
+    "down": [
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          6,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          4,
+          1,
+          43,
+          60
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          6,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          8,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      }
+    ],
+    "left": [
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          7,
+          43,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          2,
+          43,
+          60
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          7,
+          44,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          8,
+          43,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      }
+    ],
+    "right": [
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          7,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          2,
+          42,
+          60
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          4,
+          7,
+          43,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          8,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      }
+    ],
+    "up": [
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          6,
+          6,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          1,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          4,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      },
+      {
+        "size_px": [
+          48,
+          64
+        ],
+        "bbox": [
+          5,
+          7,
+          42,
+          62
+        ],
+        "visible_magenta_pixels": 0,
+        "touches_edge": false
+      }
+    ]
+  },
+  "sha256": {
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-1-48x64.png": "4ef25424fe33e2aba3b593e793fa65d6b246fe9beb25f8255ffdc4543c55129e",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-2-48x64.png": "87a7835b63a23cf3470957cdd0a46c189ec40174e44ab7a0eccc83879e9660ba",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-3-48x64.png": "ef276606c2013a23cd4cc0cd01a40522f85d271f15c533ce69d71533d3df9fdf",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/down/rabbit-child-move-down-plush-v1-4-48x64.png": "9784ac119bed829308ccdd2bdabb9cbcaf413bfe0f62fcfa5d422da49369dc70",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-down-plush-v1-strip-48x64.png": "1341da88643b6c90de88ad4190d96387ce9a44de211175c8ab6705f0d3e8b912",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-1-48x64.png": "d28e09cf0537d78c47f48d3f6b8b2b77a1e8e1c0d2a8b644beee5cb970b4658b",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-2-48x64.png": "5f1ec5837a3b4514b152373e9e253ab21b1ac68fdd4004f20686b6e123f060d5",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-3-48x64.png": "21dc6a72fd3ac7c569c27eb84a6be9b4ffcdbd4ea7228dd320b467c5bc8d3783",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/left/rabbit-child-move-left-plush-v1-4-48x64.png": "3372c130aa6bd4b6456713fda6bcf28ad8ae9cc11f2875f05cc28864a6626bed",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-left-plush-v1-strip-48x64.png": "18bc4b671cabed97ef41644e580fa75c8376707c29b582b7c438c97281733f72",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-1-48x64.png": "99631cd85f582c0bfda8591f147dac50b20e41b8c9fc09ec34d25264db7bed43",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-2-48x64.png": "19c0cf6768471b6b15800acde8fb0052608560e3c517f5500170caeda7f1d413",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-3-48x64.png": "5961af354e15ad6c1f482161f92c5be628849f9e9685758a7704d6ce422bfb4f",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/right/rabbit-child-move-right-plush-v1-4-48x64.png": "b8172b0adfbb3a043bc1de414d1d2b0342964e1916e6d747a4154276ac37cee2",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-right-plush-v1-strip-48x64.png": "26dc739f25a3d4c90eea0fd569c67f99c6a9d33f461909311e84f18bcbe1b295",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-1-48x64.png": "90ad32af91643733c89c4aeb4f87f825cdebb0ce1e6d21cea742137533594b6b",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-2-48x64.png": "a0287a3b8915e2bc94750264adaf674ccb83e306f09408b0ee20a2c4c2f96565",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-3-48x64.png": "2c5304b157258e55f6157c2f5c2179894c2597a3679fb40a29e9eef521883292",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/frames/up/rabbit-child-move-up-plush-v1-4-48x64.png": "ec21b495b0fd7ca2b2b8ab3e87d6233883f240f192ce8b4906fa85b0dccf004d",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/strips/rabbit-child-move-up-plush-v1-strip-48x64.png": "486f99213b830c4792d7e95a0825fd26030caa4f1681186b94d02a959ef2cf8b",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/previews/rabbit-child-move-cardinal-4dir-plush-v1-preview-6x.gif": "a342479791b620810b49f0817a9295703ffc3966b0642ad60f9b72a19eb11382"
+  }
+}
