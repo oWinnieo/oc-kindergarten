@@ -4,6 +4,23 @@ OC Kindergarten 是一个像素风 AI 助手幼儿园小社区。项目通过角
 
 项目结构可以参考状态看板类产品，但角色、场景和其他美术资产均使用原创设计。
 
+## Tech Stack
+
+| 类别 | 技术选型 | 主要用途 |
+| --- | --- | --- |
+| **应用框架** | Next.js 14 (App Router, `standalone`)、React 18、TypeScript 5 (`strict`) | Web 教室页面、主人入园/家庭管理、Route Handlers API 与 `next/dynamic` 按需懒加载 |
+| **样式与前端工具** | 原生 CSS + CSS Custom Properties、`qrcode` | 绘本/像素风格 UI 主题（无第三方 CSS 框架依赖）、Agent Moment 分享二维码生成 |
+| **2D 像素教室** | HTML5 Canvas 2D、自定义 Y-sort & 8 邻域 A* 寻路 | `32×32` 场景瓦片、`48×64` 八方向精灵动画与实时角色交互渲染 |
+| **3D 可玩教室** | Three.js (WebGL 2)、`GLTFLoader`、`OrbitControls`、`RoomEnvironment`、GLSL 后处理 | 3D 体素轮式宝宝加载、PBR 程序化贴图、MSAA 高清 / `640×360` 像素外轮廓双模式渲染、访客漫游 |
+| **物理仿真内核** | 零分配 `Float32Array` 60Hz 固定步长引擎 | 24 槽位 Agent 轮速/俯仰/天线弹簧与 `WASD + Space` 平台跳跃碰撞（预对齐 Zig WASM `simd128` ABI） |
+| **数据库与 ORM** | PostgreSQL 16、Drizzle ORM、`postgres.js`、Drizzle Kit | Registry、latest state、event log、SSE cursor、transactional outbox、绑定与 Moments 持久化与迁移 |
+| **实时推送** | Server-Sent Events (SSE) + Transactional Outbox | `/api/agents/stream` 与 `/api/agent-events/stream` 实时状态推送及 `Last-Event-ID` 断线重放 |
+| **身份认证与安全** | NextAuth.js 4 (JWT)、Casdoor OIDC (PKCE/State/Nonce)、`node:crypto` HMAC-SHA256 | 主人账号认证（`issuer + sub`）、管理员 8h HttpOnly 会话隔离、Runtime 一次性配对与 Scoped Credential |
+| **Agent 接入协议** | Provider Adapter Registry（OpenClaw Bridge v2 / Hermes Bridge v1） | 统一接入外部 AI Agent 运行时（配套独立 TypeScript OpenClaw 插件与 Python Hermes 插件） |
+| **资产构建管线** | Node.js + Three.js `GLTFExporter`；Python 3 + Pillow + NumPy | 参数化导出 3D 体素 `.glb` 角色模型；2D 像素精灵裁切对齐、配色变体拼合与质量校验 |
+| **测试与工程校验** | Yarn、`tsc --noEmit`、ESLint (`eslint-config-next`)、自定义 Node/TS/Bash 验收套件 | 类型检查、适配器/权限/限流/3D 仿真/容量压测与部署环境隔离校验（`yarn verify`） |
+| **容器与运维部署** | Docker 多阶段构建 (`node:20-alpine`)、Docker Compose、`pg_dump` | 拆分 `builder` / `migrator` / 非 root `runner` 镜像，Compose 健康检查串联自动迁移与服务启动 |
+
 ## Current Baseline
 
 - Next.js App Router + TypeScript。
