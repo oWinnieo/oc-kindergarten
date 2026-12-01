@@ -1,0 +1,154 @@
+{
+  "character_id": "ai-agent-child-rabbit",
+  "asset": "idle",
+  "revision": "plush-v1",
+  "status": "approved",
+  "reference_concept": "assets/design/concepts/kindergarten-ai-agent-rabbit/kindergarten-ai-agent-rabbit-concept-v1-plush.png",
+  "reference_static": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/static/rabbit-child-static-plush-v1-48x64.png",
+  "frame_size_px": [
+    48,
+    64
+  ],
+  "frame_duration_ms": 220,
+  "anchor_px": [
+    24,
+    64
+  ],
+  "bottom_anchor_y": 62,
+  "normalization": {
+    "method": "uniform-shared-scale-from-frame-1; bottom-aligned y=62; alpha-cut=80",
+    "shared_scale": 0.11801242236024845,
+    "frames": [
+      {
+        "frame": 1,
+        "output_size_px": [
+          36,
+          57
+        ],
+        "bbox": [
+          6,
+          5,
+          42,
+          62
+        ]
+      },
+      {
+        "frame": 2,
+        "output_size_px": [
+          36,
+          59
+        ],
+        "bbox": [
+          6,
+          3,
+          42,
+          62
+        ]
+      },
+      {
+        "frame": 3,
+        "output_size_px": [
+          36,
+          56
+        ],
+        "bbox": [
+          6,
+          6,
+          42,
+          62
+        ]
+      },
+      {
+        "frame": 4,
+        "output_size_px": [
+          36,
+          55
+        ],
+        "bbox": [
+          6,
+          7,
+          42,
+          62
+        ]
+      }
+    ]
+  },
+  "frames": [
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-1-48x64.png",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-2-48x64.png",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-3-48x64.png",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-4-48x64.png"
+  ],
+  "sheet": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-2x2-48x64.png",
+  "strip": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-strip-48x64.png",
+  "gif": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-48x64.gif",
+  "preview_gif": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-preview-6x.gif",
+  "qc": [
+    {
+      "size_px": [
+        48,
+        64
+      ],
+      "bbox": [
+        6,
+        5,
+        42,
+        62
+      ],
+      "visible_magenta_pixels": 0,
+      "touches_edge": false
+    },
+    {
+      "size_px": [
+        48,
+        64
+      ],
+      "bbox": [
+        6,
+        3,
+        42,
+        62
+      ],
+      "visible_magenta_pixels": 0,
+      "touches_edge": false
+    },
+    {
+      "size_px": [
+        48,
+        64
+      ],
+      "bbox": [
+        6,
+        6,
+        42,
+        62
+      ],
+      "visible_magenta_pixels": 0,
+      "touches_edge": false
+    },
+    {
+      "size_px": [
+        48,
+        64
+      ],
+      "bbox": [
+        6,
+        7,
+        42,
+        62
+      ],
+      "visible_magenta_pixels": 0,
+      "touches_edge": false
+    }
+  ],
+  "sha256": {
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-1-48x64.png": "22094629826ca0e4e3b1850f0d833d084728ff62e7ae047ed60398c463eed642",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-2-48x64.png": "954f4d5fe0bc23d03b2a8ddeb6807e6c817ed49352bd977157272294d8e439b8",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-3-48x64.png": "75d534e51e066fda9c337852629d741b65ad839d2ddbb09e6aea022175c2a0d4",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/frames/rabbit-child-idle-plush-v1-4-48x64.png": "30184d1b2dca0c3d4596b33138c4e2d255a44a65c4ede9add785c18fc783f41b",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-strip-48x64.png": "23e454424989f40c6134353b217bac43fcabd956a8eda5db323b0fb06475eb39",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-2x2-48x64.png": "c3198008441b688d6b1b231975a7163b446af81affbba6e069877f780bfcfece",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-48x64.gif": "464313f308ba95426ad104624b37124574dd2bb0cfce701c028586f3ef52d4ed",
+    "assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-preview-6x.gif": "1b6dc9f6ca72e9204b527e00d976ea3b324632564e67cda3904abd550cff3d09"
+  }
+}
