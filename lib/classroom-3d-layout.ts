@@ -10,8 +10,9 @@ export const CLASSROOM_3D_ROOM = {
   frontEdgeZ: 2.25,
   wallHeight: 2.55,
   tileMeters: 0.5,
-  roamerRadius: 0.17,
-  agentRadius: 0.16,
+  roamerRadius: 0.2,
+  agentRadius: 0.2,
+  characterHeight: 0.56,
   cameraMinY: 0.16,
   cameraMaxY: 5.4,
 } as const;
@@ -140,6 +141,17 @@ export const CLASSROOM_3D_FURNITURE: readonly Classroom3DFurnitureSpec[] = [
     minZ: 1.24,
     maxZ: 1.82,
     topY: 0.48,
+  },
+  {
+    id: 'reading-floor-lamp',
+    label: '阅读角落地灯',
+    actionState: null,
+    colliderKind: 'solid',
+    minX: -3.84,
+    maxX: -3.52,
+    minZ: 1.46,
+    maxZ: 1.78,
+    topY: 1.66,
   },
 ] as const;
 

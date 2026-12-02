@@ -584,11 +584,14 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     bwSconce.add(bulb);
   }
 
-  // Cozy tall standing floor lamp in front-left reading corner (clear of rug & furniture)
+  // Cozy tall standing floor lamp in front-left reading corner (synced with collider spec)
   {
+    const lampSpec = CLASSROOM_3D_FURNITURE.find((s) => s.id === 'reading-floor-lamp');
+    const lampX = lampSpec ? (lampSpec.minX + lampSpec.maxX) / 2 : -3.68;
+    const lampZ = lampSpec ? (lampSpec.minZ + lampSpec.maxZ) / 2 : 1.62;
     const lampGroup = new THREE.Group();
     lampGroup.name = 'reading-floor-lamp';
-    lampGroup.position.set(-3.68, 0, 1.62);
+    lampGroup.position.set(lampX, 0, lampZ);
     root.add(lampGroup);
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.035, 18), birchWoodMat);
     base.position.y = 0.018;
