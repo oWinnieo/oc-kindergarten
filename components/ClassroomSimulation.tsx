@@ -94,6 +94,7 @@ import rabbitWritingUrl from '@/assets/design/sprites/characters/v2/ai-agent-chi
 import { recolorRabbitSpriteSheet } from '@/lib/rabbit-appearance';
 import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
+import ClassroomSunlightControls from './ClassroomSunlightControls';
 
 const Classroom3DCanvas = dynamic(() => import('./Classroom3DCanvas'), {
   ssr: false,
@@ -2808,6 +2809,9 @@ export default function ClassroomSimulation({
         <output className="classroomNotice" aria-live="polite">
           {classroomNotice}
         </output>
+        {viewMode === '3d' ? (
+          <ClassroomSunlightControls variant="full" embeddedInClassroom />
+        ) : null}
       </div>
 
       {stressRunId && (

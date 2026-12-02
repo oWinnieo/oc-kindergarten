@@ -3006,7 +3006,7 @@ button:focus-visible {
 
 .canvasApp {
   min-height: 100dvh;
-  overflow: hidden;
+  overflow-x: hidden;
 }
 
 .canvasWorkspace {
@@ -4075,4 +4075,17 @@ button:focus-visible {
   .sunlightModeSwitch {
     grid-template-columns: 1fr;
   }
+}
+
+.familySunlightSection.isClassroomInline {
+  margin-top: 8px;
+  padding-bottom: 16px;
+}
+
+.familySunlightSection.isClassroomInline .familySectionHeading {
+  margin-bottom: 10px;
+}
+
+.familySunlightSection.isClassroomInline .familySunlightCard {
+  padding: 16px 18px;
 }

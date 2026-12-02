@@ -20,11 +20,13 @@ import {
 
 interface ClassroomSunlightControlsProps {
   variant?: 'full' | 'compact';
+  embeddedInClassroom?: boolean;
   onClose?: () => void;
 }
 
 export default function ClassroomSunlightControls({
   variant = 'full',
+  embeddedInClassroom = false,
   onClose,
 }: ClassroomSunlightControlsProps) {
   const [config, setConfig] = useState<ClassroomSunlightConfig>(
@@ -262,7 +264,7 @@ export default function ClassroomSunlightControls({
 
   return (
     <section
-      className="familySection familySunlightSection"
+      className={`familySection familySunlightSection${embeddedInClassroom ? ' isClassroomInline' : ''}`}
       id="classroom-sunlight"
       aria-labelledby="classroom-sunlight-title"
     >
@@ -271,9 +273,15 @@ export default function ClassroomSunlightControls({
           <p className="eyebrow">3D Classroom Lighting</p>
           <h2 id="classroom-sunlight-title">3D 教室阳光设置</h2>
         </div>
-        <a className="parentSecondaryAction" href="/?view=3d">
-          前往 3D 教室查看效果
-        </a>
+        {embeddedInClassroom ? (
+          <a className="parentSecondaryAction" href="/family#classroom-sunlight">
+            在家庭页管理全部设置
+          </a>
+        ) : (
+          <a className="parentSecondaryAction" href="/?view=3d">
+            前往 3D 教室查看效果
+          </a>
+        )}
       </div>
 
       <div className="familySunlightCard" data-hydrated={hydrated ? 'true' : 'false'}>
@@ -491,7 +499,9 @@ export default function ClassroomSunlightControls({
           )}
 
           <p className="sunlightSyncHint">
-            设置保存在当前浏览器并实时同步到已打开的 3D 教室页面（在 3D 教室右上控制栏也可点击「阳光」快捷微调）。
+            {embeddedInClassroom
+              ? '调整滑块或切换模式时，上方 3D 教室会实时更新窗光与阴影，并自动同步到家庭页配置。'
+              : '设置保存在当前浏览器并实时同步到已打开的 3D 教室页面（在 3D 教室页下方或控制栏也可直接实时微调）。'}
           </p>
         </div>
       </div>
