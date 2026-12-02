@@ -384,14 +384,21 @@ for (const state of AGENT_TASK_STATES) {
   handoffSim.stepFixed(16);
   handoffSim.setRoamerInput({ moveX: 0, moveZ: 0, jumpPressed: false, cameraYaw: 0 });
   handoffSim.stepFixed(16);
-  // Release back to slot 0 targeting floor spot
-  const released = handoffSim.releaseRoamerToAgentSlot(0, -0.1, 0.4, 0);
+  // Release back to slot 0 staying in place (no random relocation target)
+  const released = handoffSim.releaseRoamerToAgentSlot(0);
   assert.equal(handoffSim.roamer[RM_ACTIVE], 0, 'Roamer should deactivate on release');
   assert.equal(handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_ACTIVE], 1, 'Agent slot 0 should re-activate on release');
   assertClearOfFurniture(released.x, released.z, CLASSROOM_3D_ROOM.agentRadius, 'released agent from furniture');
   // Step forward so AG_Y smoothly settles to floor and stays clear of all obstacles
   handoffSim.stepFixed(60);
   assert.ok(handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_Y] <= 0.03, 'Released agent should smoothly settle onto floor');
+  assert.ok(
+    Math.hypot(
+      handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_X] - released.x,
+      handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_Z] - released.z,
+    ) < 0.05,
+    'Released agent should stay where placed instead of wandering to a random spot',
+  );
   assertClearOfFurniture(
     handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_X],
     handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_Z],

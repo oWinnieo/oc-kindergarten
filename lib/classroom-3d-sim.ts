@@ -101,10 +101,10 @@ export interface Classroom3DSimKernel {
   setRoamerInput(input: RoamerInputState): void;
   releaseRoamerToAgentSlot(
     slot: number,
-    targetX: number,
-    targetZ: number,
-    desiredYaw: number,
-  ): { x: number; z: number };
+    targetX?: number | null,
+    targetZ?: number | null,
+    desiredYaw?: number | null,
+  ): { x: number; z: number; yaw: number };
   syncAgentSlot(
     slot: number,
     active: boolean,
@@ -1138,9 +1138,9 @@ export function createClassroom3DSim(): Classroom3DSimKernel {
     },
     releaseRoamerToAgentSlot(
       slot: number,
-      targetX: number,
-      targetZ: number,
-      desiredYaw: number,
+      targetX?: number | null,
+      targetZ?: number | null,
+      desiredYaw?: number | null,
     ) {
       const rx = roamer[RM_X];
       const ry = roamer[RM_Y];
@@ -1166,6 +1166,14 @@ export function createClassroom3DSim(): Classroom3DSimKernel {
       );
       const outX = pushOutX;
       const outZ = pushOutZ;
+      const nextTargetX =
+        typeof targetX === 'number' && Number.isFinite(targetX) ? targetX : outX;
+      const nextTargetZ =
+        typeof targetZ === 'number' && Number.isFinite(targetZ) ? targetZ : outZ;
+      const nextDesiredYaw =
+        typeof desiredYaw === 'number' && Number.isFinite(desiredYaw)
+          ? desiredYaw
+          : ryaw;
 
       if (slot >= 0 && slot < SIM_MAX_AGENTS) {
         const base = slot * SIM_AGENT_STRIDE;
@@ -1176,20 +1184,20 @@ export function createClassroom3DSim(): Classroom3DSimKernel {
         agents[base + AG_VX] = 0;
         agents[base + AG_VZ] = 0;
         agents[base + AG_YAW] = ryaw;
-        agents[base + AG_TARGET_X] = targetX;
-        agents[base + AG_TARGET_Z] = targetZ;
+        agents[base + AG_TARGET_X] = nextTargetX;
+        agents[base + AG_TARGET_Z] = nextTargetZ;
         agents[base + AG_PITCH_TILT] = 0;
         agents[base + AG_ROLL_TILT] = 0;
         agents[base + AG_SPRING_X] = 0;
         agents[base + AG_SPRING_Z] = 0;
         agents[base + AG_SPRING_VX] = 0;
         agents[base + AG_SPRING_VZ] = 0;
-        agentDesiredYaw[slot] = desiredYaw;
+        agentDesiredYaw[slot] = nextDesiredYaw;
         agentPrevX[slot] = outX;
         agentPrevZ[slot] = outZ;
       }
 
-      return { x: outX, z: outZ };
+      return { x: outX, z: outZ, yaw: ryaw };
     },
     syncAgentSlot(
       slot: number,

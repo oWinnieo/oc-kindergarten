@@ -1069,8 +1069,7 @@ export default function ClassroomSimulation({
   }, []);
 
   const releaseControlInternal = useCallback(
-    (options?: { resumeAi?: boolean; notice?: string }) => {
-      const resumeAi = options?.resumeAi ?? true;
+    (options?: { notice?: string }) => {
       const prev = controlTargetRef.current;
       roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
       roam2DTouchRef.current = { moveX: 0, moveY: 0 };
@@ -1092,16 +1091,18 @@ export default function ClassroomSimulation({
         (candidate) => candidate.id === prev.agentId,
       );
       if (prevAgent) {
-        const walkable = snapPointToWalkable2D(prevAgent.x, prevAgent.y);
-        prevAgent.x = walkable.x;
-        prevAgent.y = walkable.y;
+        if (viewModeRef.current === '2d') {
+          const walkable = snapPointToWalkable2D(prevAgent.x, prevAgent.y);
+          prevAgent.x = walkable.x;
+          prevAgent.y = walkable.y;
+        }
         prevAgent.moving = false;
         prevAgent.path = [];
         prevAgent.pathIndex = 0;
+        prevAgent.routeLength = 0;
         prevAgent.onArrival = null;
-        if (resumeAi && prevAgent.visible) {
-          applyAgentStateRef.current(prevAgent.id, prevAgent.taskState);
-        }
+        prevAgent.targetPoint = { x: prevAgent.x, y: prevAgent.y };
+        setAgentViews(toAgentViews(agentsRef.current));
         if (options?.notice) {
           setClassroomNotice(options.notice);
         }
@@ -1112,7 +1113,7 @@ export default function ClassroomSimulation({
 
   const handleReleaseControl = useCallback(
     (reason?: string) => {
-      releaseControlInternal({ resumeAi: true, notice: reason });
+      releaseControlInternal({ notice: reason });
     },
     [releaseControlInternal],
   );
@@ -1137,7 +1138,7 @@ export default function ClassroomSimulation({
       }
 
       if (prev.kind === 'owned-agent') {
-        releaseControlInternal({ resumeAi: true });
+        releaseControlInternal();
       } else if (prev.kind === 'visitor') {
         roam2DRef.current.active = false;
         roam2DRef.current.moving = false;
@@ -1159,18 +1160,18 @@ export default function ClassroomSimulation({
       const nextTarget: AvatarControlTarget = { kind: 'owned-agent', agentId };
       controlTargetRef.current = nextTarget;
       setControlTarget(nextTarget);
-      setClassroomNotice(`正在本地操控「${targetAgent.name}」（按 Esc 松手归位）。`);
+      setClassroomNotice(`正在本地操控「${targetAgent.name}」（按 Esc 松手停下）。`);
     },
     [releaseControlInternal],
   );
 
   const handleToggleVisitorRoam = useCallback(() => {
     if (controlTargetRef.current.kind === 'visitor') {
-      releaseControlInternal({ resumeAi: true });
+      releaseControlInternal();
       return;
     }
     if (controlTargetRef.current.kind === 'owned-agent') {
-      releaseControlInternal({ resumeAi: true });
+      releaseControlInternal();
     }
     roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
     roam2DTouchRef.current = { moveX: 0, moveY: 0 };
@@ -1197,7 +1198,7 @@ export default function ClassroomSimulation({
       return;
     }
     if (controlTargetRef.current.kind === 'visitor') {
-      releaseControlInternal({ resumeAi: true });
+      releaseControlInternal();
     }
     selectedAgentIdRef.current = nextId;
     setSelectedAgentId(nextId);
@@ -1241,7 +1242,7 @@ export default function ClassroomSimulation({
         roam2DRef.current.active = nextMode === '2d';
         roam2DRef.current.moving = false;
         if (nextMode !== '2d') {
-          releaseControlInternal({ resumeAi: true });
+          releaseControlInternal();
         }
       } else {
         roam2DRef.current.active = false;
@@ -1319,7 +1320,7 @@ export default function ClassroomSimulation({
       if (action.type === 'ignore') return;
       if (action.type === 'release') {
         event.preventDefault();
-        releaseControlInternal({ resumeAi: true });
+        releaseControlInternal();
         return;
       }
       if (action.type === 'move' && action.key !== 'space') {
@@ -1916,7 +1917,7 @@ export default function ClassroomSimulation({
       }
 
       if (shouldAutoReleaseOnEvent(controlTargetRef.current, event, immediate)) {
-        releaseControlInternal({ resumeAi: false });
+        releaseControlInternal();
       }
 
       let applied: boolean;
@@ -2779,14 +2780,14 @@ export default function ClassroomSimulation({
             handleStartOwnedControl(agentId);
           }
         } else {
-          releaseControlInternal({ resumeAi: true });
+          releaseControlInternal();
           selectedAgentIdRef.current = agentId;
           setSelectedAgentId(agentId);
           setClassroomNotice(`正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。`);
         }
       } else {
         if (currentControl.kind === 'visitor' && clickedOwned) {
-          releaseControlInternal({ resumeAi: true });
+          releaseControlInternal();
         }
         selectedAgentIdRef.current = agentId;
         setSelectedAgentId(agentId);
@@ -3115,9 +3116,9 @@ export default function ClassroomSimulation({
                         type="button"
                         className="classroom3DHudButton isActive"
                         onClick={() => handleReleaseControl()}
-                        title="松手交还给 AI 自主活动 (Esc)"
+                        title="停止操控并留在原地，收到新 AI 任务时自动去干活 (Esc)"
                       >
-                        松手归位 (Esc)
+                        松手停下 (Esc)
                       </button>
                       {ownedVisibleAgents.length > 1 && (
                         <button
@@ -3246,7 +3247,7 @@ export default function ClassroomSimulation({
                 >
                   <span>
                     {isPilotingOwned
-                      ? `操控「${controlledOwnedView?.name ?? '我的宝宝'}」· W/A/S/D 8 方向移动 · 点自家宝宝切换 · Esc 松手归位`
+                      ? `操控「${controlledOwnedView?.name ?? '我的宝宝'}」· W/A/S/D 8 方向移动 · 点自家宝宝切换 · Esc 松手停下`
                       : isVisitorRoam
                         ? 'W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出'
                         : `已选中「${selectedAgentView?.name}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}

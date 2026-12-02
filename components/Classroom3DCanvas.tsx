@@ -1523,14 +1523,27 @@ export default function Classroom3DCanvas({
           const prevSlot = agentSlotMap.get(activePilotAgentId);
           resetRigRoamerVisuals(agentRigs.get(activePilotAgentId));
           if (prevSlot !== undefined && prevAgent && prevAgent.visible) {
-            const targetW = pixelToWorld3D(prevAgent.x, prevAgent.y);
-            const targetYaw = desiredIdleYaw(prevAgent.taskState, prevAgent.direction);
-            sim.releaseRoamerToAgentSlot(
-              prevSlot,
-              targetW.x,
-              targetW.z,
-              targetYaw,
-            );
+            const hasPendingAiPath = prevAgent.path.length > 0 || prevAgent.moving;
+            if (hasPendingAiPath) {
+              const targetW = pixelToWorld3D(prevAgent.x, prevAgent.y);
+              const targetYaw = desiredIdleYaw(prevAgent.taskState, prevAgent.direction);
+              sim.releaseRoamerToAgentSlot(
+                prevSlot,
+                targetW.x,
+                targetW.z,
+                targetYaw,
+              );
+            } else {
+              const resolved = sim.releaseRoamerToAgentSlot(prevSlot);
+              const resolvedPx = world3DToPixel(resolved.x, resolved.z);
+              onSyncControlledAgent2DPositionRef.current(
+                prevAgent.id,
+                resolvedPx.x,
+                resolvedPx.y,
+                yawToDirection(resolved.yaw),
+                false,
+              );
+            }
           } else {
             sim.setRoamerActive(false);
           }
@@ -2075,9 +2088,9 @@ export default function Classroom3DCanvas({
               type="button"
               className="classroom3DHudButton isActive"
               onClick={() => onReleaseControl()}
-              title="松手交还给 AI 自主活动 (Esc)"
+              title="停止操控并留在原地，收到新 AI 任务时自动去干活 (Esc)"
             >
-              松手归位 (Esc)
+              松手停下 (Esc)
             </button>
             {ownedVisibleCount > 1 && (
               <button
@@ -2245,7 +2258,7 @@ export default function Classroom3DCanvas({
         >
           <span>
             {isPilotingOwned
-              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Space 跳跃上桌 · 点自家宝宝切换 · Esc 松手归位`
+              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Space 跳跃上桌 · 点自家宝宝切换 · Esc 松手停下`
               : isVisitorRoam
                 ? 'W/A/S/D 移动 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出'
                 : `已选中「${selectedLabel}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
