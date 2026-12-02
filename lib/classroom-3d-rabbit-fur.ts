@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 
+import type { ResolvedClassroomLighting } from './classroom-3d-sunlight';
 import type { RabbitColorwayPalette } from './rabbit-appearance';
 
 const FUR_LAYERS = 12;
 const BASE_FUR_LENGTH = 0.0175;
 
-// Aligned with Classroom3DCanvas sunlit right-window sunLight (7.6, 5.2, 1.8) and cool bounce fill (-5.2, 3.4, 3.6)
+// Default afternoon window sun direction (updated live via updateRabbitFurLighting)
 const CLASSROOM_SUN_DIR = new THREE.Vector3(7.6, 5.2, 1.8).normalize();
-const CLASSROOM_RIM_DIR = new THREE.Vector3(-5.2, 3.4, 3.6).normalize();
+const DEFAULT_SUN_COLOR = new THREE.Color(0xffe6aa);
+const DEFAULT_HEMI_SKY = new THREE.Color(0xcde9ff);
+const DEFAULT_HEMI_GROUND = new THREE.Color(0xf2c98c);
 
 export interface RabbitFurRigHandle {
   coreMaterial: THREE.ShaderMaterial;
@@ -25,7 +28,12 @@ function createCoreFurBaseMaterial(
       uFurMainColor: { value: mainColor.clone() },
       uFurCreamColor: { value: creamColor.clone() },
       uLightDir: { value: CLASSROOM_SUN_DIR.clone() },
-      uLightBoost: { value: 1.0 },
+      uSunColor: { value: DEFAULT_SUN_COLOR.clone() },
+      uSunStrength: { value: 1.55 },
+      uHemiSkyColor: { value: DEFAULT_HEMI_SKY.clone() },
+      uHemiGroundColor: { value: DEFAULT_HEMI_GROUND.clone() },
+      uAmbientStrength: { value: 0.56 },
+      uIndoorLampStrength: { value: 0.0 },
     },
     vertexShader: `
       varying float vCreamMask;
@@ -40,16 +48,32 @@ function createCoreFurBaseMaterial(
       uniform vec3 uFurMainColor;
       uniform vec3 uFurCreamColor;
       uniform vec3 uLightDir;
-      uniform float uLightBoost;
+      uniform vec3 uSunColor;
+      uniform float uSunStrength;
+      uniform vec3 uHemiSkyColor;
+      uniform vec3 uHemiGroundColor;
+      uniform float uAmbientStrength;
+      uniform float uIndoorLampStrength;
+
       varying float vCreamMask;
       varying vec3 vWorldNormal;
       void main() {
+        vec3 N = normalize(vWorldNormal);
         vec3 baseCol = mix(uFurMainColor, uFurCreamColor, vCreamMask);
-        float ndl = dot(normalize(vWorldNormal), uLightDir);
-        float sunTerm = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
-        vec3 shadeTint = mix(vec3(0.76, 0.78, 0.86), vec3(1.08, 1.02, 0.94), sunTerm);
-        vec3 warmRoot = baseCol * vec3(0.84, 0.77, 0.76);
-        gl_FragColor = vec4(warmRoot * shadeTint * uLightBoost, 1.0);
+
+        float upFrac = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 hemiAmbient = mix(uHemiGroundColor, uHemiSkyColor, upFrac) * uAmbientStrength;
+
+        float ndlRaw = dot(N, uLightDir);
+        float directSun = max(ndlRaw, 0.0);
+        float velvetWrap = clamp((ndlRaw + 0.18) / 1.18, 0.0, 1.0);
+        vec3 directLight = uSunColor * uSunStrength * (directSun * 0.8 + velvetWrap * 0.2) * 0.72;
+
+        float lampWrap = clamp(N.y * 0.35 + 0.65, 0.0, 1.0);
+        vec3 indoorLight = vec3(1.0, 0.77, 0.46) * uIndoorLampStrength * lampWrap * 0.78;
+
+        vec3 warmRoot = baseCol * vec3(0.78, 0.71, 0.72);
+        gl_FragColor = vec4(warmRoot * (hemiAmbient + directLight + indoorLight), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -76,8 +100,12 @@ function createOpaqueCombedShellMaterial(
       uFurMainColor: { value: mainColor.clone() },
       uFurCreamColor: { value: creamColor.clone() },
       uLightDir: { value: CLASSROOM_SUN_DIR.clone() },
-      uRimDir: { value: CLASSROOM_RIM_DIR.clone() },
-      uLightBoost: { value: 1.0 },
+      uSunColor: { value: DEFAULT_SUN_COLOR.clone() },
+      uSunStrength: { value: 1.55 },
+      uHemiSkyColor: { value: DEFAULT_HEMI_SKY.clone() },
+      uHemiGroundColor: { value: DEFAULT_HEMI_GROUND.clone() },
+      uAmbientStrength: { value: 0.56 },
+      uIndoorLampStrength: { value: 0.0 },
     },
     vertexShader: `
       uniform float uShellH;
@@ -126,8 +154,12 @@ function createOpaqueCombedShellMaterial(
       uniform vec3 uFurMainColor;
       uniform vec3 uFurCreamColor;
       uniform vec3 uLightDir;
-      uniform vec3 uRimDir;
-      uniform float uLightBoost;
+      uniform vec3 uSunColor;
+      uniform float uSunStrength;
+      uniform vec3 uHemiSkyColor;
+      uniform vec3 uHemiGroundColor;
+      uniform float uAmbientStrength;
+      uniform float uIndoorLampStrength;
 
       varying vec3 vLocalPos;
       varying vec3 vWorldNormal;
@@ -205,17 +237,41 @@ function createOpaqueCombedShellMaterial(
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 baseCol = mix(uFurMainColor, uFurCreamColor, vCreamMask);
 
-        // Warm afternoon window key light vs cool interior shadow for vivid 3D plush modeling
-        float sunWrap = clamp(dot(N, uLightDir) * 0.55 + 0.45, 0.0, 1.0);
-        vec3 keyBounce = mix(vec3(0.62, 0.69, 0.82), vec3(1.24, 1.12, 0.96), sunWrap);
-        float coolFill = max(dot(N, uRimDir), 0.0) * 0.12;
-        vec3 rootTint = mix(vec3(0.74, 0.68, 0.69), vec3(1.07, 1.05, 1.03), pow(uShellH, 0.65));
-        float lockVar = mix(0.94, 1.06, clumpH);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
-        float backlitSun = clamp(dot(-V, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
-        vec3 sssGlow = vec3(1.08, 0.98, 0.86) * fresnel * uShellH * (0.12 + 0.16 * backlitSun);
+        // 1. Shaded interior hemisphere ambient (cool sky top to warm oak floor bounce)
+        float upFrac = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 hemiAmbient = mix(uHemiGroundColor, uHemiSkyColor, upFrac) * uAmbientStrength;
 
-        vec3 col = (baseCol * lockVar * rootTint * (keyBounce + vec3(coolFill * 0.9, coolFill * 0.96, coolFill)) + baseCol * sssGlow) * uLightBoost;
+        // 2. Direct directional sunlight ONLY on the sun-facing hemisphere so the sunlit side
+        //    visibly brightens & glows while the shaded side keeps soft plush depth
+        float ndlRaw = dot(N, uLightDir);
+        float directSun = max(ndlRaw, 0.0);
+        float velvetWrap = clamp((ndlRaw + 0.2) / 1.2, 0.0, 1.0);
+        float tipFactor = pow(uShellH, 0.82);
+        vec3 directLight =
+          uSunColor * uSunStrength * (directSun * 0.8 + velvetWrap * 0.2) * mix(0.62, 1.38, tipFactor);
+
+        // 3. Plush fur sunlit rim & velvet tip sheen (bright golden-cream halo on sunlit fur edges)
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.35);
+        float sunFacingEdge = clamp(ndlRaw * 0.7 + 0.52, 0.0, 1.0);
+        float backlitSun = clamp(dot(-V, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 sunRim =
+          uSunColor * uSunStrength * fresnel * tipFactor * (sunFacingEdge * 0.56 + backlitSun * 0.24);
+
+        // 4. Warm indoor classroom tungsten lamps (clearly toggles ON/OFF with indoor lamp control)
+        float lampWrap = clamp(N.y * 0.35 + 0.65, 0.0, 1.0);
+        vec3 indoorLight =
+          vec3(1.0, 0.77, 0.46) * uIndoorLampStrength * lampWrap * mix(0.75, 1.18, tipFactor);
+        vec3 indoorRim =
+          vec3(1.0, 0.82, 0.52) * uIndoorLampStrength * fresnel * tipFactor * 0.28;
+
+        // Fur root-to-tip ambient occlusion + subtle clump lock variation
+        vec3 rootAO = mix(vec3(0.66, 0.60, 0.62), vec3(1.08, 1.06, 1.04), pow(uShellH, 0.62));
+        float lockVar = mix(0.93, 1.07, clumpH);
+
+        vec3 col =
+          baseCol * lockVar * rootAO * (hemiAmbient + directLight + indoorLight) +
+          mix(baseCol, vec3(1.0), 0.4) * (sunRim + indoorRim);
+
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -226,7 +282,7 @@ function createOpaqueCombedShellMaterial(
 
 /**
  * Attaches opaque depth-writing combed kitten-style Multi-Shell Fur to a cloned
- * rabbit.glb rig, driven dynamically by RabbitColorwayPalette uniforms.
+ * rabbit.glb rig, driven dynamically by RabbitColorwayPalette & live classroom lighting uniforms.
  */
 export function applyRabbitCombedFur(
   root: THREE.Object3D,
@@ -313,24 +369,36 @@ export function updateRabbitFurPalette(
 
 export function updateRabbitFurLighting(
   handle: RabbitFurRigHandle,
-  sunDirection: readonly [number, number, number],
-  sunIntensity: number,
+  lighting: ResolvedClassroomLighting,
 ): void {
-  const boost = Math.max(0.76, Math.min(1.52, 0.72 + (sunIntensity / 4.0) * 0.54));
-  handle.coreMaterial.uniforms.uLightDir.value.set(
-    sunDirection[0],
-    sunDirection[1],
-    sunDirection[2],
-  ).normalize();
-  handle.coreMaterial.uniforms.uLightBoost.value = boost;
+  // Separate directional sun power, shaded interior ambient, and warm indoor lamp response
+  const sunStrength = Math.max(
+    0.08,
+    Math.min(2.45, lighting.sunPhysicalIntensity / 7.8),
+  );
+  const ambientStrength = Math.max(
+    0.26,
+    Math.min(0.64, lighting.hemiIntensity * 0.56),
+  );
+  const indoorLampStrength = lighting.indoorLightsActive
+    ? Math.max(0.28, Math.min(1.05, lighting.indoorLampIntensity / 9.2))
+    : 0.0;
+
+  const applyToUniforms = (u: Record<string, THREE.IUniform>) => {
+    (u.uLightDir.value as THREE.Vector3)
+      .set(lighting.sunDirection[0], lighting.sunDirection[1], lighting.sunDirection[2])
+      .normalize();
+    (u.uSunColor.value as THREE.Color).setHex(lighting.sunColorHex);
+    u.uSunStrength.value = sunStrength;
+    (u.uHemiSkyColor.value as THREE.Color).setHex(lighting.hemiSkyHex);
+    (u.uHemiGroundColor.value as THREE.Color).setHex(lighting.hemiGroundHex);
+    u.uAmbientStrength.value = ambientStrength;
+    u.uIndoorLampStrength.value = indoorLampStrength;
+  };
+
+  applyToUniforms(handle.coreMaterial.uniforms);
   for (let i = 0; i < handle.shellMaterials.length; i += 1) {
-    const mat = handle.shellMaterials[i];
-    mat.uniforms.uLightDir.value.set(
-      sunDirection[0],
-      sunDirection[1],
-      sunDirection[2],
-    ).normalize();
-    mat.uniforms.uLightBoost.value = boost;
+    applyToUniforms(handle.shellMaterials[i].uniforms);
   }
 }
 

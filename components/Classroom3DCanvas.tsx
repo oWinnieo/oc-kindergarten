@@ -955,19 +955,11 @@ export default function Classroom3DCanvas({
 
       agentRigs.forEach((rig) => {
         if (rig.rabbitFur) {
-          updateRabbitFurLighting(
-            rig.rabbitFur,
-            lighting.sunDirection,
-            lighting.effectiveIntensity,
-          );
+          updateRabbitFurLighting(rig.rabbitFur, lighting);
         }
       });
       if (roamerRig?.rabbitFur) {
-        updateRabbitFurLighting(
-          roamerRig.rabbitFur,
-          lighting.sunDirection,
-          lighting.effectiveIntensity,
-        );
+        updateRabbitFurLighting(roamerRig.rabbitFur, lighting);
       }
     };
     applyLightingFnRef.current = applySceneLighting;
@@ -993,11 +985,7 @@ export default function Classroom3DCanvas({
       roamerRig.selectionRing.visible = true;
       roamerRig.root.visible = roamActiveRef.current;
       if (roamerRig.rabbitFur) {
-        updateRabbitFurLighting(
-          roamerRig.rabbitFur,
-          resolvedLightingRef.current.sunDirection,
-          resolvedLightingRef.current.effectiveIntensity,
-        );
+        updateRabbitFurLighting(roamerRig.rabbitFur, resolvedLightingRef.current);
       }
       if (roamerRig.faceScreenMat) {
         const tex = faceTextures.get('roamer');
@@ -1295,11 +1283,7 @@ export default function Classroom3DCanvas({
               charTextures,
             );
             if (rig.rabbitFur) {
-              updateRabbitFurLighting(
-                rig.rabbitFur,
-                resolvedLightingRef.current.sunDirection,
-                resolvedLightingRef.current.effectiveIntensity,
-              );
+              updateRabbitFurLighting(rig.rabbitFur, resolvedLightingRef.current);
             }
             agentRigs.set(agent.id, rig);
             scene.add(rig.root);
