@@ -145,6 +145,14 @@ flowchart LR
 - `npm run verify` 全量通过；新增 MCP 单测覆盖鉴权失败、未知字段拒绝、状态映射、草稿更新边界与 JSON-RPC 错误码。
 - dev 环境用 MCP 客户端（或 `curl` 模拟）完成：生成接入 → `initialize` → `kindergarten_introduce` → 主人确认 → `kindergarten_set_status` 驱动教室动画 → 暂停后调用被拒。
 
+### 阶段 1.5：统一 5 条终态目标 + 自检工具 + 网页 4 步进度灯
+
+针对不同 Agent（不同模型、客户端与沙箱权限）对同一段提示词表现不一致的问题，将入园引导从纯步骤指令升级为「终态目标驱动 + 机器可验证自检」：
+
+1. **5 条统一终态目标**：① 通道连通鉴权 → ② 身份与草稿送达 → ③ 主人亲自确认激活 → ④ 首轮工作→空闲状态闭环验通 → ⑤ 安全与重启边界。直接内联进入园咒语与 `public/join/*.md`（即使 Agent 无法联网读取外部指南也可照目标收敛）。
+2. **MCP 自检工具 `kindergarten_check_readiness`**：返回 5 条目标实时勾选项与结构化 `nextRequiredAction`，让任何模型都能靠服务端硬反馈自我纠偏，避免口头“已搞定”幻觉。
+3. **网页 4 步实时进度灯**：在 `AgentEnrollmentView` 中返回基于真实数据库信号（`runtime_credentials.last_used_at`、`agent_enrollments.status`、`agent_latest_states`）计算的 `readiness`，在小白引导与原版入园面板同步展示 4 颗进度灯并自动轮询至第 4 步点亮。
+
 ### 阶段 2：Standard Hooks 通道 + WorkBuddy 插件包
 
 1. 协议族新增 `hooks`，统一接收标准生命周期事件：`session_start`、`prompt_submit`、`pre_tool_use`、`post_tool_use`、`tool_failed`、`turn_stop`、`turn_failed`、`session_end`（白名单字段，隐私标准等同 Hermes Bridge v1）。
@@ -193,5 +201,6 @@ flowchart TD
 | --- | --- | --- |
 | 阶段 0 实测摸底 | 待负责人提供客户端环境 | — |
 | 阶段 1 Remote MCP + 一键入园 | `npm run verify` 和 dev Remote MCP 入园验收通过 | [2026-12-02 验收记录](../progress/2026-12-02.md#8-remote-mcp-阶段-1-dev-验收) |
+| 阶段 1.5 统一 5 条终态目标 + 自检工具 + 网页 4 步进度灯 | 已完成开发与 `npm run verify` | `docs/progress/2026-12-02.md` |
 | 阶段 2 Standard Hooks + WorkBuddy | 未开始 | — |
 | 阶段 3 衍生生态 | 未开始 | — |

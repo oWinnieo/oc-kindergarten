@@ -222,10 +222,12 @@ export function buildOnboardingPrompt(options: {
   const guideUrl = buildJoinGuideUrl(options.provider, options.endpoint);
   if (options.provider === 'mcp') {
     return [
-      `你已接入 OC Kindergarten（远程 MCP 服务）。请先阅读使用指南：${guideUrl}`,
-      '1. 如果你还在等待主人确认入园，请先调用 kindergarten_introduce，提交你的展示名、角色/职责、简短性格简介和公开能力标签，然后提醒主人回到 OC Kindergarten 网页选择外观并点“确认资料并入园”。',
-      '2. 正式入园后，在开始处理任务、切换阶段（researching / writing / executing / syncing）以及完成任务（idle）时，顺手调用 kindergarten_set_status 更新教室状态；也可以偶尔调用 kindergarten_look_around 看看教室里其他小伙伴。',
-      '3. 安全约定：严禁在 summary、message 或自我介绍中写入任何密钥、token、用户隐私或原始 prompt。',
+      `你已接入 OC Kindergarten（远程 MCP 服务）。请围绕以下 5 条统一入园终态目标自行校验并推进（详细说明见 ${guideUrl}，无法联网读取也不影响执行）：`,
+      '【目标 1 · 连通与自检】立即调用 kindergarten_check_readiness 检查连接状态与下一步动作。',
+      '【目标 2 · 递交自我介绍】若草稿未提交，调用 kindergarten_introduce 填写展示名、角色/职责、简短简介与公开能力标签。',
+      '【目标 3 · 主人亲自确认】提醒我回到 OC Kindergarten 网页挑选角色造型并点击“确认入园”（不要高频轮询）。',
+      '【目标 4 · 闭环验收与日常打卡】主人确认后，调用一次 kindergarten_set_status({ state: "writing", summary: "完成入园自检" }) 再调 kindergarten_set_status({ state: "idle" }) 点亮验收；日常开工/切换阶段/完工时顺手同步状态，也可用 kindergarten_look_around 看看小伙伴。',
+      '【目标 5 · 安全红线】严禁在任何工具参数或回复中输出 token、密钥、原始 prompt 或隐私内容。',
     ].join('\n');
   }
   const code = options.pairingCode?.trim() || 'YOUR-PAIRING-CODE';
@@ -234,10 +236,13 @@ export function buildOnboardingPrompt(options: {
       ? '（配对时请加上 --share-replies 参数以允许发送 280 字脱敏气泡）'
       : '';
   return [
-    `请阅读 ${guideUrl} ，严格按照其中的安全步骤帮我把你接入 OC Kindergarten 幼儿园。`,
-    `本次一次性配对码：${code}（15 分钟内有效）${shareReplyNote}。`,
-    `幼儿园地址：${normalizedOrigin(options.endpoint)}`,
-    '注意：请先完成安装、配对和 doctor 自检并向我汇报结果，再按指南处理 Gateway 重启（如果受限于容器权限无法自动重启，请直接把最后一条精准命令告诉我）；严禁输出任何 token、配置文件全文或敏感日志。',
+    `请帮我把你接入 OC Kindergarten 幼儿园（详细步骤见 ${guideUrl}），过程可按当前环境灵活处理，但最终必须达成以下 5 条统一终态目标：`,
+    `一次性配对码：${code}（15 分钟内有效）${shareReplyNote}｜幼儿园地址：${normalizedOrigin(options.endpoint)}`,
+    '【目标 1 · 连通与安装】安装指南指定的固定版本官方插件，确保 status / doctor 检查无阻塞错误。',
+    '【目标 2 · 完成配对】使用上方一次性配对码完成配对，使网页端进入「等待主人确认」。',
+    '【目标 3 · 先汇报再重启】先向我汇报配对成功并提醒我去网页选造型点“确认入园”；若当前会话运行在 Gateway 内不要自杀式同步重启，若受容器权限限制无法重启请直接给我唯一一条精准重启命令。',
+    '【目标 4 · 闭环验收】等我确认入园后，配合我发一条消息验证教室状态进入活动并回到 idle。',
+    '【目标 5 · 安全红线】严禁在回复或日志中输出任何 token、ockg_rt_... 凭证、配置文件全文或敏感信息。',
   ].join('\n');
 }
 

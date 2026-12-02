@@ -23,6 +23,7 @@ import type {
   AgentDeployment,
   RuntimeCommandSettings,
 } from '@/lib/agent-provider-catalog';
+import type { AgentEnrollmentReadiness } from '@/lib/agent-enrollment-contract';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import { welcomeAgentHref } from '@/lib/classroom-welcome';
 import styles from './ParentOnboarding.module.css';
@@ -68,6 +69,7 @@ interface AgentEnrollment {
     characterVariant: CharacterVariant;
     revision: number;
   };
+  readiness?: AgentEnrollmentReadiness;
 }
 
 interface PairingSecret {
@@ -333,7 +335,8 @@ export default function AgentEnrollmentPanel({
         (item) =>
           item.status === 'awaiting_pairing' ||
           (item.provider === 'mcp' &&
-            item.status === 'pending_parent_confirmation'),
+            item.status === 'pending_parent_confirmation') ||
+          (item.status === 'active' && !item.readiness?.liveEventReceived),
       ),
     [enrollments],
   );
@@ -713,6 +716,37 @@ export default function AgentEnrollmentPanel({
     }));
   };
 
+  const renderReadinessLights = (enrollment: AgentEnrollment) => {
+    const readiness = enrollment.readiness;
+    if (!readiness) return null;
+    const steps = [
+      { key: 'credential', label: '① 凭证已签发', done: readiness.credentialIssued },
+      { key: 'connected', label: '② Agent 已连通', done: readiness.agentConnected },
+      { key: 'confirmed', label: '③ 主人已确认', done: readiness.ownerConfirmed },
+      { key: 'live', label: '④ 收到首条状态', done: readiness.liveEventReceived },
+    ];
+    return (
+      <div className="agentReadinessTrack" aria-label="入园实时进度灯">
+        <ol className="agentReadinessLights">
+          {steps.map((step) => (
+            <li
+              key={step.key}
+              className={
+                step.done
+                  ? 'agentReadinessStep isDone'
+                  : 'agentReadinessStep'
+              }
+            >
+              <span className="agentReadinessDot" aria-hidden="true" />
+              <span>{step.label}</span>
+            </li>
+          ))}
+        </ol>
+        <p className="agentReadinessNext">{readiness.nextStep}</p>
+      </div>
+    );
+  };
+
   const renderMcpConnectionBox = (
     enrollmentId: string,
     secret: McpConnectionSecret,
@@ -1054,6 +1088,7 @@ export default function AgentEnrollmentPanel({
           <div>
             <h2 ref={connectionHeading} tabIndex={-1}>连上你的 AI</h2>
             <div className={styles.stepBody}>
+              {enrollment ? renderReadinessLights(enrollment) : null}
               {!enrollment ? <p>先在上一步选好 AI，接入信息会出现在这里。</p> :
                 provider === 'mcp' ? (
                   connection ? (
@@ -1492,6 +1527,8 @@ export default function AgentEnrollmentPanel({
                   ) : null}
                 </div>
               </div>
+
+              {renderReadinessLights(enrollment)}
 
               {enrollment.status === 'draft' ? (
                 provider === 'mcp' ? (

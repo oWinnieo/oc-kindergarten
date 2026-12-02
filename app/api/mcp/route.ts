@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 
-import { updateMcpEnrollmentDraft } from '@/lib/agent-enrollments';
+import {
+  getMcpEnrollmentReadinessSnapshot,
+  updateMcpEnrollmentDraft,
+} from '@/lib/agent-enrollments';
 import { resolveMcpCredential } from '@/lib/agent-event-auth';
 import { resolveAgentStateLiveness } from '@/lib/agent-state-liveness';
 import { STATE_CONFIG, type AgentTaskState } from '@/lib/classroom-runtime';
@@ -161,6 +164,8 @@ export async function POST(request: Request) {
     },
     updateDraft: updateMcpEnrollmentDraft,
     listClassroomAgents: () => listPublicClassroomPeers(caller.agentId),
+    checkReadiness: () =>
+      getMcpEnrollmentReadinessSnapshot(caller.enrollmentId, caller.agentId),
   });
 
   if (outcome.kind === 'notification') {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 
+import { computeEnrollmentReadiness } from '../lib/agent-enrollment-contract';
 import {
   AGENT_EVENT_SCHEMA_VERSION,
   parseAgentRuntimeEvent,
@@ -88,7 +89,54 @@ async function main() {
     endpoint: 'https://kindergarten.example',
   });
   assert.equal(mcpPrompt.includes('/join/mcp.md'), true);
+  assert.equal(mcpPrompt.includes('kindergarten_check_readiness'), true);
   assert.equal(mcpPrompt.includes('kindergarten_introduce'), true);
+  assert.equal(mcpPrompt.includes('目标 1'), true);
+  assert.equal(mcpPrompt.includes('目标 5'), true);
+  assert.equal(hermesPrompt.includes('目标 1'), true);
+  assert.equal(hermesPrompt.includes('目标 5'), true);
+
+  // 2b. Enrollment 4-step readiness computation
+  const mcpIssued = computeEnrollmentReadiness({
+    provider: 'mcp',
+    status: 'pending_parent_confirmation',
+    draftProfile: { displayName: 'MCP 宝宝' },
+    hasUsedCredential: false,
+    hasLiveEvent: false,
+  });
+  assert.equal(mcpIssued.credentialIssued, true);
+  assert.equal(mcpIssued.agentConnected, false);
+  assert.equal(mcpIssued.draftSubmitted, false);
+  assert.equal(mcpIssued.ownerConfirmed, false);
+  assert.equal(mcpIssued.liveEventReceived, false);
+
+  const mcpConnected = computeEnrollmentReadiness({
+    provider: 'mcp',
+    status: 'pending_parent_confirmation',
+    draftProfile: { displayName: '团子', role: '云端助手' },
+    hasUsedCredential: true,
+    hasLiveEvent: false,
+  });
+  assert.equal(mcpConnected.agentConnected, true);
+  assert.equal(mcpConnected.draftSubmitted, true);
+  assert.equal(mcpConnected.ownerConfirmed, false);
+
+  const mcpActiveWaiting = computeEnrollmentReadiness({
+    provider: 'mcp',
+    status: 'active',
+    hasUsedCredential: true,
+    hasLiveEvent: false,
+  });
+  assert.equal(mcpActiveWaiting.ownerConfirmed, true);
+  assert.equal(mcpActiveWaiting.liveEventReceived, false);
+
+  const mcpFullyReady = computeEnrollmentReadiness({
+    provider: 'mcp',
+    status: 'active',
+    hasUsedCredential: true,
+    hasLiveEvent: true,
+  });
+  assert.equal(mcpFullyReady.liveEventReceived, true);
 
   // 3. Liveness: MCP expires at 15 min, OpenClaw/Hermes stay at 30 min
   const observedAt = '2026-12-02T00:00:00.000Z';
@@ -151,6 +199,7 @@ async function main() {
   // Helper to build deps
   let seq = 0;
   let present = false;
+  let hasLiveState = false;
   let emitted: AgentRuntimeEvent[] = [];
   let savedDraft: McpIntroduceArgs | null = null;
   let currentCaller: McpCallerContext = {
@@ -170,8 +219,15 @@ async function main() {
       if (events.some((e) => e.type === 'agent.presence' && e.action === 'enter')) {
         present = true;
       }
+      if (events.some((e) => e.type === 'agent.state')) {
+        hasLiveState = true;
+      }
       return { accepted: events.length };
     },
+    checkReadiness: async () => ({
+      draftSubmitted: savedDraft !== null,
+      liveStateVerified: hasLiveState,
+    }),
     updateDraft: async (_enrollmentId, draft) => {
       savedDraft = draft;
       return true;
@@ -228,7 +284,11 @@ async function main() {
   assert.equal(listOut.kind, 'response');
   if (listOut.kind === 'response') {
     const result = listOut.response.result as { tools: typeof MCP_TOOLS };
-    assert.equal(result.tools.length, 4);
+    assert.equal(result.tools.length, 5);
+    assert.equal(
+      result.tools.some((tool) => tool.name === 'kindergarten_check_readiness'),
+      true,
+    );
     assert.equal(
       result.tools.every((tool) => tool.inputSchema.additionalProperties === false),
       true,
@@ -309,6 +369,45 @@ async function main() {
     );
   }
 
+  // 6b. kindergarten_check_readiness rejects extra args and reports pending-no-draft
+  const readinessBadArgs = await handleMcpJsonRpc(
+    {
+      jsonrpc: '2.0',
+      id: 61,
+      method: 'tools/call',
+      params: {
+        name: 'kindergarten_check_readiness',
+        arguments: { unexpected: true },
+      },
+    },
+    makeDeps(),
+  );
+  assert.equal(readinessBadArgs.kind, 'response');
+  if (readinessBadArgs.kind === 'response') {
+    assert.equal(
+      readinessBadArgs.response.error?.code,
+      MCP_JSONRPC_ERROR_CODES.INVALID_PARAMS,
+    );
+  }
+
+  const readinessBeforeDraft = await handleMcpJsonRpc(
+    {
+      jsonrpc: '2.0',
+      id: 62,
+      method: 'tools/call',
+      params: { name: 'kindergarten_check_readiness', arguments: {} },
+    },
+    makeDeps(),
+  );
+  assert.equal(readinessBeforeDraft.kind, 'response');
+  if (readinessBeforeDraft.kind === 'response') {
+    const text = (
+      readinessBeforeDraft.response.result as { content: { text: string }[] }
+    ).content[0]!.text;
+    assert.equal(text.includes('"2_draftSubmitted":false'), true);
+    assert.equal(text.includes('kindergarten_introduce'), true);
+  }
+
   // 7. Pending confirmation: introduce succeeds, set_status blocked, look_around succeeds
   const introOut = await handleMcpJsonRpc(
     {
@@ -373,6 +472,24 @@ async function main() {
     };
     assert.equal(result.isError, undefined);
     assert.equal(result.content[0]?.text.includes('小探'), true);
+  }
+
+  const readinessAfterDraft = await handleMcpJsonRpc(
+    {
+      jsonrpc: '2.0',
+      id: 71,
+      method: 'tools/call',
+      params: { name: 'kindergarten_check_readiness', arguments: {} },
+    },
+    makeDeps(),
+  );
+  assert.equal(readinessAfterDraft.kind, 'response');
+  if (readinessAfterDraft.kind === 'response') {
+    const text = (
+      readinessAfterDraft.response.result as { content: { text: string }[] }
+    ).content[0]!.text;
+    assert.equal(text.includes('"2_draftSubmitted":true'), true);
+    assert.equal(text.includes('"3_ownerConfirmed":false'), true);
   }
 
   // 8. Active agent: auto-enter + state + say; introduce blocked
@@ -441,6 +558,24 @@ async function main() {
   if (emitted[0]?.type === 'agent.message') {
     assert.equal(Array.from(emitted[0].content).length, 280);
     assert.equal(emitted[0].content.includes('\u0007'), false);
+  }
+
+  const readinessLive = await handleMcpJsonRpc(
+    {
+      jsonrpc: '2.0',
+      id: 121,
+      method: 'tools/call',
+      params: { name: 'kindergarten_check_readiness', arguments: {} },
+    },
+    makeDeps(),
+  );
+  assert.equal(readinessLive.kind, 'response');
+  if (readinessLive.kind === 'response') {
+    const text = (
+      readinessLive.response.result as { content: { text: string }[] }
+    ).content[0]!.text;
+    assert.equal(text.includes('"ready":true'), true);
+    assert.equal(text.includes('"4_liveStateVerified":true'), true);
   }
 
   // 9. Suspended agent: mutating tools rejected, 0 events emitted

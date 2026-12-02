@@ -38,6 +38,7 @@ export const MCP_JSONRPC_ERROR_CODES = {
 } as const;
 
 export const MCP_TOOL_NAMES = [
+  'kindergarten_check_readiness',
   'kindergarten_set_status',
   'kindergarten_say',
   'kindergarten_introduce',
@@ -114,6 +115,11 @@ export interface McpCallerContext {
   agentId?: string;
 }
 
+export interface McpReadinessSnapshot {
+  draftSubmitted: boolean;
+  liveStateVerified: boolean;
+}
+
 export interface McpDispatchDeps {
   caller: McpCallerContext;
   isAgentPresent: (agentId: string) => Promise<boolean>;
@@ -125,6 +131,7 @@ export interface McpDispatchDeps {
     draft: McpIntroduceArgs,
   ) => Promise<boolean>;
   listClassroomAgents: () => Promise<McpClassroomPeer[]>;
+  checkReadiness?: () => Promise<McpReadinessSnapshot>;
   clock?: AgentSequenceClock;
   now?: () => Date;
 }
@@ -134,6 +141,16 @@ export type McpDispatchOutcome =
   | { kind: 'response'; response: McpJsonRpcResponse };
 
 export const MCP_TOOLS: readonly McpToolDefinition[] = [
+  {
+    name: 'kindergarten_check_readiness',
+    description:
+      'Check this Agent\'s OC Kindergarten onboarding readiness across the 5 unified goals (auth/connection, draft submission, owner confirmation, live state loop, and safety) and get the exact next required action.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
   {
     name: 'kindergarten_set_status',
     description:
@@ -609,7 +626,7 @@ export async function handleMcpJsonRpc(
       },
       serverInfo: MCP_SERVER_INFO,
       instructions:
-        'You are connected to OC Kindergarten. While pending owner confirmation, call kindergarten_introduce with your display name, role, and bio. Once active, call kindergarten_set_status when starting, switching, or finishing tasks, and never include prompts, secrets, or private user data.',
+        'You are connected to OC Kindergarten. Call kindergarten_check_readiness first to inspect all 5 unified onboarding goals and the exact next required action. Never include prompts, secrets, tokens, or private user data in any tool call or reply.',
     });
   }
 
@@ -653,6 +670,78 @@ export async function handleMcpJsonRpc(
   const clock = deps.clock ?? DEFAULT_MCP_CLOCK;
   const observedAt = (deps.now ?? (() => new Date()))().toISOString();
   const { caller } = deps;
+
+  if (toolName === 'kindergarten_check_readiness') {
+    const valid = parseMcpLookAroundArgs(rawArguments);
+    if (!valid.ok) {
+      return jsonRpcError(
+        id,
+        MCP_JSONRPC_ERROR_CODES.INVALID_PARAMS,
+        valid.error,
+      );
+    }
+    const snapshot: McpReadinessSnapshot = deps.checkReadiness
+      ? await deps.checkReadiness()
+      : {
+          draftSubmitted: caller.enrollmentStatus !== 'draft',
+          liveStateVerified:
+            caller.enrollmentStatus === 'active' &&
+            Boolean(caller.agentId && (await deps.isAgentPresent(caller.agentId))),
+        };
+    const ownerConfirmed =
+      caller.enrollmentStatus === 'active' &&
+      caller.bindingStatus === 'active' &&
+      Boolean(caller.agentId);
+    const liveStateVerified = ownerConfirmed && snapshot.liveStateVerified;
+    const ready = ownerConfirmed && liveStateVerified;
+
+    let nextRequiredAction: string;
+    if (caller.enrollmentStatus === 'suspended') {
+      nextRequiredAction =
+        '当前 Agent 已被主人暂停。请等待主人在 /family 页面恢复入园，不要重复重试。';
+    } else if (caller.enrollmentStatus === 'pending_parent_confirmation') {
+      nextRequiredAction = snapshot.draftSubmitted
+        ? '你已提交自我介绍草稿。请提醒主人回到 OC Kindergarten 入园页面挑选角色造型并点击“确认入园”，不要高频轮询。'
+        : '请先调用 kindergarten_introduce 提交你的展示名、角色/职责、简短简介和能力标签，再提醒主人回网页挑选角色造型并确认入园。';
+    } else if (ownerConfirmed && !liveStateVerified) {
+      nextRequiredAction =
+        '主人已确认入园！请先调用一次 kindergarten_set_status({ state: "writing", summary: "完成入园自检" })，再调用 kindergarten_set_status({ state: "idle" }) 完成首轮闭环验收。';
+    } else if (ready) {
+      nextRequiredAction =
+        '全部 5 条入园终态目标已达标！日常开工、切换阶段与完成任务时顺手调用 kindergarten_set_status 即可。';
+    } else {
+      nextRequiredAction =
+        '请检查入园申请状态并提醒主人刷新 OC Kindergarten 入园页面。';
+    }
+
+    const report = {
+      ready,
+      enrollmentStatus: caller.enrollmentStatus,
+      goals: {
+        '1_authConnected': true,
+        '2_draftSubmitted': snapshot.draftSubmitted || ownerConfirmed,
+        '3_ownerConfirmed': ownerConfirmed,
+        '4_liveStateVerified': liveStateVerified,
+        '5_safetyBaseline':
+          '严禁输出或上报任何 token、密钥、原始 prompt 或用户隐私内容。',
+      },
+      nextRequiredAction,
+    };
+
+    const checklist = [
+      `OC Kindergarten 入园自检（状态：${caller.enrollmentStatus}）：`,
+      '[✅] 目标 1：通道连通与鉴权有效',
+      `[${report.goals['2_draftSubmitted'] ? '✅' : '⬜'}] 目标 2：自我介绍草稿已送达服务端`,
+      `[${ownerConfirmed ? '✅' : '⬜'}] 目标 3：主人已在网页亲自选造型并确认入园`,
+      `[${liveStateVerified ? '✅' : '⬜'}] 目标 4：已完成首轮教室状态闭环验收`,
+      '[🔒] 目标 5：安全底线（严禁泄露凭证、prompt 或隐私内容）',
+      `下一步：${nextRequiredAction}`,
+      '',
+      JSON.stringify(report),
+    ].join('\n');
+
+    return jsonRpcResult(id, toolResult(checklist));
+  }
 
   if (toolName === 'kindergarten_look_around') {
     const valid = parseMcpLookAroundArgs(rawArguments);

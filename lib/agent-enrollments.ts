@@ -10,7 +10,9 @@ import type {
 import {
   canParentArchiveEnrollment,
   canParentEditAgentProfile,
+  computeEnrollmentReadiness,
   generatePairingCode,
+  hasCustomizedMcpDraft,
   hashPairingCode,
   nextAgentEnrollmentStatus,
 } from './agent-enrollment-contract';
@@ -22,6 +24,7 @@ import {
 import { getDatabaseClient } from './db/client';
 import {
   agentEnrollments,
+  agentEventLog,
   agentLatestStates,
   agentProfiles,
   eventOutbox,
@@ -98,6 +101,8 @@ type EnrollmentViewRow = {
   profileColor: string | null;
   profileRevision: number | null;
   profileUpdatedAt: Date | null;
+  latestStateObservedAt: Date | null;
+  latestPresenceObservedAt: Date | null;
 };
 
 type AgentProfileRow = typeof agentProfiles.$inferSelect;
@@ -124,6 +129,8 @@ const enrollmentViewSelection = {
   profileColor: agentProfiles.color,
   profileRevision: agentProfiles.revision,
   profileUpdatedAt: agentProfiles.updatedAt,
+  latestStateObservedAt: agentLatestStates.stateObservedAt,
+  latestPresenceObservedAt: agentLatestStates.presenceObservedAt,
 };
 
 function normalizedDraft(value: unknown) {
@@ -191,6 +198,7 @@ async function appendRegistryRemove(
 function rowToEnrollmentView(
   row: EnrollmentViewRow,
   now = new Date(),
+  hasUsedCredential = false,
 ): AgentEnrollmentView {
   const draftProfile = normalizedDraft(row.draftProfile);
   const capabilities = Array.isArray(row.profileCapabilities)
@@ -255,7 +263,59 @@ function rowToEnrollmentView(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     ...(agent === undefined ? {} : { agent }),
+    readiness: computeEnrollmentReadiness({
+      provider:
+        row.provider === null
+          ? undefined
+          : (row.provider as AgentEnrollmentView['provider']),
+      status: row.status as AgentEnrollmentStatus,
+      draftProfile,
+      hasUsedCredential,
+      hasLiveEvent:
+        row.latestStateObservedAt !== null ||
+        row.latestPresenceObservedAt !== null,
+    }),
   };
+}
+
+async function loadUsedCredentialKeys(
+  rows: readonly EnrollmentViewRow[],
+): Promise<Set<string>> {
+  const runtimeInstanceIds = Array.from(
+    new Set(
+      rows
+        .map((row) => row.runtimeInstanceId)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  );
+  if (runtimeInstanceIds.length === 0) return new Set();
+  const { database } = getDatabaseClient();
+  const credRows = await database
+    .select({
+      provider: providerAgentBindings.provider,
+      runtimeInstanceId: providerAgentBindings.runtimeInstanceId,
+      nativeAgentId: providerAgentBindings.nativeAgentId,
+      lastUsedAt: runtimeCredentials.lastUsedAt,
+    })
+    .from(providerAgentBindings)
+    .innerJoin(
+      runtimeCredentials,
+      eq(runtimeCredentials.bindingId, providerAgentBindings.id),
+    )
+    .where(inArray(providerAgentBindings.runtimeInstanceId, runtimeInstanceIds));
+  const used = new Set<string>();
+  for (const row of credRows) {
+    if (row.lastUsedAt !== null) {
+      used.add(
+        JSON.stringify([
+          row.provider,
+          row.runtimeInstanceId,
+          row.nativeAgentId,
+        ]),
+      );
+    }
+  }
+  return used;
 }
 
 async function enrollmentViewById(
@@ -270,6 +330,10 @@ async function enrollmentViewById(
       agentProfiles,
       eq(agentProfiles.enrollmentId, agentEnrollments.id),
     )
+    .leftJoin(
+      agentLatestStates,
+      eq(agentLatestStates.agentId, agentProfiles.agentId),
+    )
     .where(
       and(
         eq(agentEnrollments.id, enrollmentId),
@@ -277,7 +341,15 @@ async function enrollmentViewById(
       ),
     )
     .limit(1);
-  return rows[0] ? rowToEnrollmentView(rows[0] as EnrollmentViewRow) : null;
+  const typedRows = rows as EnrollmentViewRow[];
+  if (!typedRows[0]) return null;
+  const usedKeys = await loadUsedCredentialKeys(typedRows);
+  const row = typedRows[0];
+  const key =
+    row.provider && row.runtimeInstanceId && row.nativeAgentId
+      ? JSON.stringify([row.provider, row.runtimeInstanceId, row.nativeAgentId])
+      : '';
+  return rowToEnrollmentView(row, new Date(), usedKeys.has(key));
 }
 
 export async function listAgentEnrollments(
@@ -291,9 +363,22 @@ export async function listAgentEnrollments(
       agentProfiles,
       eq(agentProfiles.enrollmentId, agentEnrollments.id),
     )
+    .leftJoin(
+      agentLatestStates,
+      eq(agentLatestStates.agentId, agentProfiles.agentId),
+    )
     .where(eq(agentEnrollments.parentUserId, parentUserId))
     .orderBy(desc(agentEnrollments.createdAt));
-  return rows.map((row) => rowToEnrollmentView(row as EnrollmentViewRow));
+  const typedRows = rows as EnrollmentViewRow[];
+  const usedKeys = await loadUsedCredentialKeys(typedRows);
+  const now = new Date();
+  return typedRows.map((row) => {
+    const key =
+      row.provider && row.runtimeInstanceId && row.nativeAgentId
+        ? JSON.stringify([row.provider, row.runtimeInstanceId, row.nativeAgentId])
+        : '';
+    return rowToEnrollmentView(row, now, usedKeys.has(key));
+  });
 }
 
 export async function deleteAgentEnrollment(
@@ -1282,4 +1367,46 @@ export async function updateMcpEnrollmentDraft(
     }
     return true;
   });
+}
+
+export async function getMcpEnrollmentReadinessSnapshot(
+  enrollmentId: string,
+  agentId?: string,
+): Promise<{
+  draftSubmitted: boolean;
+  liveStateVerified: boolean;
+}> {
+  const { database } = getDatabaseClient();
+  const rows = await database
+    .select({
+      draftProfile: agentEnrollments.draftProfile,
+      status: agentEnrollments.status,
+    })
+    .from(agentEnrollments)
+    .where(eq(agentEnrollments.id, enrollmentId))
+    .limit(1);
+  const enrollment = rows[0];
+  const draft = normalizedDraft(enrollment?.draftProfile);
+  const draftSubmitted =
+    enrollment?.status === 'active' ||
+    enrollment?.status === 'suspended' ||
+    hasCustomizedMcpDraft(draft);
+  if (!agentId) {
+    return { draftSubmitted, liveStateVerified: false };
+  }
+  const eventRows = await database
+    .select({ id: agentEventLog.id })
+    .from(agentEventLog)
+    .where(
+      and(
+        eq(agentEventLog.agentId, agentId),
+        eq(agentEventLog.source, 'mcp'),
+        eq(agentEventLog.eventType, 'agent.state'),
+      ),
+    )
+    .limit(1);
+  return {
+    draftSubmitted,
+    liveStateVerified: eventRows.length > 0,
+  };
 }

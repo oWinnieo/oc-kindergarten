@@ -4436,3 +4436,68 @@ button:focus-visible {
   color: #fffdf6;
   box-shadow: 0 4px 14px rgba(234, 148, 26, 0.32);
 }
+
+/* Stage 1.5: 4-step live onboarding readiness lights */
+.agentReadinessTrack {
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.88);
+  display: grid;
+  gap: 8px;
+}
+
+.agentReadinessLights {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.agentReadinessStep {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  background: #f5f7f8;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.agentReadinessStep.isDone {
+  border-color: rgba(39, 117, 79, 0.28);
+  background: #e5f6ec;
+  color: #1f6443;
+}
+
+.agentReadinessDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #c2ccd3;
+  flex-shrink: 0;
+}
+
+.agentReadinessStep.isDone .agentReadinessDot {
+  background: #27a362;
+  box-shadow: 0 0 0 3px rgba(39, 163, 98, 0.18);
+}
+
+.agentReadinessNext {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (max-width: 780px) {
+  .agentReadinessLights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
