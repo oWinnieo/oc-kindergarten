@@ -1456,18 +1456,19 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
       return;
     }
 
+    const wallMargin = 0.22;
     const insideX =
-      cameraPos.x > CLASSROOM_3D_ROOM.floorMinX + 0.06 &&
-      cameraPos.x < CLASSROOM_3D_ROOM.floorMaxX - 0.06;
+      cameraPos.x > CLASSROOM_3D_ROOM.floorMinX + wallMargin &&
+      cameraPos.x < CLASSROOM_3D_ROOM.floorMaxX - wallMargin;
     const insideZ =
-      cameraPos.z > CLASSROOM_3D_ROOM.backWallZ + 0.06 &&
-      cameraPos.z < CLASSROOM_3D_ROOM.frontEdgeZ - 0.06;
-    const underCeiling = cameraPos.y < wallH - 0.08;
+      cameraPos.z > CLASSROOM_3D_ROOM.backWallZ + wallMargin &&
+      cameraPos.z < CLASSROOM_3D_ROOM.frontEdgeZ - wallMargin;
+    const underCeiling = cameraPos.y < wallH - wallMargin;
 
-    backWallGroup.visible = cameraPos.z > CLASSROOM_3D_ROOM.backWallZ + 0.08;
-    frontWallGroup.visible = cameraPos.z < CLASSROOM_3D_ROOM.frontEdgeZ - 0.08;
-    leftWallGroup.visible = cameraPos.x > CLASSROOM_3D_ROOM.floorMinX + 0.08;
-    rightWallGroup.visible = cameraPos.x < CLASSROOM_3D_ROOM.floorMaxX - 0.08;
+    backWallGroup.visible = cameraPos.z > CLASSROOM_3D_ROOM.backWallZ + wallMargin;
+    frontWallGroup.visible = cameraPos.z < CLASSROOM_3D_ROOM.frontEdgeZ - wallMargin;
+    leftWallGroup.visible = cameraPos.x > CLASSROOM_3D_ROOM.floorMinX + wallMargin;
+    rightWallGroup.visible = cameraPos.x < CLASSROOM_3D_ROOM.floorMaxX - wallMargin;
     ceilingGroup.visible = insideX && insideZ && underCeiling;
   };
 

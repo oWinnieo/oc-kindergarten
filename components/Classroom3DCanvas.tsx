@@ -153,8 +153,8 @@ interface ProjectedOverlayItem {
 }
 
 const DOOR_TRANSITION_MS = 360;
-const OVERVIEW_CAM_POS = new THREE.Vector3(-0.32, 3.28, 4.35);
-const OVERVIEW_CAM_TARGET = new THREE.Vector3(0.06, 0.44, 0.14);
+const OVERVIEW_CAM_POS = new THREE.Vector3(-0.22, 3.62, 5.15);
+const OVERVIEW_CAM_TARGET = new THREE.Vector3(0.0, 0.56, 0.12);
 const VARIANTS: readonly AgentCharacterVariant[] = [
   'boy',
   'girl',
@@ -503,8 +503,8 @@ function disposeCharacterRig(rig: CharacterRigInstance) {
 }
 
 function clampOverviewCameraPosition(cam: THREE.PerspectiveCamera) {
-  cam.position.x = Math.max(-5.2, Math.min(5.2, cam.position.x));
-  cam.position.z = Math.max(-1.05, Math.min(6.4, cam.position.z));
+  cam.position.x = Math.max(-6.8, Math.min(6.8, cam.position.x));
+  cam.position.z = Math.max(-5.4, Math.min(6.4, cam.position.z));
   cam.position.y = Math.max(
     CLASSROOM_3D_ROOM.cameraMinY,
     Math.min(CLASSROOM_3D_ROOM.cameraMaxY, cam.position.y),
@@ -516,7 +516,7 @@ function clampOverviewCameraPosition(cam: THREE.PerspectiveCamera) {
  * during WASD Roam and Close-Up Follow modes (matching fofr's indoor wall clamping).
  */
 function clampIndoorCameraPosition(cam: THREE.PerspectiveCamera) {
-  const margin = 0.24;
+  const margin = 0.26;
   cam.position.x = Math.max(
     CLASSROOM_3D_ROOM.floorMinX + margin,
     Math.min(CLASSROOM_3D_ROOM.floorMaxX - margin, cam.position.x),
@@ -1411,6 +1411,7 @@ export default function Classroom3DCanvas({
 
       // 7. Update camera (follow roamer or selected agent inside 4-wall room, or overview with cutaway)
       const indoorEnclosedMode = roamActiveRef.current || followSelectedRef.current;
+      controls.maxPolarAngle = indoorEnclosedMode ? Math.PI * 0.62 : Math.PI * 0.49;
       if (roamActiveRef.current) {
         const rx = sim.roamer[RM_X];
         const ry = sim.roamer[RM_Y];
