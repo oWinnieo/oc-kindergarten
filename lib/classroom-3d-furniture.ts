@@ -768,9 +768,9 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   const winMaxZ = 1.75;
   const winW = winMaxZ - winMinZ; // 2.10 m
   const winCenterZ = (winMinZ + winMaxZ) / 2; // +0.70 m
-  const winMinY = 0.72;
-  const winMaxY = 2.18;
-  const winH = winMaxY - winMinY; // 1.46 m
+  const winMinY = 0.6;
+  const winMaxY = 2.32;
+  const winH = winMaxY - winMinY; // 1.72 m
   const winCenterY = (winMinY + winMaxY) / 2;
 
   const backPierMinZ = CLASSROOM_3D_ROOM.backWallZ - wallThick;
@@ -909,12 +909,12 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     winMaxZ - 0.025,
     0.01,
   );
-  // Two vertical mullions + one horizontal transom bar for crisp floor sunpane shadows
+  // Two vertical mullions + one horizontal transom bar (6.5cm) for unmistakable floor sunpane shadows
   addBox(
     rightWallGroup,
-    0.065,
+    0.09,
     winH,
-    0.042,
+    0.065,
     whiteTrimMat,
     rightWallCenterX,
     winCenterY,
@@ -923,9 +923,9 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   );
   addBox(
     rightWallGroup,
-    0.065,
+    0.09,
     winH,
-    0.042,
+    0.065,
     whiteTrimMat,
     rightWallCenterX,
     winCenterY,
@@ -934,12 +934,12 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   );
   addBox(
     rightWallGroup,
+    0.09,
     0.065,
-    0.042,
     winW,
     whiteTrimMat,
     rightWallCenterX,
-    winMinY + winH * 0.62,
+    winMinY + winH * 0.58,
     winCenterZ,
     0.006,
   );
@@ -1017,14 +1017,39 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     rightWallGroup.add(bush);
   }
 
-  // Soft diagonal afternoon sunbeams streaming from the picture window across the room
-  for (const beamZ of [0.15, 1.12]) {
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 2.55), sunbeamMat);
-    beam.position.set(2.55, 1.05, beamZ);
-    beam.rotation.set(0.08, -0.18, -0.78);
+  // Soft diagonal sunlit shafts streaming from the right picture window onto the floorboards
+  const sunbeamMeshes: THREE.Mesh[] = [];
+  for (const beamZ of [0.08, 0.72, 1.34]) {
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 3.1), sunbeamMat);
+    beam.position.set(2.35, 1.08, beamZ);
+    beam.rotation.set(0.06, -0.14, -0.84);
     beam.renderOrder = 2;
     rightWallGroup.add(beam);
+    sunbeamMeshes.push(beam);
   }
+
+  // Invisible shadow-only roof caster: completely transparent to camera in Overview,
+  // yet casts real interior roof shade into the sun shadow map so sunlight only pours
+  // dramatically through the right picture window cutout (creating vivid sunlit floor pools!)
+  const shadowOnlyMat = new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const shadowRoofCaster = new THREE.Mesh(
+    new THREE.BoxGeometry(
+      CLASSROOM_3D_ROOM.width + wallThick * 2 + 0.2,
+      0.12,
+      floorDepth + wallThick * 2 + 0.2,
+    ),
+    shadowOnlyMat,
+  );
+  shadowRoofCaster.name = "ClassroomShadowOnlyRoof";
+  shadowRoofCaster.position.set(0, wallH + 0.06, floorCenterZ);
+  shadowRoofCaster.castShadow = true;
+  shadowRoofCaster.receiveShadow = false;
+  shadowRoofCaster.renderOrder = -1;
+  root.add(shadowRoofCaster);
 
   // =========================================================================
   // 5. FRONT WALL (z = frontEdgeZ = +2.25): 4th enclosed wall!
@@ -1485,9 +1510,19 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   const updateLighting = (lighting: ResolvedClassroomLighting) => {
     sunbeamMat.opacity = lighting.sunbeamOpacity;
     sunbeamMat.color.setHex(lighting.sunColorHex);
+    const beamTilt = -Math.max(0.35, Math.min(1.22, ((90 - lighting.effectiveElevationDeg) * Math.PI) / 180));
+    for (let i = 0; i < sunbeamMeshes.length; i += 1) {
+      sunbeamMeshes[i].visible = lighting.sunbeamOpacity > 0.015;
+      sunbeamMeshes[i].rotation.z = beamTilt;
+    }
+    // Cast interior roof shade whenever sunlight enters from the right picture window arc
+    // so the window projects a crisp golden pool of light across the shaded room floor
+    const sunFromWindowSide = lighting.sunDirection[0] > 0.15;
+    shadowRoofCaster.visible = sunFromWindowSide;
+
     pendantGlowMat.emissiveIntensity = lighting.pendantEmissiveIntensity;
     courtyardMat.emissiveIntensity = lighting.courtyardEmissiveIntensity;
-    windowGlassMat.emissiveIntensity = Math.max(0.1, lighting.courtyardEmissiveIntensity * 0.8);
+    windowGlassMat.emissiveIntensity = Math.max(0.1, lighting.courtyardEmissiveIntensity * 0.85);
     windowGlassMat.emissive.setHex(lighting.sunColorHex);
   };
 

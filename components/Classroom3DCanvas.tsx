@@ -819,13 +819,13 @@ export default function Classroom3DCanvas({
     sunLight.shadow.mapSize.set(2048, 2048);
     sunLight.shadow.camera.near = 1.5;
     sunLight.shadow.camera.far = 16.5;
-    sunLight.shadow.camera.left = -5.2;
-    sunLight.shadow.camera.right = 5.2;
-    sunLight.shadow.camera.top = 4.2;
-    sunLight.shadow.camera.bottom = -4.2;
-    sunLight.shadow.bias = -0.00025;
-    sunLight.shadow.normalBias = 0.022;
-    sunLight.shadow.radius = 2.8;
+    sunLight.shadow.camera.left = -4.8;
+    sunLight.shadow.camera.right = 4.8;
+    sunLight.shadow.camera.top = 3.6;
+    sunLight.shadow.camera.bottom = -3.6;
+    sunLight.shadow.bias = -0.00035;
+    sunLight.shadow.normalBias = 0.012;
+    sunLight.shadow.radius = 1.6;
     scene.add(sunLight);
     scene.add(sunLight.target);
 
@@ -925,7 +925,7 @@ export default function Classroom3DCanvas({
         lighting.sunPosition[1],
         lighting.sunPosition[2],
       );
-      sunLight.intensity = lighting.effectiveIntensity;
+      sunLight.intensity = lighting.sunPhysicalIntensity;
       sunLight.color.setHex(lighting.sunColorHex);
 
       hemiLight.color.setHex(lighting.hemiSkyHex);

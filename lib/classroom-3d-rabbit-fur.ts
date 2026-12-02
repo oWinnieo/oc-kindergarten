@@ -205,9 +205,9 @@ function createOpaqueCombedShellMaterial(
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 baseCol = mix(uFurMainColor, uFurCreamColor, vCreamMask);
 
-        // Warm afternoon window key light vs soft cool shadow bounce for rich plush readability
-        float sunWrap = clamp(dot(N, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
-        vec3 keyBounce = mix(vec3(0.76, 0.80, 0.88), vec3(1.14, 1.05, 0.94), sunWrap);
+        // Warm afternoon window key light vs cool interior shadow for vivid 3D plush modeling
+        float sunWrap = clamp(dot(N, uLightDir) * 0.55 + 0.45, 0.0, 1.0);
+        vec3 keyBounce = mix(vec3(0.62, 0.69, 0.82), vec3(1.24, 1.12, 0.96), sunWrap);
         float coolFill = max(dot(N, uRimDir), 0.0) * 0.12;
         vec3 rootTint = mix(vec3(0.74, 0.68, 0.69), vec3(1.07, 1.05, 1.03), pow(uShellH, 0.65));
         float lockVar = mix(0.94, 1.06, clumpH);
@@ -316,7 +316,7 @@ export function updateRabbitFurLighting(
   sunDirection: readonly [number, number, number],
   sunIntensity: number,
 ): void {
-  const boost = Math.max(0.74, Math.min(1.18, 0.72 + (sunIntensity / 2.2) * 0.3));
+  const boost = Math.max(0.66, Math.min(1.26, 0.64 + (sunIntensity / 2.4) * 0.44));
   handle.coreMaterial.uniforms.uLightDir.value.set(
     sunDirection[0],
     sunDirection[1],
