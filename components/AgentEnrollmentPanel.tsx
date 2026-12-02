@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   AgentAppearancePreset,
@@ -25,6 +25,7 @@ import type {
 } from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import { welcomeAgentHref } from '@/lib/classroom-welcome';
+import styles from './ParentOnboarding.module.css';
 import AgentAppearancePicker, {
   appearancePresetLabelForVariant,
 } from './AgentAppearancePicker';
@@ -107,6 +108,14 @@ const PROVIDER_SUBTITLES: Record<AgentProvider, string> = {
   mcp: 'Grok Bot、WorkBuddy、豆包、千问、Claude、Cursor 等（免装插件）',
   hermes: '全自动实时同步，支持一句咒语自配',
   openclaw: '含 QClaw 等兼容客户端，支持一句咒语自配',
+};
+
+const BEGINNER_PROVIDER_ORDER: readonly AgentProvider[] = ['openclaw', 'hermes', 'mcp'];
+
+const BEGINNER_PROVIDER_LABELS: Record<AgentProvider, string> = {
+  openclaw: 'OpenClaw / QClaw',
+  hermes: 'Hermes',
+  mcp: '其他 AI（应用支持 MCP）',
 };
 
 const DEFAULT_COMMAND_FORMS: Record<CliProvider, RuntimeCommandFormState> = {
@@ -232,12 +241,23 @@ async function responseBody(response: Response) {
   return body;
 }
 
-export default function AgentEnrollmentPanel() {
+export default function AgentEnrollmentPanel({
+  beginner,
+  showOriginalGuide,
+}: {
+  beginner: boolean;
+  showOriginalGuide: () => void;
+}) {
   const [enrollments, setEnrollments] = useState<AgentEnrollment[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [newProvider, setNewProvider] = useState<AgentProvider>('mcp');
+  const [selectedProvider, setNewProvider] = useState<AgentProvider | null>(null);
+  const newProvider = selectedProvider ?? 'mcp';
+  const [beginnerEnrollmentId, setBeginnerEnrollmentId] = useState('');
+  const [startAnother, setStartAnother] = useState(false);
+  const [activationNotice, setActivationNotice] = useState('');
+  const connectionHeading = useRef<HTMLHeadingElement>(null);
   const [deployment, setDeployment] = useState<AgentDeployment>('docker');
   const [commandForms, setCommandForms] = useState(DEFAULT_COMMAND_FORMS);
   const [pairingSecrets, setPairingSecrets] = useState<
@@ -329,7 +349,9 @@ export default function AgentEnrollmentPanel() {
       await navigator.clipboard.writeText(text);
       setNotice(successMessage);
     } catch {
-      setNotice('浏览器无法自动复制，请手动选中复制。');
+      setNotice(beginner
+        ? '复制没有成功。请展开对应内容下方的「手动复制」，选中文字再复制。'
+        : '浏览器无法自动复制，请手动选中复制。');
     }
   };
 
@@ -358,9 +380,9 @@ export default function AgentEnrollmentPanel() {
         ),
       );
       const provider = body.enrollment.provider ?? 'openclaw';
-      setNotice(
-        `已生成一次性入园咒语（15 分钟有效）。直接复制发给你的 ${providerLabel(provider)} 即可自动完成配对。`,
-      );
+      setNotice(beginner
+        ? '入园消息准备好了。按下面的提示发给你的 AI。'
+        : `已生成一次性入园咒语（15 分钟有效）。直接复制发给你的 ${providerLabel(provider)} 即可自动完成配对。`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '生成配对码失败');
     } finally {
@@ -374,7 +396,9 @@ export default function AgentEnrollmentPanel() {
   ) => {
     if (
       isRotation &&
-      !window.confirm('重新签发 MCP 凭证后，旧凭证会立即失效。确定继续吗？')
+      !window.confirm(beginner
+        ? '原来的连接密钥会失效。如果已经填到 AI 应用里，需要换成新的。要重新生成吗？'
+        : '重新签发 MCP 凭证后，旧凭证会立即失效。确定继续吗？')
     ) {
       return;
     }
@@ -404,9 +428,11 @@ export default function AgentEnrollmentPanel() {
           current[enrollmentId] ?? draftForActivation(body.enrollment!),
       }));
       setNotice(
-        isRotation
-          ? '已签发新的 MCP 连接凭证（旧凭证已失效）。明文只在本次页面展示，请立即复制保存。'
-          : '已生成专属 MCP 接入配置。把连接信息填入客户端并发送提示词，或直接在下方挑选外观确认入园。',
+        beginner
+          ? '连接信息准备好了。请按下方顺序填写。'
+          : isRotation
+            ? '已签发新的 MCP 连接凭证（旧凭证已失效）。明文只在本次页面展示，请立即复制保存。'
+            : '已生成专属 MCP 接入配置。把连接信息填入客户端并发送提示词，或直接在下方挑选外观确认入园。',
       );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '生成 MCP 接入失败');
@@ -428,6 +454,8 @@ export default function AgentEnrollmentPanel() {
       );
       if (!body.enrollment) throw new Error('服务器没有返回入园申请');
       setEnrollments((current) => [body.enrollment!, ...current]);
+      setBeginnerEnrollmentId(body.enrollment.id);
+      setStartAnother(false);
       if (provider === 'mcp') {
         await issueMcpSecret(body.enrollment.id, false);
       } else {
@@ -570,7 +598,7 @@ export default function AgentEnrollmentPanel() {
     enrollmentId: string,
     patch: Partial<ActivationDraft>,
   ) => {
-    setEditedDraftIds((current) => ({ ...current, [enrollmentId]: true }));
+    setEditedDraftIds((current) => current[enrollmentId] ? current : { ...current, [enrollmentId]: true });
     setActivationDrafts((current) => ({
       ...current,
       [enrollmentId]: {
@@ -588,13 +616,14 @@ export default function AgentEnrollmentPanel() {
     enrollment: AgentEnrollment,
   ) => {
     event.preventDefault();
+    const showNotice = beginner ? setActivationNotice : setNotice;
     const draft = activationDrafts[enrollment.id];
     if (!draft?.displayName.trim() || !draft.characterVariant) {
-      setNotice('请填写展示名并亲自选择一个角色外观。');
+      showNotice('请填写展示名并亲自选择一个角色外观。');
       return;
     }
     setBusyId(enrollment.id);
-    setNotice('');
+    showNotice('');
     try {
       const capabilities = draft.capabilities
         .split(/[,，\n]/)
@@ -624,19 +653,19 @@ export default function AgentEnrollmentPanel() {
         ),
       );
       const agentId = body.enrollment.agent?.agentId;
-      setNotice('Agent 已确认入园，正在带它从入口进入教室。');
+      showNotice('Agent 已确认入园，正在带它从入口进入教室。');
       if (agentId) {
         window.location.assign(welcomeAgentHref(agentId));
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '确认入园失败');
+      showNotice(error instanceof Error ? error.message : '确认入园失败');
     } finally {
       setBusyId(null);
     }
   };
 
   const origin = currentOrigin();
-  const selectedProvider = AGENT_PROVIDER_CATALOG[newProvider];
+  const providerDetails = AGENT_PROVIDER_CATALOG[newProvider];
   const selectedCliProvider: CliProvider | null = isCliProvider(newProvider)
     ? newProvider
     : null;
@@ -776,6 +805,321 @@ export default function AgentEnrollmentPanel() {
     );
   };
 
+  const renderActivationForm = (enrollment: AgentEnrollment, activation: ActivationDraft) => {
+    const provider = enrollment.provider ?? 'openclaw';
+    const providerCatalog = AGENT_PROVIDER_CATALOG[provider];
+    const optionalProfileFields = (
+      <>
+        <label>
+          <span>角色／职责（可选）</span>
+          <input
+            maxLength={80}
+            value={activation.role}
+            onChange={(event) =>
+              updateActivation(enrollment.id, {
+                role: event.target.value,
+              })
+            }
+          />
+        </label>
+        <label className="parentFullField">
+          <span>性格简介（可选）</span>
+          <textarea
+            maxLength={240}
+            value={activation.personalitySummary}
+            onChange={(event) =>
+              updateActivation(enrollment.id, {
+                personalitySummary: event.target.value,
+              })
+            }
+          />
+        </label>
+        <label className="parentFullField">
+          <span>公开能力标签（用逗号分隔，可选）</span>
+          <input
+            value={activation.capabilities}
+            onChange={(event) =>
+              updateActivation(enrollment.id, {
+                capabilities: event.target.value,
+              })
+            }
+          />
+        </label>
+      </>
+    );
+    const colorField = (
+      <label>
+        <span>标识色（可选）</span>
+        <input
+          type="color"
+          value={activation.color}
+          onChange={(event) =>
+            updateActivation(enrollment.id, {
+              color: event.target.value,
+            })
+          }
+        />
+      </label>
+    );
+    return (
+      <form
+        className="agentConfirmForm"
+        onSubmit={(event) => void activate(event, enrollment)}
+      >
+        {beginner ? (
+          <p>名字和造型会显示在教室里。选好后点「确认入园」。</p>
+        ) : <p>
+          {providerCatalog.label} · {providerCatalog.identityLabel}：
+          <strong>{enrollment.nativeAgentId}</strong>。
+          {provider === 'mcp'
+            ? '可等 Agent 调用 kindergarten_introduce 自动填入草稿，也可以现在直接填写并确认入园。'
+            : '请检查并决定哪些资料公开。'}
+        </p>}
+        <label>
+          <span>{beginner ? '在教室里叫什么名字？' : 'Agent 展示名'}</span>
+          <input
+            required
+            maxLength={48}
+            value={activation.displayName}
+            onChange={(event) =>
+              updateActivation(enrollment.id, {
+                displayName: event.target.value,
+              })
+            }
+          />
+        </label>
+        {beginner ? (
+          <details className={styles.optionalProfile}>
+            <summary>查看其他会公开的资料（可选）</summary>
+            <div className="agentConfirmForm">
+              {optionalProfileFields}
+              {colorField}
+            </div>
+          </details>
+        ) : optionalProfileFields}
+        <fieldset className="agentVariantField parentFullField">
+          <legend>{beginner ? '选一个你喜欢的造型' : '由主人选择角色外观'}</legend>
+          {enrollment.draftProfile?.characterVariant ? (
+            <p>
+              Agent 建议：
+              {VARIANT_LABELS[enrollment.draftProfile.characterVariant]}
+              。建议不会自动选中。
+            </p>
+          ) : null}
+          <div className="agentVariantOptions">
+            {(Object.keys(VARIANT_LABELS) as CharacterVariant[]).map(
+              (variant) => (
+                <label key={variant}>
+                  <input
+                    type="radio"
+                    name={`variant-${enrollment.id}`}
+                    value={variant}
+                    checked={activation.characterVariant === variant}
+                    onChange={() =>
+                      updateActivation(enrollment.id, {
+                        characterVariant: variant,
+                        ...(variant === 'rabbit'
+                          ? { appearancePreset: 'classic' as const }
+                          : {}),
+                      })
+                    }
+                  />
+                  <span>{VARIANT_LABELS[variant]}</span>
+                </label>
+              ),
+            )}
+          </div>
+        </fieldset>
+        <AgentAppearancePicker
+          idPrefix={`activation-${enrollment.id}`}
+          characterVariant={activation.characterVariant}
+          value={activation.appearancePreset}
+          disabled={busyId !== null}
+          onChange={(appearancePreset) =>
+            updateActivation(enrollment.id, { appearancePreset })
+          }
+        />
+        {!beginner && colorField}
+        <div className="agentConfirmActions">
+          <button
+            className="parentPrimaryAction"
+            type="submit"
+            disabled={busyId !== null || !activation.characterVariant}
+          >
+            {busyId === enrollment.id ? '确认中…' : beginner ? '确认入园' : '确认资料并入园'}
+          </button>
+        </div>
+        {beginner && activationNotice ? (
+          <p className="parentNotice parentFullField" role="status">{activationNotice}</p>
+        ) : null}
+      </form>
+    );
+  };
+
+  if (beginner) {
+    const unfinished = enrollments.filter((item) =>
+      item.status === 'draft' || item.status === 'awaiting_pairing' || item.status === 'pending_parent_confirmation',
+    );
+    const enrollment = startAnother ? undefined :
+      unfinished.find((item) => item.id === beginnerEnrollmentId) ?? unfinished[0];
+    const provider = enrollment?.provider ?? (enrollment ? "openclaw" : selectedProvider);
+    const pairing = enrollment && pairingSecrets[enrollment.id];
+    const connection = enrollment && mcpSecrets[enrollment.id];
+    const activation = enrollment && activationDrafts[enrollment.id];
+    const readyToConfirm = enrollment?.status === 'pending_parent_confirmation';
+
+    const copyItem = (label: string, text: string, copyLabel: string, description: string) => (
+      <div className={styles.copyItem}>
+        <div className={styles.copyRow}>
+          <div><strong>{label}</strong><p>{description}</p></div>
+          <button className="parentPrimaryAction" type="button"
+            onClick={() => void copyText(text, label + '已复制。' + description)}>
+            {copyLabel}
+          </button>
+        </div>
+        <details className={styles.copyFallback}>
+          <summary aria-label={"手动复制" + label}>手动复制</summary>
+          <pre className="agentPromptPreview">{text}</pre>
+        </details>
+      </div>
+    );
+
+    const selection = (
+      <fieldset className={styles.providerChoices}>
+        <legend>你平时用的是哪个 AI？</legend>
+        {BEGINNER_PROVIDER_ORDER.map((option) => (
+          <label key={option}>
+            <input type="radio" name="beginner-provider" value={option}
+              checked={selectedProvider === option} onChange={() => setNewProvider(option)}
+              disabled={busyId !== null} />
+            <span>{BEGINNER_PROVIDER_LABELS[option]}</span>
+          </label>
+        ))}
+        <p>如果不确定，先看看你平时打开的 AI 应用叫什么。</p>
+      </fieldset>
+    );
+
+    return (
+      <ol className={styles.stepList}>
+        <li className={"parentCard " + styles.step}>
+          <div>
+            <h2>选你的 AI</h2>
+            {enrollment ? (
+              <div className={styles.stepBody}>
+                {unfinished.length > 1 ? (
+                  <label className={styles.enrollmentChoice}>
+                    <span>继续哪次接入？</span>
+                    <select value={enrollment.id} disabled={busyId !== null}
+                      onChange={(event) => { setBeginnerEnrollmentId(event.target.value); setActivationNotice(''); setNotice(''); }}>
+                      {unfinished.map((item, index) => (
+                        <option key={item.id} value={item.id}>
+                          {BEGINNER_PROVIDER_LABELS[item.provider ?? 'openclaw']}
+                          {item.draftProfile?.displayName ? " · " + item.draftProfile.displayName : " · 申请 " + (unfinished.length - index)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : <p>已选择 <strong>{provider && BEGINNER_PROVIDER_LABELS[provider]}</strong></p>}
+                <button className="parentTextLink" type="button" disabled={busyId !== null}
+                  onClick={() => { setStartAnother(true); setNewProvider(null); setActivationNotice(''); setNotice(''); }}>
+                  添加另一个 AI
+                </button>
+              </div>
+            ) : loading && !enrollments.length ? (
+              <p role="status">正在查看你有没有未完成的申请…</p>
+            ) : (
+              <div className={styles.stepBody}>
+                {selection}
+                <div className="parentFormActions">
+                  <button className="parentPrimaryAction" type="button"
+                    disabled={busyId !== null || !selectedProvider}
+                    onClick={async () => {
+                      if (!selectedProvider) return;
+                      await createEnrollment(selectedProvider);
+                      connectionHeading.current?.focus();
+                    }}>
+                    {busyId !== null ? '正在准备…' : '开始接入'}
+                  </button>
+                  {unfinished.length ? (
+                    <button className="parentSecondaryAction" type="button" onClick={() => setStartAnother(false)} disabled={busyId !== null}>
+                      继续已有申请
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          </div>
+        </li>
+        <li className={"parentCard " + styles.step}>
+          <div>
+            <h2 ref={connectionHeading} tabIndex={-1}>连上你的 AI</h2>
+            <div className={styles.stepBody}>
+              {!enrollment ? <p>先在上一步选好 AI，接入信息会出现在这里。</p> :
+                provider === 'mcp' ? (
+                  connection ? (
+                    <>
+                      <p>在 AI 应用的设置里找到「工具」「连接器」或「MCP」，添加一个连接，名称可以填 OC Kindergarten。如果应用询问连接方式，请选 Streamable HTTP。填完前请留着这个页面。</p>
+                      <div className={styles.copyGroup}>
+                        {copyItem('连接地址', buildMcpEndpointUrl(origin), '复制地址', '贴到应用里填写地址或 URL 的位置。')}
+                        {copyItem('连接密钥', connection.token, '复制密钥', '认证方式选 Bearer，再贴到令牌（Token）栏。密钥请勿分享。')}
+                        <details className={styles.copyFallback}>
+                          <summary>应用只提供「请求头」怎么办？</summary>
+                          {copyItem('请求头的值', 'Bearer ' + connection.token, '复制请求头的值', '把请求头名称填为 Authorization，再粘贴复制的值。')}
+                        </details>
+                      </div>
+                      <p>保存连接后，打开你平时和 AI 聊天的窗口，复制并发送这条消息。</p>
+                      {copyItem('入园消息', buildOnboardingPrompt({ provider: 'mcp', endpoint: origin }), '复制入园消息', '贴到你和 AI 的聊天窗口并发送。')}
+                    </>
+                  ) : (
+                    <>
+                      <p>{readyToConfirm ? '如果已经在 AI 应用里保存了连接，可以继续第三步。还没填完的话，可以重新生成连接信息。' : '先准备好要填进 AI 应用的信息。'}</p>
+                      <button className="parentPrimaryAction" type="button" disabled={busyId !== null}
+                        onClick={() => void issueMcpSecret(enrollment.id, readyToConfirm)}>
+                        {readyToConfirm ? '重新生成连接信息' : '准备连接信息'}
+                      </button>
+                    </>
+                  )
+                ) : readyToConfirm ? (
+                  <p role="status">你的 AI 已经连上了。继续下一步，给它选名字和造型。</p>
+                ) : pairing && !enrollment.pairingExpired && provider ? (
+                  <>
+                    <p>打开你平时和这个 AI 聊天的窗口。复制下面的消息，粘贴进去并发送，然后等它回复。</p>
+                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
+                    <button className="parentTextLink" type="button" disabled={busyId !== null} onClick={() => void issueCode(enrollment.id)}>重新生成入园消息</button>
+                  </>
+                ) : (
+                  <>
+                    <p>{enrollment.pairingExpired ? '原来的入园消息过期了，请生成一条新的。' : '准备一条消息，稍后直接发给你的 AI。'}</p>
+                    <button className="parentPrimaryAction" type="button" disabled={busyId !== null} onClick={() => void issueCode(enrollment.id)}>
+                      生成入园消息
+                    </button>
+                  </>
+                )
+              }
+              {enrollment && !(readyToConfirm && provider !== "mcp") ? (
+                <p>找不到设置，或者 AI 说它无法继续？
+                  <button className="parentTextLink" type="button" onClick={showOriginalGuide}>打开原版指南</button>
+                </p>
+              ) : null}
+              {notice ? <p className="parentNotice" role="status">{notice}</p> : null}
+            </div>
+          </div>
+        </li>
+        <li className={"parentCard " + styles.step}>
+          <div>
+            <h2>选造型，确认入园</h2>
+            {readyToConfirm && enrollment && activation ? (
+              <>
+                {provider === 'mcp' ? <p>等 AI 回复准备好了，再确认入园。</p> : null}
+                {renderActivationForm(enrollment, activation)}
+              </>
+            ) : <p>等 AI 连上后，名字和造型选项会自动出现。请留着这个页面。</p>}
+          </div>
+        </li>
+      </ol>
+    );
+  }
+
   return (
     <section className="parentCard agentEnrollmentPanel">
       <div className="parentCardHeading">
@@ -836,7 +1180,7 @@ export default function AgentEnrollmentPanel() {
             <h3>MCP / 云端 Agent 一键接入</h3>
           </div>
           <p>
-            {selectedProvider.restartCopy} 点击上方「生成 MCP
+            {providerDetails.restartCopy} 点击上方「生成 MCP
             接入」后，页面会一次性给出远程 MCP 地址、专属 Bearer 凭证与入园提示词；Agent
             接入后可调用 <code>kindergarten_introduce</code> 递交自我介绍，也可直接由你确认入园。
           </p>
@@ -856,11 +1200,11 @@ export default function AgentEnrollmentPanel() {
           <div className="agentPairingBox agentPluginSetup">
             <div>
               <span className="agentPluginStep">推荐 · AI 自主入园（约 2 分钟）</span>
-              <h3>一句话让 {selectedProvider.label} 自己完成安装与配对</h3>
+              <h3>一句话让 {providerDetails.label} 自己完成安装与配对</h3>
             </div>
             <p>
               点击上方「添加 AI Agent」生成一次性配对码与「入园咒语」，直接复制发给你的{' '}
-              {selectedProvider.label}。它会自动阅读{' '}
+              {providerDetails.label}。它会自动阅读{' '}
               <a
                 href={buildJoinGuideUrl(newProvider, origin)}
                 target="_blank"
@@ -868,7 +1212,7 @@ export default function AgentEnrollmentPanel() {
               >
                 <code>{`/join/${newProvider}.md`}</code>
               </a>
-              ，完成固定版本（{selectedProvider.minimumVersion}）插件安装、配对与自检。
+              ，完成固定版本（{providerDetails.minimumVersion}）插件安装、配对与自检。
             </p>
           </div>
 
@@ -1020,7 +1364,7 @@ export default function AgentEnrollmentPanel() {
                   </div>
                   <div className="agentCommandLookup">
                     <strong>
-                      手动插件安装命令（{selectedProvider.label} ·{' '}
+                      手动插件安装命令（{providerDetails.label} ·{' '}
                       {deploymentLabel(deployment)}）
                     </strong>
                     <code className="agentPairingCommand">
@@ -1332,132 +1676,9 @@ export default function AgentEnrollmentPanel() {
                 </div>
               ) : null}
 
-              {enrollment.status === 'pending_parent_confirmation' &&
-              activation ? (
-                <form
-                  className="agentConfirmForm"
-                  onSubmit={(event) => void activate(event, enrollment)}
-                >
-                  <p>
-                    {providerCatalog.label} · {providerCatalog.identityLabel}：
-                    <strong>{enrollment.nativeAgentId}</strong>。
-                    {provider === 'mcp'
-                      ? '可等 Agent 调用 kindergarten_introduce 自动填入草稿，也可以现在直接填写并确认入园。'
-                      : '请检查并决定哪些资料公开。'}
-                  </p>
-                  <label>
-                    <span>Agent 展示名</span>
-                    <input
-                      required
-                      maxLength={48}
-                      value={activation.displayName}
-                      onChange={(event) =>
-                        updateActivation(enrollment.id, {
-                          displayName: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <label>
-                    <span>角色／职责（可选）</span>
-                    <input
-                      maxLength={80}
-                      value={activation.role}
-                      onChange={(event) =>
-                        updateActivation(enrollment.id, {
-                          role: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="parentFullField">
-                    <span>性格简介（可选）</span>
-                    <textarea
-                      maxLength={240}
-                      value={activation.personalitySummary}
-                      onChange={(event) =>
-                        updateActivation(enrollment.id, {
-                          personalitySummary: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <label className="parentFullField">
-                    <span>公开能力标签（用逗号分隔，可选）</span>
-                    <input
-                      value={activation.capabilities}
-                      onChange={(event) =>
-                        updateActivation(enrollment.id, {
-                          capabilities: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <fieldset className="agentVariantField parentFullField">
-                    <legend>由主人选择角色外观</legend>
-                    {enrollment.draftProfile?.characterVariant ? (
-                      <p>
-                        Agent 建议：
-                        {VARIANT_LABELS[enrollment.draftProfile.characterVariant]}
-                        。建议不会自动选中。
-                      </p>
-                    ) : null}
-                    <div className="agentVariantOptions">
-                      {(Object.keys(VARIANT_LABELS) as CharacterVariant[]).map(
-                        (variant) => (
-                          <label key={variant}>
-                            <input
-                              type="radio"
-                              name={`variant-${enrollment.id}`}
-                              value={variant}
-                              checked={activation.characterVariant === variant}
-                              onChange={() =>
-                                updateActivation(enrollment.id, {
-                                  characterVariant: variant,
-                                  ...(variant === 'rabbit'
-                                    ? { appearancePreset: 'classic' as const }
-                                    : {}),
-                                })
-                              }
-                            />
-                            <span>{VARIANT_LABELS[variant]}</span>
-                          </label>
-                        ),
-                      )}
-                    </div>
-                  </fieldset>
-                  <AgentAppearancePicker
-                    idPrefix={`activation-${enrollment.id}`}
-                    characterVariant={activation.characterVariant}
-                    value={activation.appearancePreset}
-                    disabled={busyId !== null}
-                    onChange={(appearancePreset) =>
-                      updateActivation(enrollment.id, { appearancePreset })
-                    }
-                  />
-                  <label>
-                    <span>标识色（可选）</span>
-                    <input
-                      type="color"
-                      value={activation.color}
-                      onChange={(event) =>
-                        updateActivation(enrollment.id, {
-                          color: event.target.value,
-                        })
-                      }
-                    />
-                  </label>
-                  <div className="agentConfirmActions">
-                    <button
-                      className="parentPrimaryAction"
-                      type="submit"
-                      disabled={busyId !== null || !activation.characterVariant}
-                    >
-                      {busyId === enrollment.id ? '确认中…' : '确认资料并入园'}
-                    </button>
-                  </div>
-                </form>
-              ) : null}
+              {enrollment.status === 'pending_parent_confirmation' && activation
+                ? renderActivationForm(enrollment, activation)
+                : null}
 
               {enrollment.status === 'active' && enrollment.agent ? (
                 <div className="agentActiveSummary">
