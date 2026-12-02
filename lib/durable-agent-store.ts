@@ -102,6 +102,31 @@ export async function snapshotAgentProfiles(): Promise<AgentProfile[]> {
   return rows.map((row) => rowToProfile(row.profile));
 }
 
+export async function listOwnedActiveAgentIds(
+  parentUserId: string,
+): Promise<string[]> {
+  const { database } = getDatabaseClient();
+  const rows = await database
+    .select({ agentId: agentProfiles.agentId })
+    .from(agentProfiles)
+    .leftJoin(
+      agentEnrollments,
+      eq(agentEnrollments.id, agentProfiles.enrollmentId),
+    )
+    .where(
+      and(
+        eq(agentProfiles.ownerId, parentUserId),
+        isNull(agentProfiles.archivedAt),
+        or(
+          isNull(agentProfiles.enrollmentId),
+          eq(agentEnrollments.status, 'active'),
+        ),
+      ),
+    )
+    .orderBy(asc(agentProfiles.agentId));
+  return rows.map((row) => row.agentId);
+}
+
 export async function hasActiveAgentProfile(agentId: string): Promise<boolean> {
   const { database } = getDatabaseClient();
   const rows = await database

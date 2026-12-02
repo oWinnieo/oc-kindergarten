@@ -19,13 +19,16 @@ import {
   activityRegionTargets,
 } from '../lib/classroom-runtime';
 import {
+  AG_ACTIVE,
   AG_SPRING_X,
+  AG_Y,
   AG_VX,
   AG_VZ,
   AG_WHEEL_ANGLE,
   AG_X,
   AG_Z,
   createClassroom3DSim,
+  RM_ACTIVE,
   RM_GROUNDED,
   RM_PLATFORM_ID,
   RM_X,
@@ -363,6 +366,37 @@ for (const state of AGENT_TASK_STATES) {
     roamSim.roamer[RM_Z],
     CLASSROOM_3D_ROOM.roamerRadius,
     'roamer-vs-floor-lamp',
+  );
+}
+
+// 7. Verify releaseRoamerToAgentSlot hands off cleanly even from elevated jumpable furniture
+{
+  const handoffSim = createClassroom3DSim();
+  handoffSim.syncAgentSlot(0, true, -0.1, 0.35, 0, true);
+  handoffSim.syncAgentSlot(1, true, 0.4, 0.35, 0, true);
+  // Take over slot 0 and jump onto the writing table (minX=-0.88, maxX=0.62, minZ=-1.06, maxZ=-0.48, topY=0.45)
+  handoffSim.syncAgentSlot(0, false, 0, 0, 0, true);
+  handoffSim.resetRoamer(-0.1, -0.2, Math.PI);
+  handoffSim.setRoamerActive(true);
+  handoffSim.setRoamerInput({ moveX: 0, moveZ: 1, jumpPressed: true, cameraYaw: 0 });
+  handoffSim.stepFixed(16);
+  handoffSim.setRoamerInput({ moveX: 0, moveZ: 1, jumpPressed: false, cameraYaw: 0 });
+  handoffSim.stepFixed(16);
+  handoffSim.setRoamerInput({ moveX: 0, moveZ: 0, jumpPressed: false, cameraYaw: 0 });
+  handoffSim.stepFixed(16);
+  // Release back to slot 0 targeting floor spot
+  const released = handoffSim.releaseRoamerToAgentSlot(0, -0.1, 0.4, 0);
+  assert.equal(handoffSim.roamer[RM_ACTIVE], 0, 'Roamer should deactivate on release');
+  assert.equal(handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_ACTIVE], 1, 'Agent slot 0 should re-activate on release');
+  assertClearOfFurniture(released.x, released.z, CLASSROOM_3D_ROOM.agentRadius, 'released agent from furniture');
+  // Step forward so AG_Y smoothly settles to floor and stays clear of all obstacles
+  handoffSim.stepFixed(60);
+  assert.ok(handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_Y] <= 0.03, 'Released agent should smoothly settle onto floor');
+  assertClearOfFurniture(
+    handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_X],
+    handoffSim.agents[0 * SIM_AGENT_STRIDE + AG_Z],
+    CLASSROOM_3D_ROOM.agentRadius,
+    'settled released agent',
   );
 }
 

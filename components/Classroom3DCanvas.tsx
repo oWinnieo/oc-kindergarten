@@ -24,7 +24,15 @@ import {
   CLASSROOM_3D_FURNITURE,
   CLASSROOM_3D_ROOM,
   pixelToWorld3D,
+  world3DToPixel,
 } from '@/lib/classroom-3d-layout';
+import {
+  type AvatarControlTarget,
+  type AvatarPresenceTransport,
+  getControlledOwnedAgentId,
+  isEditableEventTarget,
+  resolveKeyboardControlAction,
+} from '@/lib/classroom-avatar-control';
 import { buildClassroom3DEnvironment } from '@/lib/classroom-3d-furniture';
 import {
   type ClassroomSunlightConfig,
@@ -52,6 +60,8 @@ import {
   RM_SPRING_X,
   RM_SPRING_Z,
   RM_SQUASH,
+  RM_VX,
+  RM_VZ,
   RM_WHEEL_ANGLE,
   RM_X,
   RM_Y,
@@ -119,9 +129,23 @@ interface Classroom3DCanvasProps {
   doorRef: MutableRefObject<Classroom3DDoorState>;
   debugRef: MutableRefObject<boolean>;
   selectedAgentId: string;
+  ownedAgentIds: readonly string[];
+  controlTarget: AvatarControlTarget;
+  presenceTransport: AvatarPresenceTransport;
   agentSpeech: Record<string, Classroom3DSpeechEntry>;
   canInteractProps: boolean;
   onSelectAgent: (agentId: string) => void;
+  onStartOwnedControl: (agentId: string) => void;
+  onReleaseControl: (reason?: string) => void;
+  onToggleVisitorRoam: () => void;
+  onCycleOwnedAgent: () => void;
+  onSyncControlledAgent2DPosition: (
+    agentId: string,
+    pixelX: number,
+    pixelY: number,
+    direction: Direction,
+    moving: boolean,
+  ) => void;
   onTriggerPropAction: (actionState: AgentTaskState) => void;
   onFallbackTo2D: (reason: string) => void;
 }
@@ -160,6 +184,8 @@ interface ProjectedOverlayItem {
   xPercent: number;
   yPercent: number;
   selected: boolean;
+  controlled?: boolean;
+  owned?: boolean;
   speech?: Classroom3DSpeechEntry;
 }
 
@@ -172,6 +198,23 @@ const VARIANTS: readonly AgentCharacterVariant[] = [
   'genderless',
   'rabbit',
 ];
+
+const YAW_TO_DIRECTION_TABLE: readonly Direction[] = [
+  'down',
+  'down_right',
+  'right',
+  'up_right',
+  'up',
+  'up_left',
+  'left',
+  'down_left',
+];
+
+function yawToDirection(yaw: number): Direction {
+  const step = Math.PI / 4;
+  const idx = ((Math.round(yaw / step) % 8) + 8) % 8;
+  return YAW_TO_DIRECTION_TABLE[idx] ?? 'down';
+}
 
 function directionToYaw(direction: Direction): number {
   switch (direction) {
@@ -547,25 +590,41 @@ export default function Classroom3DCanvas({
   doorRef,
   debugRef,
   selectedAgentId,
+  ownedAgentIds,
+  controlTarget,
+  presenceTransport,
   agentSpeech,
   canInteractProps,
   onSelectAgent,
+  onStartOwnedControl,
+  onReleaseControl,
+  onToggleVisitorRoam,
+  onCycleOwnedAgent,
+  onSyncControlledAgent2DPosition,
   onTriggerPropAction,
   onFallbackTo2D,
 }: Classroom3DCanvasProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [pixelStyle, setPixelStyle] = useState(false);
-  const [roamActive, setRoamActive] = useState(false);
   const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
   const [followSelected, setFollowSelected] = useState(false);
+  const [touchPadOpen, setTouchPadOpen] = useState(false);
   const [sunlightConfig, setSunlightConfig] = useState<ClassroomSunlightConfig>(
     DEFAULT_SUNLIGHT_CONFIG,
   );
   const [overlays, setOverlays] = useState<ProjectedOverlayItem[]>([]);
 
+  const ownedAgentIdSet = useMemo(() => new Set(ownedAgentIds), [ownedAgentIds]);
+  const isPilotingOwned = controlTarget.kind === 'owned-agent';
+  const isVisitorRoam = controlTarget.kind === 'visitor';
+  const isPiloting = controlTarget.kind !== 'none';
+  const controlledAgentId = getControlledOwnedAgentId(controlTarget);
+
   const pixelStyleRef = useRef(false);
-  const roamActiveRef = useRef(false);
+  const controlTargetRef = useRef<AvatarControlTarget>(controlTarget);
+  const ownedAgentIdSetRef = useRef<Set<string>>(ownedAgentIdSet);
+  const presenceTransportRef = useRef<AvatarPresenceTransport>(presenceTransport);
   const roamVariantRef = useRef<AgentCharacterVariant>('genderless');
   const followSelectedRef = useRef(false);
   const sunlightConfigRef = useRef<ClassroomSunlightConfig>(DEFAULT_SUNLIGHT_CONFIG);
@@ -577,6 +636,9 @@ export default function Classroom3DCanvas({
   const agentSpeechRef = useRef(agentSpeech);
   const canInteractPropsRef = useRef(canInteractProps);
   const onSelectAgentRef = useRef(onSelectAgent);
+  const onStartOwnedControlRef = useRef(onStartOwnedControl);
+  const onReleaseControlRef = useRef(onReleaseControl);
+  const onSyncControlledAgent2DPositionRef = useRef(onSyncControlledAgent2DPosition);
   const onTriggerPropActionRef = useRef(onTriggerPropAction);
   const onFallbackTo2DRef = useRef(onFallbackTo2D);
 
@@ -590,11 +652,26 @@ export default function Classroom3DCanvas({
   const touchInputRef = useRef({ moveX: 0, moveZ: 0, jump: false });
   const resetCameraFnRef = useRef<() => void>(() => {});
   const recenterRoamerCameraFnRef = useRef<() => void>(() => {});
-  const toggleRoamFnRef = useRef<(next: boolean) => void>(() => {});
 
   useEffect(() => {
     selectedAgentIdRef.current = selectedAgentId;
   }, [selectedAgentId]);
+  useEffect(() => {
+    ownedAgentIdSetRef.current = ownedAgentIdSet;
+  }, [ownedAgentIdSet]);
+  useEffect(() => {
+    controlTargetRef.current = controlTarget;
+    if (controlTarget.kind === 'none') {
+      keysRef.current = { w: false, a: false, s: false, d: false, space: false };
+      touchInputRef.current = { moveX: 0, moveZ: 0, jump: false };
+      setTouchPadOpen(false);
+    } else if (controlTarget.kind === 'visitor') {
+      setTouchPadOpen(true);
+    }
+  }, [controlTarget]);
+  useEffect(() => {
+    presenceTransportRef.current = presenceTransport;
+  }, [presenceTransport]);
   useEffect(() => {
     agentSpeechRef.current = agentSpeech;
   }, [agentSpeech]);
@@ -604,6 +681,15 @@ export default function Classroom3DCanvas({
   useEffect(() => {
     onSelectAgentRef.current = onSelectAgent;
   }, [onSelectAgent]);
+  useEffect(() => {
+    onStartOwnedControlRef.current = onStartOwnedControl;
+  }, [onStartOwnedControl]);
+  useEffect(() => {
+    onReleaseControlRef.current = onReleaseControl;
+  }, [onReleaseControl]);
+  useEffect(() => {
+    onSyncControlledAgent2DPositionRef.current = onSyncControlledAgent2DPosition;
+  }, [onSyncControlledAgent2DPosition]);
   useEffect(() => {
     onTriggerPropActionRef.current = onTriggerPropAction;
   }, [onTriggerPropAction]);
@@ -683,17 +769,6 @@ export default function Classroom3DCanvas({
     setPixelStyle((current) => !current);
   }, []);
 
-  const handleToggleRoam = useCallback(() => {
-    const next = !roamActiveRef.current;
-    roamActiveRef.current = next;
-    setRoamActive(next);
-    if (next) {
-      followSelectedRef.current = false;
-      setFollowSelected(false);
-    }
-    toggleRoamFnRef.current(next);
-  }, []);
-
   const handleCycleRoamVariant = useCallback(() => {
     setRoamVariant((current) => {
       const idx = VARIANTS.indexOf(current);
@@ -702,16 +777,37 @@ export default function Classroom3DCanvas({
   }, []);
 
   const handleToggleFollow = useCallback(() => {
-    if (roamActiveRef.current) {
-      roamActiveRef.current = false;
-      setRoamActive(false);
-      toggleRoamFnRef.current(false);
+    if (controlTargetRef.current.kind === 'visitor') {
+      onReleaseControlRef.current();
     }
-    setFollowSelected((current) => !current);
+    setFollowSelected((current) => {
+      const next = !current;
+      followSelectedRef.current = next;
+      if (next && controlTargetRef.current.kind === 'owned-agent') {
+        recenterRoamerCameraFnRef.current();
+      } else if (!next) {
+        resetCameraFnRef.current();
+      }
+      return next;
+    });
   }, []);
 
+  const handleStartOwnedWithTouch = useCallback(
+    (agentId: string) => {
+      onStartOwnedControl(agentId);
+      if (
+        typeof window !== 'undefined' &&
+        window.matchMedia('(max-width: 760px), (pointer: coarse)').matches
+      ) {
+        setTouchPadOpen(true);
+      }
+    },
+    [onStartOwnedControl],
+  );
+
   const handleResetView = useCallback(() => {
-    if (roamActiveRef.current) {
+    const mode = controlTargetRef.current.kind;
+    if (mode === 'visitor' || (mode === 'owned-agent' && followSelectedRef.current)) {
       recenterRoamerCameraFnRef.current();
     } else {
       followSelectedRef.current = false;
@@ -983,7 +1079,7 @@ export default function Classroom3DCanvas({
         charTextures,
       );
       roamerRig.selectionRing.visible = true;
-      roamerRig.root.visible = roamActiveRef.current;
+      roamerRig.root.visible = controlTargetRef.current.kind === 'visitor';
       if (roamerRig.rabbitFur) {
         updateRabbitFurLighting(roamerRig.rabbitFur, resolvedLightingRef.current);
       }
@@ -1048,70 +1144,52 @@ export default function Classroom3DCanvas({
       controls.update();
     };
 
-    toggleRoamFnRef.current = (active: boolean) => {
-      if (active) {
-        sim.resetRoamer(0, 0.55, Math.PI);
-        sim.setRoamerActive(true);
-        if (roamerRig) roamerRig.root.visible = true;
-        recenterRoamerCameraFnRef.current();
-      } else {
-        sim.setRoamerActive(false);
-        if (roamerRig) roamerRig.root.visible = false;
-        keysRef.current = { w: false, a: false, s: false, d: false, space: false };
-        touchInputRef.current = { moveX: 0, moveZ: 0, jump: false };
-        resetCameraFnRef.current();
-      }
+    // Helper to resolve whether the currently selected agent is an owned visible baby
+    const getSelectedOwnedAgentId = (): string | null => {
+      const selId = selectedAgentIdRef.current;
+      if (!selId || !ownedAgentIdSetRef.current.has(selId)) return null;
+      const found = agentsRef.current.find(
+        (candidate) => candidate.id === selId && candidate.visible,
+      );
+      return found ? found.id : null;
     };
 
-    // Keyboard controls for Level 2 WASD + Space Playable Roam
+    // Keyboard controls: WASD instantly takes over selected owned baby; Space/Arrows only intercepted while piloting
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!roamActiveRef.current) return;
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable)
-      ) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const action = resolveKeyboardControlAction({
+        code: event.code,
+        controlTarget: controlTargetRef.current,
+        selectedOwnedAgentId: getSelectedOwnedAgentId(),
+        allowJump: true,
+        allowRecenter:
+          controlTargetRef.current.kind === 'visitor' ||
+          followSelectedRef.current,
+        isEditableTarget: isEditableEventTarget(event.target),
+      });
+      if (action.type === 'ignore') return;
+      if (action.type === 'release') {
+        event.preventDefault();
+        controlTargetRef.current = { kind: 'none' };
+        keysRef.current = { w: false, a: false, s: false, d: false, space: false };
+        touchInputRef.current = { moveX: 0, moveZ: 0, jump: false };
+        onReleaseControlRef.current();
         return;
       }
-
-      if (event.code === 'Escape') {
-        roamActiveRef.current = false;
-        setRoamActive(false);
-        toggleRoamFnRef.current(false);
-        return;
-      }
-      if (event.code === 'KeyF') {
+      if (action.type === 'recenter') {
+        event.preventDefault();
         recenterRoamerCameraFnRef.current();
         return;
       }
-
-      let handled = true;
-      switch (event.code) {
-        case 'KeyW':
-        case 'ArrowUp':
-          keysRef.current.w = true;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          keysRef.current.s = true;
-          break;
-        case 'KeyA':
-        case 'ArrowLeft':
-          keysRef.current.a = true;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          keysRef.current.d = true;
-          break;
-        case 'Space':
-          keysRef.current.space = true;
-          break;
-        default:
-          handled = false;
+      event.preventDefault();
+      if (action.autoTakeOverAgentId) {
+        controlTargetRef.current = {
+          kind: 'owned-agent',
+          agentId: action.autoTakeOverAgentId,
+        };
+        onStartOwnedControlRef.current(action.autoTakeOverAgentId);
       }
-      if (handled) event.preventDefault();
+      keysRef.current[action.key] = true;
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -1226,6 +1304,107 @@ export default function Classroom3DCanvas({
     let prevTime = performance.now();
     let lastOverlaySync = 0;
     let lastDebugSync = 0;
+    let lastPosePublish = 0;
+    let activePilotKey: string | null = null;
+    let activePilotAgentId: string | null = null;
+
+    const resetRigRoamerVisuals = (rig: CharacterRigInstance | undefined) => {
+      if (!rig) return;
+      rig.root.scale.set(1, 1, 1);
+      const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
+      shadowMat.opacity = 0.9;
+      rig.contactShadow.scale.setScalar(1.0);
+      rig.contactShadow.position.y = 0.007;
+    };
+
+    const applyRoamerPhysicsToRig = (
+      rig: CharacterRigInstance,
+      elapsedSec: number,
+      isVisitor: boolean,
+    ) => {
+      const rx = sim.roamer[RM_X];
+      const ry = sim.roamer[RM_Y];
+      const rz = sim.roamer[RM_Z];
+      const ryaw = sim.roamer[RM_YAW];
+      const rwheel = sim.roamer[RM_WHEEL_ANGLE];
+      const squash = sim.roamer[RM_SQUASH];
+      const rpitch = sim.roamer[RM_PITCH_TILT];
+      const rSpX = sim.roamer[RM_SPRING_X];
+      const rSpZ = sim.roamer[RM_SPRING_Z];
+      const grounded = sim.roamer[RM_GROUNDED] > 0.5;
+      const horizSpeed = Math.hypot(sim.roamer[RM_VX], sim.roamer[RM_VZ]);
+
+      rig.root.position.set(rx, ry, rz);
+      rig.root.rotation.set(0, ryaw, 0);
+      const sy = Math.max(0.74, Math.min(1.24, 1 - squash));
+      const sxz = 1 / Math.sqrt(sy);
+      rig.root.scale.set(sxz, sy, sxz);
+
+      const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
+      shadowMat.opacity = grounded ? 0.9 : 0.35;
+      rig.contactShadow.scale.setScalar(grounded ? 1.0 : 0.75);
+      rig.contactShadow.position.y = 0.007;
+
+      if (rig.wheelL) rig.wheelL.rotation.x = rwheel;
+      if (rig.wheelR) rig.wheelR.rotation.x = rwheel;
+      if (rig.caster) rig.caster.rotation.x = rwheel * 2.0;
+      if (rig.torso) {
+        rig.torso.position.y = rig.torsoBaseY;
+        rig.torso.rotation.x = rpitch;
+        rig.torso.rotation.z = 0;
+      }
+      if (rig.head) {
+        rig.head.position.y = rig.headBaseY;
+        rig.head.rotation.x = rpitch * 0.7;
+        rig.head.rotation.z = 0;
+      }
+      if (rig.antennaPivot) {
+        rig.antennaPivot.rotation.z = -rSpX * 1.1;
+        rig.antennaPivot.rotation.x = rSpZ * 1.1;
+      }
+      if (rig.variant === 'rabbit') {
+        const rStride = grounded
+          ? horizSpeed > 0.06
+            ? Math.sin(rwheel * 1.15) * 0.42
+            : 0
+          : 0.35;
+        if (rig.legL) rig.legL.rotation.x = rStride;
+        if (rig.legR) rig.legR.rotation.x = grounded ? -rStride : 0.35;
+        const rEarIdle = Math.sin(elapsedSec * 3.6) * 0.045;
+        if (rig.earL) {
+          rig.earL.rotation.x = rSpZ * 0.85 + rEarIdle + (grounded ? 0 : -0.22);
+          rig.earL.rotation.z = 0.04 - rSpX * 0.75;
+        }
+        if (rig.earR) {
+          rig.earR.rotation.x = rSpZ * 0.85 - rEarIdle + (grounded ? 0 : -0.22);
+          rig.earR.rotation.z = -0.04 - rSpX * 0.75;
+        }
+        if (rig.tail) {
+          rig.tail.rotation.y = Math.sin(elapsedSec * 6.5) * 0.16 - rSpX * 0.5;
+        }
+      }
+      if (rig.armL && rig.armR) {
+        if (!grounded) {
+          rig.armL.rotation.set(-0.7, 0, 0.72);
+          rig.armR.rotation.set(-0.7, 0, -0.72);
+        } else {
+          const sw = horizSpeed > 0.06 ? Math.sin(rwheel * 1.2) * 0.22 : 0;
+          rig.armL.rotation.set(sw, 0, 0.42);
+          rig.armR.rotation.set(-sw, 0, -0.42);
+        }
+      }
+      if (rig.faceScreenMat && !isVisitor) {
+        const expr: TerminalFaceExpression =
+          !grounded || horizSpeed > 0.08 ? 'roamer' : 'idle';
+        if (rig.lastExpression !== expr) {
+          const tex = faceTextures.get(expr);
+          rig.faceScreenMat.map = tex;
+          rig.faceScreenMat.emissiveMap = tex;
+          rig.faceScreenMat.needsUpdate = true;
+          rig.lastExpression = expr;
+        }
+      }
+    };
 
     const animate = (now: number) => {
       if (disposed) return;
@@ -1241,7 +1420,15 @@ export default function Classroom3DCanvas({
       // 1. Reconcile live AI agents from shared ClassroomSimulation ref
       const currentAgents = agentsRef.current;
       const activeIds = new Set<string>();
+      const desiredControlTarget = controlTargetRef.current;
+      const desiredPilotKey =
+        desiredControlTarget.kind === 'owned-agent'
+          ? 'owned:' + desiredControlTarget.agentId
+          : desiredControlTarget.kind === 'visitor'
+            ? 'visitor'
+            : null;
 
+      // Ensure slots & rigs exist for all agents before handling pilot transitions
       for (const agent of currentAgents) {
         activeIds.add(agent.id);
         let slot = agentSlotMap.get(agent.id);
@@ -1257,11 +1444,15 @@ export default function Classroom3DCanvas({
         }
         if (slot === undefined) continue;
 
-        const worldTarget = pixelToWorld3D(agent.x, agent.y);
-        const yaw = agent.moving
-          ? directionToYaw(agent.direction)
-          : desiredIdleYaw(agent.taskState, agent.direction);
-        sim.syncAgentSlot(slot, agent.visible, worldTarget.x, worldTarget.z, yaw, false);
+        const isActivePilotSlot =
+          activePilotKey !== null && activePilotAgentId === agent.id;
+        if (!isActivePilotSlot) {
+          const worldTarget = pixelToWorld3D(agent.x, agent.y);
+          const yaw = agent.moving
+            ? directionToYaw(agent.direction)
+            : desiredIdleYaw(agent.taskState, agent.direction);
+          sim.syncAgentSlot(slot, agent.visible, worldTarget.x, worldTarget.z, yaw, false);
+        }
 
         // Instantiate / update 3D rig once GLBs are loaded
         const template = templates.get(agent.character);
@@ -1324,8 +1515,92 @@ export default function Classroom3DCanvas({
         }
       }
 
+      // 1b. Reconcile pilot handoff (release previous -> acquire next) with zero frame gap
+      if (activePilotKey !== desiredPilotKey) {
+        const wasVisitor = activePilotKey === 'visitor';
+        if (activePilotAgentId) {
+          const prevAgent = currentAgents.find((a) => a.id === activePilotAgentId);
+          const prevSlot = agentSlotMap.get(activePilotAgentId);
+          resetRigRoamerVisuals(agentRigs.get(activePilotAgentId));
+          if (prevSlot !== undefined && prevAgent && prevAgent.visible) {
+            const targetW = pixelToWorld3D(prevAgent.x, prevAgent.y);
+            const targetYaw = desiredIdleYaw(prevAgent.taskState, prevAgent.direction);
+            sim.releaseRoamerToAgentSlot(
+              prevSlot,
+              targetW.x,
+              targetW.z,
+              targetYaw,
+            );
+          } else {
+            sim.setRoamerActive(false);
+          }
+          presenceTransportRef.current.clearLocalPose(activePilotAgentId);
+        } else if (wasVisitor) {
+          sim.setRoamerActive(false);
+          if (roamerRig) roamerRig.root.visible = false;
+          if (!desiredPilotKey && !followSelectedRef.current) {
+            resetCameraFnRef.current();
+          }
+        }
+
+        activePilotKey = null;
+        activePilotAgentId = null;
+
+        if (desiredControlTarget.kind === 'owned-agent') {
+          const nextAgent = currentAgents.find(
+            (a) => a.id === desiredControlTarget.agentId && a.visible,
+          );
+          const nextSlot = agentSlotMap.get(desiredControlTarget.agentId);
+          if (nextAgent && nextSlot !== undefined) {
+            const base = nextSlot * SIM_AGENT_STRIDE;
+            const hasSimPos =
+              Number.isFinite(sim.agents[base + AG_X]) &&
+              Number.isFinite(sim.agents[base + AG_Z]) &&
+              (sim.agents[base + AG_X] !== 0 || sim.agents[base + AG_Z] !== 0);
+            const fallbackW = pixelToWorld3D(nextAgent.x, nextAgent.y);
+            const startX = hasSimPos ? sim.agents[base + AG_X] : fallbackW.x;
+            const startZ = hasSimPos ? sim.agents[base + AG_Z] : fallbackW.z;
+            const startYaw = hasSimPos
+              ? sim.agents[base + AG_YAW]
+              : directionToYaw(nextAgent.direction);
+            sim.syncAgentSlot(nextSlot, false, 0, 0, 0, true);
+            sim.resetRoamer(startX, startZ, startYaw);
+            sim.setRoamerActive(true);
+            if (roamerRig) roamerRig.root.visible = false;
+            activePilotKey = desiredPilotKey;
+            activePilotAgentId = nextAgent.id;
+            if (followSelectedRef.current) {
+              recenterRoamerCameraFnRef.current();
+            }
+          }
+        } else if (desiredControlTarget.kind === 'visitor') {
+          sim.resetRoamer(0, 0.55, Math.PI);
+          sim.setRoamerActive(true);
+          if (roamerRig) roamerRig.root.visible = true;
+          recenterRoamerCameraFnRef.current();
+          activePilotKey = 'visitor';
+          activePilotAgentId = null;
+        }
+      }
+
+      // Auto-release if piloted owned agent vanished/became invisible
+      if (activePilotAgentId) {
+        const pilotedAgent = currentAgents.find(
+          (a) => a.id === activePilotAgentId && a.visible,
+        );
+        if (!pilotedAgent) {
+          resetRigRoamerVisuals(agentRigs.get(activePilotAgentId));
+          sim.setRoamerActive(false);
+          presenceTransportRef.current.clearLocalPose(activePilotAgentId);
+          activePilotKey = null;
+          activePilotAgentId = null;
+          onReleaseControlRef.current();
+        }
+      }
+
       // 2. Feed roamer keyboard/touch inputs relative to camera azimuth
-      if (roamActiveRef.current) {
+      const pilotActive = activePilotKey !== null;
+      if (pilotActive) {
         camera.getWorldDirection(camDir);
         const camYaw = Math.atan2(-camDir.x, -camDir.z);
         const moveX =
@@ -1346,6 +1621,7 @@ export default function Classroom3DCanvas({
 
       // 4. Apply physics transforms & expressive task animations to AI agent rigs
       for (const agent of currentAgents) {
+        if (agent.id === activePilotAgentId) continue;
         const rig = agentRigs.get(agent.id);
         const slot = agentSlotMap.get(agent.id);
         if (!rig || slot === undefined || !agent.visible) continue;
@@ -1466,65 +1742,51 @@ export default function Classroom3DCanvas({
         }
       }
 
-      // 5. Apply roamer physics transform
-      if (roamerRig && roamActiveRef.current) {
-        const rx = sim.roamer[RM_X];
-        const ry = sim.roamer[RM_Y];
-        const rz = sim.roamer[RM_Z];
-        const ryaw = sim.roamer[RM_YAW];
-        const rwheel = sim.roamer[RM_WHEEL_ANGLE];
-        const squash = sim.roamer[RM_SQUASH];
-        const rpitch = sim.roamer[RM_PITCH_TILT];
-        const rSpX = sim.roamer[RM_SPRING_X];
-        const rSpZ = sim.roamer[RM_SPRING_Z];
-        const grounded = sim.roamer[RM_GROUNDED] > 0.5;
-
-        roamerRig.root.position.set(rx, ry, rz);
-        roamerRig.root.rotation.set(0, ryaw, 0);
-        const sy = Math.max(0.74, Math.min(1.24, 1 - squash));
-        const sxz = 1 / Math.sqrt(sy);
-        roamerRig.root.scale.set(sxz, sy, sxz);
-
-        // Soften contact shadow subtly while airborne during jumps
-        const shadowMat = roamerRig.contactShadow.material as THREE.MeshBasicMaterial;
-        shadowMat.opacity = grounded ? 0.9 : 0.35;
-        roamerRig.contactShadow.scale.setScalar(grounded ? 1.0 : 0.75);
-
-        if (roamerRig.wheelL) roamerRig.wheelL.rotation.x = rwheel;
-        if (roamerRig.wheelR) roamerRig.wheelR.rotation.x = rwheel;
-        if (roamerRig.caster) roamerRig.caster.rotation.x = rwheel * 2.0;
-        if (roamerRig.torso) roamerRig.torso.rotation.x = rpitch;
-        if (roamerRig.antennaPivot) {
-          roamerRig.antennaPivot.rotation.z = -rSpX * 1.1;
-          roamerRig.antennaPivot.rotation.x = rSpZ * 1.1;
-        }
-        if (roamerRig.variant === 'rabbit') {
-          const rStride = grounded ? Math.sin(rwheel * 1.15) * 0.42 : 0.35;
-          if (roamerRig.legL) roamerRig.legL.rotation.x = rStride;
-          if (roamerRig.legR) roamerRig.legR.rotation.x = grounded ? -rStride : 0.35;
-          const rEarIdle = Math.sin(elapsedSec * 3.6) * 0.045;
-          if (roamerRig.earL) {
-            roamerRig.earL.rotation.x = rSpZ * 0.85 + rEarIdle + (grounded ? 0 : -0.22);
-            roamerRig.earL.rotation.z = 0.04 - rSpX * 0.75;
-          }
-          if (roamerRig.earR) {
-            roamerRig.earR.rotation.x = rSpZ * 0.85 - rEarIdle + (grounded ? 0 : -0.22);
-            roamerRig.earR.rotation.z = -0.04 - rSpX * 0.75;
-          }
-          if (roamerRig.tail) {
-            roamerRig.tail.rotation.y = Math.sin(elapsedSec * 6.5) * 0.16 - rSpX * 0.5;
+      // 5. Apply roamer physics transform to either owned baby rig or visitor roamer rig
+      if (activePilotAgentId) {
+        const ownedRig = agentRigs.get(activePilotAgentId);
+        const ownedAgent = currentAgents.find((a) => a.id === activePilotAgentId);
+        if (ownedRig && ownedAgent && ownedAgent.visible) {
+          applyRoamerPhysicsToRig(ownedRig, elapsedSec, false);
+          ownedRig.selectionRing.visible = true;
+          const rx = sim.roamer[RM_X];
+          const ry = sim.roamer[RM_Y];
+          const rz = sim.roamer[RM_Z];
+          const ryaw = sim.roamer[RM_YAW];
+          const rvx = sim.roamer[RM_VX];
+          const rvz = sim.roamer[RM_VZ];
+          const horizSpeed = Math.hypot(rvx, rvz);
+          const dir = yawToDirection(ryaw);
+          const moving = horizSpeed > 0.06;
+          const px = world3DToPixel(rx, rz);
+          onSyncControlledAgent2DPositionRef.current(
+            activePilotAgentId,
+            px.x,
+            px.y,
+            dir,
+            moving,
+          );
+          if (now - lastPosePublish > 50) {
+            lastPosePublish = now;
+            presenceTransportRef.current.publishLocalPose({
+              agentId: activePilotAgentId,
+              mode: presenceTransportRef.current.mode,
+              x: rx,
+              y: ry,
+              z: rz,
+              yaw: ryaw,
+              vx: rvx,
+              vz: rvz,
+              grounded: sim.roamer[RM_GROUNDED] > 0.5,
+              moving,
+              direction: dir,
+              action: ownedAgent.taskState,
+              updatedAt: Date.now(),
+            });
           }
         }
-        if (roamerRig.armL && roamerRig.armR) {
-          if (!grounded) {
-            roamerRig.armL.rotation.set(-0.7, 0, 0.72);
-            roamerRig.armR.rotation.set(-0.7, 0, -0.72);
-          } else {
-            const sw = Math.sin(rwheel * 1.2) * 0.22;
-            roamerRig.armL.rotation.set(sw, 0, 0.42);
-            roamerRig.armR.rotation.set(-sw, 0, -0.42);
-          }
-        }
+      } else if (roamerRig && activePilotKey === 'visitor') {
+        applyRoamerPhysicsToRig(roamerRig, elapsedSec, true);
       }
 
       // 6. Animate entrance door leaf & glowing station beacons
@@ -1546,10 +1808,13 @@ export default function Classroom3DCanvas({
       const repairMat = envRig.repairLampMesh.material as THREE.MeshStandardMaterial;
       repairMat.emissiveIntensity = 0.65 + Math.sin(elapsedSec * 5.2) * 0.35;
 
-      // 7. Update camera (follow roamer or selected agent inside 4-wall room, or overview with cutaway)
-      const indoorEnclosedMode = roamActiveRef.current || followSelectedRef.current;
+      // 7. Update camera (decoupled: overview stays open during owned-baby control unless followSelected is enabled)
+      const isVisitorCamera = activePilotKey === 'visitor';
+      const isOwnedFollowCamera =
+        activePilotAgentId !== null && followSelectedRef.current;
+      const indoorEnclosedMode = isVisitorCamera || followSelectedRef.current;
       controls.maxPolarAngle = indoorEnclosedMode ? Math.PI * 0.62 : Math.PI * 0.49;
-      if (roamActiveRef.current) {
+      if (isVisitorCamera || isOwnedFollowCamera) {
         const rx = sim.roamer[RM_X];
         const ry = sim.roamer[RM_Y];
         const rz = sim.roamer[RM_Z];
@@ -1645,10 +1910,12 @@ export default function Classroom3DCanvas({
             xPercent,
             yPercent,
             selected: agent.id === selectedAgentIdRef.current,
+            controlled: agent.id === activePilotAgentId,
+            owned: ownedAgentIdSetRef.current.has(agent.id),
             speech: agentSpeechRef.current[agent.id],
           });
         }
-        if (roamActiveRef.current && roamerRig) {
+        if (activePilotKey === 'visitor' && roamerRig) {
           projVec.set(
             roamerRig.root.position.x,
             roamerRig.root.position.y + 0.74,
@@ -1663,6 +1930,7 @@ export default function Classroom3DCanvas({
               xPercent: (projVec.x * 0.5 + 0.5) * 100,
               yPercent: (-projVec.y * 0.5 + 0.5) * 100,
               selected: true,
+              controlled: true,
             });
           }
         }
@@ -1716,18 +1984,45 @@ export default function Classroom3DCanvas({
     };
   }, [agentsRef, debugRef, doorRef]);
 
-  const selectedLabel = useMemo(() => {
-    const found = overlays.find(
-      (item) => item.id === selectedAgentId && item.id !== '__visitor_roamer__',
-    );
-    return found?.name ?? null;
-  }, [overlays, selectedAgentId]);
+  const selectedOverlay = useMemo(
+    () =>
+      overlays.find(
+        (item) => item.id === selectedAgentId && item.id !== '__visitor_roamer__',
+      ) ?? null,
+    [overlays, selectedAgentId],
+  );
+  const selectedLabel = selectedOverlay?.name ?? null;
+  const controlledLabel = useMemo(() => {
+    if (!controlledAgentId) return null;
+    const found = overlays.find((item) => item.id === controlledAgentId);
+    if (found) return found.name;
+    const raw = agentsRef.current.find((a) => a.id === controlledAgentId);
+    return raw?.name ?? null;
+  }, [agentsRef, controlledAgentId, overlays]);
+  const ownedVisibleCount = useMemo(
+    () =>
+      agentsRef.current.filter(
+        (agent) => agent.visible && ownedAgentIdSet.has(agent.id),
+      ).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agentsRef, ownedAgentIdSet, overlays],
+  );
+  const selectedIsOwned = Boolean(
+    selectedAgentId &&
+      ownedAgentIdSet.has(selectedAgentId) &&
+      selectedOverlay !== null,
+  );
+  const hasOwnedVisible = ownedVisibleCount > 0;
+  const showHintBar =
+    isPiloting || (selectedIsOwned && selectedLabel !== null);
 
   return (
     <div
       className="classroom3DRoot"
       data-3d-ready={modelsLoaded ? 'true' : 'false'}
-      data-3d-roaming={roamActive ? 'true' : 'false'}
+      data-3d-roaming={isPiloting ? 'true' : 'false'}
+      data-3d-control-mode={controlTarget.kind}
+      data-3d-controlled-agent={controlledAgentId ?? ''}
       data-3d-pixel={pixelStyle ? 'true' : 'false'}
     >
       <div className="classroom3DMount" ref={mountRef} />
@@ -1736,7 +2031,7 @@ export default function Classroom3DCanvas({
         {overlays.map((item) => (
           <div
             key={item.id}
-            className={`classroom3DNameTag ${item.selected ? 'isSelected' : ''}`}
+            className={`classroom3DNameTag ${item.selected ? 'isSelected' : ''} ${item.controlled ? 'isControlled' : ''}`}
             style={{
               left: `${item.xPercent}%`,
               top: `${item.yPercent}%`,
@@ -1746,7 +2041,7 @@ export default function Classroom3DCanvas({
               if (item.id !== '__visitor_roamer__') onSelectAgent(item.id);
             }}
           >
-            <span>{item.name}</span>
+            <span>{item.controlled && item.id !== '__visitor_roamer__' ? `${item.name} · 操控中` : item.name}</span>
           </div>
         ))}
         {overlays.flatMap((item) => {
@@ -1774,41 +2069,162 @@ export default function Classroom3DCanvas({
           {pixelStyle ? '像素轮廓：开' : '高清体素'}
         </button>
 
-        <button
-          type="button"
-          className={`classroom3DHudButton ${roamActive ? 'isActive' : ''}`}
-          onClick={handleToggleRoam}
-        >
-          {roamActive ? '退出漫游 (Esc)' : '逛一逛教室 (WASD)'}
-        </button>
-
-        {roamActive && (
-          <button
-            type="button"
-            className="classroom3DHudButton"
-            onClick={handleCycleRoamVariant}
-            title="切换访客宝宝造型"
-          >
-            换造型：
-            {roamVariant === 'boy'
-              ? '男孩'
-              : roamVariant === 'girl'
-                ? '女孩'
-                : roamVariant === 'rabbit'
-                  ? '小兔子'
-                  : '无性别'}
-          </button>
+        {isPilotingOwned && (
+          <>
+            <button
+              type="button"
+              className="classroom3DHudButton isActive"
+              onClick={() => onReleaseControl()}
+              title="松手交还给 AI 自主活动 (Esc)"
+            >
+              松手归位 (Esc)
+            </button>
+            {ownedVisibleCount > 1 && (
+              <button
+                type="button"
+                className="classroom3DHudButton"
+                onClick={onCycleOwnedAgent}
+                title="切换操控我的下一个宝宝"
+              >
+                切换宝宝
+              </button>
+            )}
+            <button
+              type="button"
+              className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
+              onClick={handleToggleFollow}
+              title="切换室内 360° 贴身跟随 / 娃娃屋全景视角"
+            >
+              {followSelected ? '全景视角' : '跟随视角'}
+            </button>
+            <button
+              type="button"
+              className={`classroom3DHudButton classroom3DMobileOnly ${touchPadOpen ? 'isActive' : ''}`}
+              onClick={() => setTouchPadOpen((v) => !v)}
+              title="展开或收起触控方向键"
+            >
+              {touchPadOpen ? '收起手柄' : '操控手柄'}
+            </button>
+          </>
         )}
 
-        {!roamActive && selectedLabel && (
-          <button
-            type="button"
-            className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
-            onClick={handleToggleFollow}
-            title="切换室内近景特写跟随视角"
-          >
-            {followSelected ? `退出特写 ${selectedLabel}` : `近景跟随 ${selectedLabel}`}
-          </button>
+        {isVisitorRoam && (
+          <>
+            <button
+              type="button"
+              className="classroom3DHudButton isActive"
+              onClick={() => onReleaseControl()}
+            >
+              退出漫游 (Esc)
+            </button>
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={handleCycleRoamVariant}
+              title="切换访客宝宝造型"
+            >
+              换造型：
+              {roamVariant === 'boy'
+                ? '男孩'
+                : roamVariant === 'girl'
+                  ? '女孩'
+                  : roamVariant === 'rabbit'
+                    ? '小兔子'
+                    : '无性别'}
+            </button>
+          </>
+        )}
+
+        {!isPiloting && hasOwnedVisible && selectedIsOwned && selectedLabel && (
+          <>
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={() => handleStartOwnedWithTouch(selectedAgentId)}
+              title="直接按 W/A/S/D 也可立即操控当前选中的自家宝宝"
+            >
+              操控 {selectedLabel}
+            </button>
+            {ownedVisibleCount > 1 && (
+              <button
+                type="button"
+                className="classroom3DHudButton"
+                onClick={onCycleOwnedAgent}
+                title="切换选中的我的宝宝"
+              >
+                换我的宝宝
+              </button>
+            )}
+            <button
+              type="button"
+              className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
+              onClick={handleToggleFollow}
+              title="切换室内近景跟随 / 娃娃屋全景视角"
+            >
+              {followSelected ? '全景视角' : `跟随 ${selectedLabel}`}
+            </button>
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={onToggleVisitorRoam}
+              title="以临时访客身份体验不同造型"
+            >
+              访客试玩
+            </button>
+          </>
+        )}
+
+        {!isPiloting && hasOwnedVisible && !selectedIsOwned && (
+          <>
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={onCycleOwnedAgent}
+              title="选中自己的宝宝（点击他人宝宝仅限查看或跟随）"
+            >
+              选我的宝宝
+            </button>
+            {selectedLabel && (
+              <button
+                type="button"
+                className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
+                onClick={handleToggleFollow}
+                title="切换室内近景特写跟随视角（他人宝宝仅限查看/跟随）"
+              >
+                {followSelected ? `退出特写 ${selectedLabel}` : `近景跟随 ${selectedLabel}`}
+              </button>
+            )}
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={onToggleVisitorRoam}
+              title="以临时访客身份漫游教室"
+            >
+              访客试玩
+            </button>
+          </>
+        )}
+
+        {!isPiloting && !hasOwnedVisible && (
+          <>
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={onToggleVisitorRoam}
+            >
+              逛一逛教室 (WASD)
+            </button>
+            {selectedLabel && (
+              <button
+                type="button"
+                className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
+                onClick={handleToggleFollow}
+                title="切换室内近景特写跟随视角"
+              >
+                {followSelected ? `退出特写 ${selectedLabel}` : `近景跟随 ${selectedLabel}`}
+              </button>
+            )}
+          </>
         )}
 
         <button
@@ -1816,14 +2232,29 @@ export default function Classroom3DCanvas({
           className="classroom3DHudButton"
           onClick={handleResetView}
         >
-          {roamActive ? '回正视角 (F)' : '重置全景'}
+          {isVisitorRoam || (isPilotingOwned && followSelected)
+            ? '回正视角 (F)'
+            : '重置全景'}
         </button>
       </div>
 
-      {roamActive && (
-        <div className="classroom3DRoamHint" role="status">
-          <span>W/A/S/D 移动 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出</span>
-          <div className="classroom3DTouchPad" aria-label="移动端漫游控制">
+      {showHintBar && (
+        <div
+          className={`classroom3DRoamHint ${!isPiloting ? 'isSubtle' : ''}`}
+          role="status"
+        >
+          <span>
+            {isPilotingOwned
+              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Space 跳跃上桌 · 点自家宝宝切换 · Esc 松手归位`
+              : isVisitorRoam
+                ? 'W/A/S/D 移动 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出'
+                : `已选中「${selectedLabel}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
+          </span>
+          {isPiloting && (
+            <div
+              className={`classroom3DTouchPad ${touchPadOpen ? 'isOpen' : ''}`}
+              aria-label="移动端漫游控制"
+            >
             <button
               type="button"
               onPointerDown={() => {
@@ -1890,6 +2321,7 @@ export default function Classroom3DCanvas({
               跳
             </button>
           </div>
+          )}
         </div>
       )}
 

@@ -7,6 +7,7 @@ import {
   type MutableRefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -116,6 +117,20 @@ import {
 } from '@/lib/agent-event-contract';
 import { agentIncomingMessageNotice } from '@/lib/agent-message-presentation';
 import { resolveAgentStateLiveness } from '@/lib/agent-state-liveness';
+import { pixelToWorld3D } from '@/lib/classroom-3d-layout';
+import {
+  type AvatarControlTarget,
+  type AvatarPresenceTransport,
+  CONTROL_TARGET_NONE,
+  canTakeOverAgent,
+  createLocalAvatarPresenceTransport,
+  cycleOwnedAgentId,
+  getControlledOwnedAgentId,
+  isEditableEventTarget,
+  pickDefaultSelectedAgentId,
+  resolveKeyboardControlAction,
+  shouldAutoReleaseOnEvent,
+} from '@/lib/classroom-avatar-control';
 import {
   CLASSROOM_SNAPSHOT_END_EVENT,
   CLASSROOM_SNAPSHOT_EVENT,
@@ -390,6 +405,37 @@ function isRoam2DPointWalkable(x: number, y: number): boolean {
     col < WALKABILITY[0].length &&
     WALKABILITY[row][col] === 1
   );
+}
+
+function snapPointToWalkable2D(x: number, y: number): Point {
+  if (isRoam2DPointWalkable(x, y)) return { x, y };
+  const [startCol, startRow] = pointToTile({ x, y });
+  const maxRow = WALKABILITY.length - 1;
+  const maxCol = WALKABILITY[0].length - 1;
+  let best: Point | null = null;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (let radius = 0; radius <= 10; radius += 1) {
+    for (let dr = -radius; dr <= radius; dr += 1) {
+      for (let dc = -radius; dc <= radius; dc += 1) {
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== radius) continue;
+        const r = startRow + dr;
+        const c = startCol + dc;
+        if (r < 0 || r > maxRow || c < 0 || c > maxCol) continue;
+        if (WALKABILITY[r][c] !== 1) continue;
+        const anchor = tileToAnchor([c, r]);
+        if (!isRoam2DPointWalkable(anchor.x, anchor.y)) continue;
+        const dx = anchor.x - x;
+        const dy = anchor.y - y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = anchor;
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { ...ROAM_2D_SPAWN };
 }
 
 interface AgentNameTagLayout {
@@ -877,12 +923,14 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 interface ClassroomSimulationProps {
   initialIsAdmin: boolean;
+  initialOwnedAgentIds?: string[];
   stressRunId?: string;
   welcomeAgentId?: string;
 }
 
 export default function ClassroomSimulation({
   initialIsAdmin,
+  initialOwnedAgentIds = [],
   stressRunId,
   welcomeAgentId,
 }: ClassroomSimulationProps) {
@@ -952,9 +1000,37 @@ export default function ClassroomSimulation({
   const [adminToken, setAdminToken] = useState('');
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const ownedAgentIdSet = useMemo(
+    () => new Set(initialOwnedAgentIds),
+    [initialOwnedAgentIds],
+  );
+  const ownedAgentIdsRef = useRef<Set<string>>(ownedAgentIdSet);
+  useEffect(() => {
+    ownedAgentIdsRef.current = ownedAgentIdSet;
+  }, [ownedAgentIdSet]);
+
+  const presenceTransportRef = useRef<AvatarPresenceTransport | null>(null);
+  if (!presenceTransportRef.current) {
+    presenceTransportRef.current = createLocalAvatarPresenceTransport();
+  }
+  useEffect(() => {
+    const transport = presenceTransportRef.current;
+    return () => {
+      transport?.dispose();
+    };
+  }, []);
+
   const [viewMode, setViewMode] = useState<SceneViewMode>('2d');
+  const viewModeRef = useRef<SceneViewMode>('2d');
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
+
   const [sunlightPanelOpen, setSunlightPanelOpen] = useState(false);
-  const [roam2DActive, setRoam2DActive] = useState(false);
+  const [controlTarget, setControlTarget] =
+    useState<AvatarControlTarget>(CONTROL_TARGET_NONE);
+  const controlTargetRef = useRef<AvatarControlTarget>(CONTROL_TARGET_NONE);
+  const [touchPadOpen2D, setTouchPadOpen2D] = useState(false);
   const [roam2DVariant, setRoam2DVariant] = useState<CharacterId>('rabbit');
   const [roam2DAction, setRoam2DAction] = useState<AgentTaskState>('idle');
   const roam2DRef = useRef<Roamer2DState>({
@@ -973,6 +1049,7 @@ export default function ClassroomSimulation({
     d: false,
   });
   const roam2DTouchRef = useRef({ moveX: 0, moveY: 0 });
+  const last2DPosePublishRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -991,40 +1068,204 @@ export default function ClassroomSimulation({
     }
   }, []);
 
-  const handleViewModeChange = useCallback((nextMode: SceneViewMode) => {
-    setViewMode(nextMode);
-    if (nextMode !== '3d') {
-      setSunlightPanelOpen(false);
-    }
-    if (nextMode !== '2d') {
-      roam2DRef.current.active = false;
-      roam2DRef.current.moving = false;
+  const releaseControlInternal = useCallback(
+    (options?: { resumeAi?: boolean; notice?: string }) => {
+      const resumeAi = options?.resumeAi ?? true;
+      const prev = controlTargetRef.current;
       roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
       roam2DTouchRef.current = { moveX: 0, moveY: 0 };
-      setRoam2DActive(false);
-    }
-    try {
-      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
-    } catch {
-      // Ignore storage quota / privacy errors.
-    }
-  }, []);
+      setTouchPadOpen2D(false);
 
-  const handleToggleRoam2D = useCallback(() => {
-    setRoam2DActive((current) => {
-      const next = !current;
-      roam2DRef.current.active = next;
-      roam2DRef.current.moving = false;
+      if (prev.kind === 'none') return;
+
+      controlTargetRef.current = CONTROL_TARGET_NONE;
+      setControlTarget(CONTROL_TARGET_NONE);
+
+      if (prev.kind === 'visitor') {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+        return;
+      }
+
+      presenceTransportRef.current?.clearLocalPose(prev.agentId);
+      const prevAgent = agentsRef.current.find(
+        (candidate) => candidate.id === prev.agentId,
+      );
+      if (prevAgent) {
+        const walkable = snapPointToWalkable2D(prevAgent.x, prevAgent.y);
+        prevAgent.x = walkable.x;
+        prevAgent.y = walkable.y;
+        prevAgent.moving = false;
+        prevAgent.path = [];
+        prevAgent.pathIndex = 0;
+        prevAgent.onArrival = null;
+        if (resumeAi && prevAgent.visible) {
+          applyAgentStateRef.current(prevAgent.id, prevAgent.taskState);
+        }
+        if (options?.notice) {
+          setClassroomNotice(options.notice);
+        }
+      }
+    },
+    [],
+  );
+
+  const handleReleaseControl = useCallback(
+    (reason?: string) => {
+      releaseControlInternal({ resumeAi: true, notice: reason });
+    },
+    [releaseControlInternal],
+  );
+
+  const handleStartOwnedControl = useCallback(
+    (agentId: string) => {
+      const targetAgent = agentsRef.current.find(
+        (candidate) => candidate.id === agentId,
+      );
+      if (
+        !targetAgent ||
+        !canTakeOverAgent(agentId, targetAgent.visible, ownedAgentIdsRef.current)
+      ) {
+        return;
+      }
+
+      const prev = controlTargetRef.current;
+      if (prev.kind === 'owned-agent' && prev.agentId === agentId) {
+        selectedAgentIdRef.current = agentId;
+        setSelectedAgentId(agentId);
+        return;
+      }
+
+      if (prev.kind === 'owned-agent') {
+        releaseControlInternal({ resumeAi: true });
+      } else if (prev.kind === 'visitor') {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+      }
+
+      if (viewModeRef.current === '2d') {
+        const walkable = snapPointToWalkable2D(targetAgent.x, targetAgent.y);
+        targetAgent.x = walkable.x;
+        targetAgent.y = walkable.y;
+      }
+      targetAgent.path = [];
+      targetAgent.pathIndex = 0;
+      targetAgent.routeLength = 0;
+      targetAgent.moving = false;
+      targetAgent.onArrival = null;
+
+      selectedAgentIdRef.current = agentId;
+      setSelectedAgentId(agentId);
+      const nextTarget: AvatarControlTarget = { kind: 'owned-agent', agentId };
+      controlTargetRef.current = nextTarget;
+      setControlTarget(nextTarget);
+      setClassroomNotice(`正在本地操控「${targetAgent.name}」（按 Esc 松手归位）。`);
+    },
+    [releaseControlInternal],
+  );
+
+  const handleToggleVisitorRoam = useCallback(() => {
+    if (controlTargetRef.current.kind === 'visitor') {
+      releaseControlInternal({ resumeAi: true });
+      return;
+    }
+    if (controlTargetRef.current.kind === 'owned-agent') {
+      releaseControlInternal({ resumeAi: true });
+    }
+    roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+    roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+    roam2DRef.current.active = viewModeRef.current === '2d';
+    roam2DRef.current.moving = false;
+    roam2DRef.current.x = ROAM_2D_SPAWN.x;
+    roam2DRef.current.y = ROAM_2D_SPAWN.y;
+    roam2DRef.current.direction = 'down';
+    const nextTarget: AvatarControlTarget = { kind: 'visitor' };
+    controlTargetRef.current = nextTarget;
+    setControlTarget(nextTarget);
+    setTouchPadOpen2D(true);
+  }, [releaseControlInternal]);
+
+  const handleCycleOwnedAgent = useCallback(() => {
+    const ownedVisibleIds = agentsRef.current
+      .filter((a) => a.visible && ownedAgentIdsRef.current.has(a.id))
+      .map((a) => a.id);
+    const nextId = cycleOwnedAgentId(ownedVisibleIds, selectedAgentIdRef.current);
+    if (!nextId) return;
+
+    if (controlTargetRef.current.kind === 'owned-agent') {
+      handleStartOwnedControl(nextId);
+      return;
+    }
+    if (controlTargetRef.current.kind === 'visitor') {
+      releaseControlInternal({ resumeAi: true });
+    }
+    selectedAgentIdRef.current = nextId;
+    setSelectedAgentId(nextId);
+    const nextAgent = agentsRef.current.find((a) => a.id === nextId);
+    if (nextAgent) {
+      setClassroomNotice(`已选中「${nextAgent.name}」，直接按 W/A/S/D 即可操控。`);
+    }
+  }, [handleStartOwnedControl, releaseControlInternal]);
+
+  const handleSyncControlledAgent2DPosition = useCallback(
+    (
+      agentId: string,
+      pixelX: number,
+      pixelY: number,
+      direction: Direction,
+      moving: boolean,
+    ) => {
+      const agent = agentsRef.current.find((candidate) => candidate.id === agentId);
+      if (!agent) return;
+      agent.x = Math.max(18, Math.min(WORLD_SIZE.width - 18, pixelX));
+      agent.y = Math.max(72, Math.min(WORLD_SIZE.height - 6, pixelY));
+      agent.direction = direction;
+      agent.moving = moving;
+      agent.path = [];
+      agent.pathIndex = 0;
+      agent.onArrival = null;
+    },
+    [],
+  );
+
+  const handleViewModeChange = useCallback(
+    (nextMode: SceneViewMode) => {
+      setViewMode(nextMode);
+      viewModeRef.current = nextMode;
       roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
       roam2DTouchRef.current = { moveX: 0, moveY: 0 };
-      if (next) {
-        roam2DRef.current.x = ROAM_2D_SPAWN.x;
-        roam2DRef.current.y = ROAM_2D_SPAWN.y;
-        roam2DRef.current.direction = 'down';
+      if (nextMode !== '3d') {
+        setSunlightPanelOpen(false);
       }
-      return next;
-    });
-  }, []);
+      if (controlTargetRef.current.kind === 'visitor') {
+        roam2DRef.current.active = nextMode === '2d';
+        roam2DRef.current.moving = false;
+        if (nextMode !== '2d') {
+          releaseControlInternal({ resumeAi: true });
+        }
+      } else {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+        const activeOwnedId = getControlledOwnedAgentId(controlTargetRef.current);
+        if (nextMode === '2d' && activeOwnedId) {
+          const agent = agentsRef.current.find(
+            (candidate) => candidate.id === activeOwnedId,
+          );
+          if (agent) {
+            const walkable = snapPointToWalkable2D(agent.x, agent.y);
+            agent.x = walkable.x;
+            agent.y = walkable.y;
+          }
+        }
+      }
+      try {
+        window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
+      } catch {
+        // Ignore storage quota / privacy errors.
+      }
+    },
+    [releaseControlInternal],
+  );
 
   const handleCycleRoam2DVariant = useCallback(() => {
     setRoam2DVariant((current) => {
@@ -1052,51 +1293,42 @@ export default function ClassroomSimulation({
     roam2DRef.current.action = roam2DAction;
   }, [roam2DAction]);
 
+  // 2D keyboard listener: always ready for WASD on selected owned baby; Arrows/Esc only intercepted while piloting
   useEffect(() => {
-    if (viewMode !== '2d' || !roam2DActive) return;
+    if (viewMode !== '2d') return;
+
+    const getSelectedOwnedAgentId = (): string | null => {
+      const selId = selectedAgentIdRef.current;
+      if (!selId || !ownedAgentIdsRef.current.has(selId)) return null;
+      const found = agentsRef.current.find(
+        (candidate) => candidate.id === selId && candidate.visible,
+      );
+      return found ? found.id : null;
+    };
 
     const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.isContentEditable)
-      ) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const action = resolveKeyboardControlAction({
+        code: event.code,
+        controlTarget: controlTargetRef.current,
+        selectedOwnedAgentId: getSelectedOwnedAgentId(),
+        allowJump: false,
+        allowRecenter: false,
+        isEditableTarget: isEditableEventTarget(event.target),
+      });
+      if (action.type === 'ignore') return;
+      if (action.type === 'release') {
+        event.preventDefault();
+        releaseControlInternal({ resumeAi: true });
         return;
       }
-
-      if (event.code === 'Escape') {
-        roam2DRef.current.active = false;
-        roam2DRef.current.moving = false;
-        roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
-        roam2DTouchRef.current = { moveX: 0, moveY: 0 };
-        setRoam2DActive(false);
-        return;
+      if (action.type === 'move' && action.key !== 'space') {
+        event.preventDefault();
+        if (action.autoTakeOverAgentId) {
+          handleStartOwnedControl(action.autoTakeOverAgentId);
+        }
+        roam2DKeysRef.current[action.key] = true;
       }
-
-      let handled = true;
-      switch (event.code) {
-        case 'KeyW':
-        case 'ArrowUp':
-          roam2DKeysRef.current.w = true;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          roam2DKeysRef.current.s = true;
-          break;
-        case 'KeyA':
-        case 'ArrowLeft':
-          roam2DKeysRef.current.a = true;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          roam2DKeysRef.current.d = true;
-          break;
-        default:
-          handled = false;
-      }
-      if (handled) event.preventDefault();
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
@@ -1135,7 +1367,7 @@ export default function ClassroomSimulation({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [roam2DActive, viewMode]);
+  }, [handleStartOwnedControl, releaseControlInternal, viewMode]);
 
   const handleFallbackTo2D = useCallback((reason: string) => {
     setViewMode('2d');
@@ -1211,14 +1443,19 @@ export default function ClassroomSimulation({
       }
       return createAgents([profile])[0];
     });
-    setSelectedAgentId((current) =>
-      profiles.some((profile) => profile.agentId === current)
-        ? current
-        : (profiles[0]?.agentId ?? ''),
-    );
+    setSelectedAgentId((current) => {
+      const next = pickDefaultSelectedAgentId(
+        profiles.map((profile) => profile.agentId),
+        ownedAgentIdsRef.current,
+        current,
+        welcomeAgentId,
+      );
+      selectedAgentIdRef.current = next;
+      return next;
+    });
     setAgentViews(toAgentViews(agentsRef.current));
     queueMicrotask(() => drainWaitQueuesRef.current());
-  }, []);
+  }, [welcomeAgentId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1336,7 +1573,10 @@ export default function ClassroomSimulation({
     const agent = agentsRef.current.find((candidate) => candidate.id === agentId);
     if (!agent || !agent.visible) return false;
 
-    const start = pointToTile({ x: agent.x, y: agent.y });
+    const safeOrigin = snapPointToWalkable2D(agent.x, agent.y);
+    agent.x = safeOrigin.x;
+    agent.y = safeOrigin.y;
+    const start = pointToTile(safeOrigin);
     const occupiedTargets = agentsRef.current
       .filter(
         (candidate) =>
@@ -1675,6 +1915,10 @@ export default function ClassroomSimulation({
         }
       }
 
+      if (shouldAutoReleaseOnEvent(controlTargetRef.current, event, immediate)) {
+        releaseControlInternal({ resumeAi: false });
+      }
+
       let applied: boolean;
       if (event.type === 'agent.state') {
         const currentTimer = stateExpiryTimersRef.current.get(event.agentId);
@@ -1789,7 +2033,13 @@ export default function ClassroomSimulation({
       }
       return true;
     },
-    [applyAgentState, applyPresenceEvent, placeAgentImmediately, showAgentSpeech],
+    [
+      applyAgentState,
+      applyPresenceEvent,
+      placeAgentImmediately,
+      releaseControlInternal,
+      showAgentSpeech,
+    ],
   );
 
   dispatchEventRef.current = dispatchAgentEvent;
@@ -1999,7 +2249,9 @@ export default function ClassroomSimulation({
       const deltaSeconds = Math.min(0.05, Math.max(0, (time - previousTime) / 1000));
       previousTime = time;
 
+      const pilotedOwnedId = getControlledOwnedAgentId(controlTargetRef.current);
       for (const agent of agentsRef.current) {
+        if (agent.id === pilotedOwnedId) continue;
         if (!agent.moving) continue;
         const waypoint = agent.path[agent.pathIndex];
         if (!waypoint) {
@@ -2035,7 +2287,61 @@ export default function ClassroomSimulation({
         }
       }
 
-      if (roam2DRef.current.active) {
+      if (viewModeRef.current === '2d' && pilotedOwnedId) {
+        const ownedAgent = agentsRef.current.find(
+          (candidate) => candidate.id === pilotedOwnedId && candidate.visible,
+        );
+        if (ownedAgent) {
+          const moveX =
+            (roam2DKeysRef.current.d ? 1 : 0) -
+            (roam2DKeysRef.current.a ? 1 : 0) +
+            roam2DTouchRef.current.moveX;
+          const moveY =
+            (roam2DKeysRef.current.s ? 1 : 0) -
+            (roam2DKeysRef.current.w ? 1 : 0) +
+            roam2DTouchRef.current.moveY;
+          const len = Math.hypot(moveX, moveY);
+          if (len > 0.01) {
+            const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds;
+            const dx = (moveX / len) * step;
+            const dy = (moveY / len) * step;
+            ownedAgent.direction = directionFromDelta(dx, dy);
+            ownedAgent.moving = true;
+            const nextX = ownedAgent.x + dx;
+            const nextY = ownedAgent.y + dy;
+            if (isRoam2DPointWalkable(nextX, ownedAgent.y)) {
+              ownedAgent.x = nextX;
+            }
+            if (isRoam2DPointWalkable(ownedAgent.x, nextY)) {
+              ownedAgent.y = nextY;
+            }
+          } else {
+            ownedAgent.moving = false;
+          }
+          if (time - last2DPosePublishRef.current > 50) {
+            last2DPosePublishRef.current = time;
+            const worldPos = pixelToWorld3D(ownedAgent.x, ownedAgent.y);
+            const transport = presenceTransportRef.current;
+            if (transport) {
+              transport.publishLocalPose({
+                agentId: ownedAgent.id,
+                mode: transport.mode,
+                x: worldPos.x,
+                y: 0,
+                z: worldPos.z,
+                yaw: 0,
+                vx: 0,
+                vz: 0,
+                grounded: true,
+                moving: ownedAgent.moving,
+                direction: ownedAgent.direction,
+                action: ownedAgent.taskState,
+                updatedAt: Date.now(),
+              });
+            }
+          }
+        }
+      } else if (viewModeRef.current === '2d' && roam2DRef.current.active) {
         const moveX =
           (roam2DKeysRef.current.d ? 1 : 0) -
           (roam2DKeysRef.current.a ? 1 : 0) +
@@ -2161,12 +2467,32 @@ export default function ClassroomSimulation({
         draw: () => context.drawImage(images[prop.image], prop.x, prop.y),
       }));
 
+      const active2DPilotId = getControlledOwnedAgentId(controlTargetRef.current);
       agentsRef.current.forEach((agent, index) => {
         if (!agent.visible) return;
         renderables.push({
           sortY: agent.y,
           stableOrder: 100 + index,
           draw: () => {
+            if (agent.id === active2DPilotId) {
+              context.save();
+              context.strokeStyle = agent.color;
+              context.fillStyle = 'rgba(41, 125, 182, 0.16)';
+              context.lineWidth = 1.6;
+              context.beginPath();
+              context.ellipse(
+                Math.round(agent.x),
+                Math.round(agent.y - 3),
+                12,
+                5,
+                0,
+                0,
+                Math.PI * 2,
+              );
+              context.fill();
+              context.stroke();
+              context.restore();
+            }
             const duration = agent.moving
               ? MOVE_FRAME_MS
               : STATE_FRAME_MS[agent.taskState];
@@ -2279,7 +2605,16 @@ export default function ClassroomSimulation({
           .map((agent) => ({ agentId: agent.id, agent })),
         selectedAgentIdRef.current,
       );
-      for (const { agent } of nameTagLayers) drawAgentNameTag(context, agent);
+      for (const { agent } of nameTagLayers) {
+        if (agent.id === active2DPilotId) {
+          drawAgentNameTag(context, {
+            ...agent,
+            name: `${agent.name} · 操控中`,
+          });
+        } else {
+          drawAgentNameTag(context, agent);
+        }
+      }
       if (roam2DRef.current.active) {
         const roamer = roam2DRef.current;
         const roamerTagProxy = {
@@ -2434,13 +2769,37 @@ export default function ClassroomSimulation({
         (agent) => agent.id === agentId && agent.visible,
       );
       if (!clickedAgent) return;
-      selectedAgentIdRef.current = agentId;
-      setSelectedAgentId(agentId);
+
+      const clickedOwned = ownedAgentIdsRef.current.has(agentId);
+      const currentControl = controlTargetRef.current;
+
+      if (currentControl.kind === 'owned-agent') {
+        if (clickedOwned) {
+          if (currentControl.agentId !== agentId) {
+            handleStartOwnedControl(agentId);
+          }
+        } else {
+          releaseControlInternal({ resumeAi: true });
+          selectedAgentIdRef.current = agentId;
+          setSelectedAgentId(agentId);
+          setClassroomNotice(`正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。`);
+        }
+      } else {
+        if (currentControl.kind === 'visitor' && clickedOwned) {
+          releaseControlInternal({ resumeAi: true });
+        }
+        selectedAgentIdRef.current = agentId;
+        setSelectedAgentId(agentId);
+        if (clickedOwned && currentControl.kind === 'none') {
+          setClassroomNotice(`已选中「${clickedAgent.name}」，直接按 W/A/S/D 即可操控。`);
+        }
+      }
+
       if (isAdmin && adminPanelOpen) {
         setSceneActionStatus(`${clickedAgent.name} 已成为场景操作对象`);
       }
     },
-    [adminPanelOpen, isAdmin],
+    [adminPanelOpen, handleStartOwnedControl, isAdmin, releaseControlInternal],
   );
 
   const handleTriggerPropAction = useCallback(
@@ -2597,9 +2956,34 @@ export default function ClassroomSimulation({
   const allPlayersJoined =
     expectedVisibleAgents.length > 0 &&
     expectedVisibleAgents.every((agent) => agent.visible);
+  const visibleAgentViews = agentViews.filter((agent) => agent.visible);
+  const ownedVisibleAgents = visibleAgentViews.filter((agent) =>
+    ownedAgentIdSet.has(agent.id),
+  );
   const selectedAgentView =
-    agentViews.find((agent) => agent.id === selectedAgentId && agent.visible) ??
-    agentViews.find((agent) => agent.visible);
+    visibleAgentViews.find((agent) => agent.id === selectedAgentId) ??
+    ownedVisibleAgents[0] ??
+    visibleAgentViews[0];
+  const resolvedSelectedAgentId = selectedAgentView?.id ?? '';
+  useEffect(() => {
+    if (resolvedSelectedAgentId && selectedAgentIdRef.current !== resolvedSelectedAgentId) {
+      selectedAgentIdRef.current = resolvedSelectedAgentId;
+      setSelectedAgentId(resolvedSelectedAgentId);
+    }
+  }, [resolvedSelectedAgentId]);
+
+  const controlledOwnedAgentId = getControlledOwnedAgentId(controlTarget);
+  const isPilotingOwned = controlTarget.kind === 'owned-agent';
+  const isVisitorRoam = controlTarget.kind === 'visitor';
+  const isPilotingAny = controlTarget.kind !== 'none';
+  const selectedIsOwned = Boolean(
+    selectedAgentView && ownedAgentIdSet.has(selectedAgentView.id),
+  );
+  const controlledOwnedView = controlledOwnedAgentId
+    ? visibleAgentViews.find((agent) => agent.id === controlledOwnedAgentId) ?? null
+    : null;
+  const show2DHintBar =
+    isPilotingAny || (selectedIsOwned && selectedAgentView !== undefined);
   const stressPrefix = stressRunId ? `test-${stressRunId}-` : null;
   const stressAgents = stressPrefix
     ? agentViews.filter((agent) => agent.id.startsWith(stressPrefix))
@@ -2725,15 +3109,46 @@ export default function ClassroomSimulation({
               </div>
               {ready && (
                 <div className="classroom3DHud" aria-label="2D 教室漫游控制栏">
-                  <button
-                    type="button"
-                    className={`classroom3DHudButton ${roam2DActive ? 'isActive' : ''}`}
-                    onClick={handleToggleRoam2D}
-                  >
-                    {roam2DActive ? '退出漫游 (Esc)' : '逛一逛教室 (WASD)'}
-                  </button>
-                  {roam2DActive && (
+                  {isPilotingOwned && (
                     <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton isActive"
+                        onClick={() => handleReleaseControl()}
+                        title="松手交还给 AI 自主活动 (Esc)"
+                      >
+                        松手归位 (Esc)
+                      </button>
+                      {ownedVisibleAgents.length > 1 && (
+                        <button
+                          type="button"
+                          className="classroom3DHudButton"
+                          onClick={handleCycleOwnedAgent}
+                          title="切换操控我的下一个宝宝"
+                        >
+                          切换宝宝
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`classroom3DHudButton classroom3DMobileOnly ${touchPadOpen2D ? 'isActive' : ''}`}
+                        onClick={() => setTouchPadOpen2D((v) => !v)}
+                        title="展开或收起触控方向键"
+                      >
+                        {touchPadOpen2D ? '收起手柄' : '操控手柄'}
+                      </button>
+                    </>
+                  )}
+
+                  {isVisitorRoam && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton isActive"
+                        onClick={() => handleReleaseControl()}
+                      >
+                        退出漫游 (Esc)
+                      </button>
                       <button
                         type="button"
                         className="classroom3DHudButton"
@@ -2752,12 +3167,95 @@ export default function ClassroomSimulation({
                       </button>
                     </>
                   )}
+
+                  {!isPilotingAny && ownedVisibleAgents.length > 0 && selectedIsOwned && selectedAgentView && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={() => {
+                          handleStartOwnedControl(selectedAgentView.id);
+                          if (
+                            typeof window !== 'undefined' &&
+                            window.matchMedia('(max-width: 760px), (pointer: coarse)').matches
+                          ) {
+                            setTouchPadOpen2D(true);
+                          }
+                        }}
+                        title="直接按 W/A/S/D 也可立即操控当前选中的自家宝宝"
+                      >
+                        操控 {selectedAgentView.name}
+                      </button>
+                      {ownedVisibleAgents.length > 1 && (
+                        <button
+                          type="button"
+                          className="classroom3DHudButton"
+                          onClick={handleCycleOwnedAgent}
+                          title="切换选中的我的宝宝"
+                        >
+                          换我的宝宝
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleToggleVisitorRoam}
+                        title="以临时访客身份预览全套 2D 造型与动作"
+                      >
+                        访客试玩
+                      </button>
+                    </>
+                  )}
+
+                  {!isPilotingAny && ownedVisibleAgents.length > 0 && !selectedIsOwned && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleCycleOwnedAgent}
+                        title="选中自己的宝宝（点击他人宝宝仅限查看）"
+                      >
+                        选我的宝宝
+                      </button>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleToggleVisitorRoam}
+                        title="以临时访客身份漫游教室"
+                      >
+                        访客试玩
+                      </button>
+                    </>
+                  )}
+
+                  {!isPilotingAny && ownedVisibleAgents.length === 0 && (
+                    <button
+                      type="button"
+                      className="classroom3DHudButton"
+                      onClick={handleToggleVisitorRoam}
+                    >
+                      逛一逛教室 (WASD)
+                    </button>
+                  )}
                 </div>
               )}
-              {ready && roam2DActive && (
-                <div className="classroom3DRoamHint" role="status">
-                  <span>W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出</span>
-                  <div className="classroom3DTouchPad" aria-label="2D 移动端漫游控制">
+              {ready && show2DHintBar && (
+                <div
+                  className={`classroom3DRoamHint ${!isPilotingAny ? 'isSubtle' : ''}`}
+                  role="status"
+                >
+                  <span>
+                    {isPilotingOwned
+                      ? `操控「${controlledOwnedView?.name ?? '我的宝宝'}」· W/A/S/D 8 方向移动 · 点自家宝宝切换 · Esc 松手归位`
+                      : isVisitorRoam
+                        ? 'W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出'
+                        : `已选中「${selectedAgentView?.name}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
+                  </span>
+                  {isPilotingAny && (
+                  <div
+                    className={`classroom3DTouchPad ${touchPadOpen2D ? 'isOpen' : ''}`}
+                    aria-label="2D 移动端漫游控制"
+                  >
                     <button
                       type="button"
                       onPointerDown={() => {
@@ -2815,6 +3313,7 @@ export default function ClassroomSimulation({
                       →
                     </button>
                   </div>
+                  )}
                 </div>
               )}
               {!ready && !loadError && (
@@ -2827,9 +3326,17 @@ export default function ClassroomSimulation({
               doorRef={doorRef}
               debugRef={debugRef}
               selectedAgentId={selectedAgentView?.id ?? ''}
+              ownedAgentIds={initialOwnedAgentIds}
+              controlTarget={controlTarget}
+              presenceTransport={presenceTransportRef.current!}
               agentSpeech={agentSpeech}
               canInteractProps={isAdmin && adminPanelOpen && presenceTransition === null}
               onSelectAgent={handleSelectAgentById}
+              onStartOwnedControl={handleStartOwnedControl}
+              onReleaseControl={handleReleaseControl}
+              onToggleVisitorRoam={handleToggleVisitorRoam}
+              onCycleOwnedAgent={handleCycleOwnedAgent}
+              onSyncControlledAgent2DPosition={handleSyncControlledAgent2DPosition}
               onTriggerPropAction={(state) => void handleTriggerPropAction(state)}
               onFallbackTo2D={handleFallbackTo2D}
             />

@@ -3,9 +3,11 @@ import { cookies } from 'next/headers';
 import ClassroomSimulation from '@/components/ClassroomSimulation';
 import { ADMIN_SESSION_COOKIE, isAdminSession } from '@/lib/admin-session';
 import { parseWelcomeAgentId } from '@/lib/classroom-welcome';
+import { listOwnedActiveAgentIds } from '@/lib/durable-agent-store';
+import { authenticatedParentUserId } from '@/lib/parent-session';
 import { parseStressRunId } from '@/lib/stress-test-contract';
 
-export default function HomePage({
+export default async function HomePage({
   searchParams,
 }: {
   searchParams?: {
@@ -16,6 +18,15 @@ export default function HomePage({
   const initialIsAdmin = isAdminSession(
     cookies().get(ADMIN_SESSION_COOKIE)?.value,
   );
+  let initialOwnedAgentIds: string[] = [];
+  try {
+    const parentUserId = await authenticatedParentUserId();
+    if (parentUserId) {
+      initialOwnedAgentIds = await listOwnedActiveAgentIds(parentUserId);
+    }
+  } catch {
+    initialOwnedAgentIds = [];
+  }
   const stressCandidate = Array.isArray(searchParams?.stressRun)
     ? searchParams?.stressRun[0]
     : searchParams?.stressRun;
@@ -26,6 +37,7 @@ export default function HomePage({
     <main className="appShell canvasApp">
       <ClassroomSimulation
         initialIsAdmin={initialIsAdmin}
+        initialOwnedAgentIds={initialOwnedAgentIds}
         stressRunId={parsedStressRun.ok ? parsedStressRun.value : undefined}
         welcomeAgentId={welcomeAgentId}
       />

@@ -3115,6 +3115,12 @@ button:focus-visible {
   box-shadow: 0 0 0 2px rgba(41, 125, 182, 0.22), 0 6px 16px rgba(23, 50, 74, 0.22);
 }
 
+.classroom3DNameTag.isControlled {
+  background: #17324a;
+  color: #fffdf6;
+  box-shadow: 0 0 0 2.5px rgba(249, 200, 70, 0.72), 0 6px 18px rgba(23, 50, 74, 0.28);
+}
+
 .classroom3DHud {
   position: absolute;
   z-index: 16;
@@ -3151,6 +3157,10 @@ button:focus-visible {
   color: #fff;
 }
 
+.classroom3DMobileOnly {
+  display: none;
+}
+
 .classroom3DRoamHint {
   position: absolute;
   z-index: 16;
@@ -3167,6 +3177,11 @@ button:focus-visible {
   font-size: 11px;
   font-weight: 700;
   backdrop-filter: blur(10px);
+}
+
+.classroom3DRoamHint.isSubtle {
+  background: rgba(23, 50, 74, 0.68);
+  pointer-events: none;
 }
 
 .classroom3DTouchPad {
@@ -3649,6 +3664,10 @@ button:focus-visible {
     font-size: 11px;
   }
 
+  .classroom3DMobileOnly {
+    display: inline-flex;
+  }
+
   .classroom3DRoamHint {
     left: 8px;
     bottom: 44px;
@@ -3658,11 +3677,19 @@ button:focus-visible {
     gap: 6px;
   }
 
+  .classroom3DRoamHint.isSubtle {
+    display: none;
+  }
+
+  .classroom3DRoamHint:not(:has(.classroom3DTouchPad.isOpen)) {
+    display: none;
+  }
+
   .classroom3DRoamHint > span {
     display: none;
   }
 
-  .classroom3DTouchPad {
+  .classroom3DTouchPad.isOpen {
     display: inline-flex;
   }
 
