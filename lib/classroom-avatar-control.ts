@@ -1,4 +1,32 @@
+import type { AgentCharacterVariant } from './agent-registry-contract';
 import type { AgentTaskState, Direction } from './classroom-runtime';
+
+export type MovementGait = 'walk' | 'hop';
+
+export const MOVEMENT_GAIT_LABELS: Record<MovementGait, string> = {
+  walk: '平走',
+  hop: '蹦跳',
+};
+
+export function defaultMovementGaitForVariant(
+  variant: AgentCharacterVariant,
+): MovementGait {
+  return variant === 'rabbit' ? 'hop' : 'walk';
+}
+
+export function resolveAgentMovementGait(
+  agentId: string,
+  variant: AgentCharacterVariant,
+  overrides: Readonly<Record<string, MovementGait>>,
+): MovementGait {
+  const override = overrides[agentId];
+  if (override === 'walk' || override === 'hop') return override;
+  return defaultMovementGaitForVariant(variant);
+}
+
+export function toggleMovementGait(current: MovementGait): MovementGait {
+  return current === 'hop' ? 'walk' : 'hop';
+}
 
 /**
  * Classroom Avatar Control & Presence Transport Contract
@@ -31,6 +59,7 @@ export interface AvatarPoseSnapshot {
   vz: number;
   grounded: boolean;
   moving: boolean;
+  gait?: MovementGait;
   direction: Direction;
   action: AgentTaskState;
   updatedAt: number;
@@ -157,6 +186,7 @@ export type KeyboardControlAction =
   | { type: 'ignore' }
   | { type: 'release' }
   | { type: 'recenter' }
+  | { type: 'toggle-gait' }
   | { type: 'move'; key: ControlDirectionKey; autoTakeOverAgentId: string | null };
 
 export interface KeyboardControlContext {
@@ -165,6 +195,7 @@ export interface KeyboardControlContext {
   selectedOwnedAgentId: string | null;
   allowJump: boolean;
   allowRecenter: boolean;
+  allowGaitToggle?: boolean;
   isEditableTarget: boolean;
 }
 
@@ -187,6 +218,12 @@ export function resolveKeyboardControlAction(
   if (isPiloting) {
     if (ctx.code === 'Escape') return { type: 'release' };
     if (ctx.code === 'KeyF' && ctx.allowRecenter) return { type: 'recenter' };
+    if (
+      ctx.allowGaitToggle &&
+      (ctx.code === 'ShiftLeft' || ctx.code === 'ShiftRight')
+    ) {
+      return { type: 'toggle-gait' };
+    }
 
     switch (ctx.code) {
       case 'KeyW':

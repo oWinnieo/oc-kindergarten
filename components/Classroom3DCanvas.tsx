@@ -29,9 +29,14 @@ import {
 import {
   type AvatarControlTarget,
   type AvatarPresenceTransport,
+  MOVEMENT_GAIT_LABELS,
+  type MovementGait,
+  defaultMovementGaitForVariant,
   getControlledOwnedAgentId,
   isEditableEventTarget,
+  resolveAgentMovementGait,
   resolveKeyboardControlAction,
+  toggleMovementGait,
 } from '@/lib/classroom-avatar-control';
 import { buildClassroom3DEnvironment } from '@/lib/classroom-3d-furniture';
 import {
@@ -190,6 +195,24 @@ interface ProjectedOverlayItem {
 }
 
 const DOOR_TRANSITION_MS = 360;
+const GAIT_STORAGE_KEY = 'oc-kindergarten-gait-v1';
+
+function loadGaitOverrides(): Record<string, MovementGait> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(GAIT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, MovementGait> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (v === 'walk' || v === 'hop') out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
 const OVERVIEW_CAM_POS = new THREE.Vector3(-0.22, 3.62, 5.15);
 const OVERVIEW_CAM_TARGET = new THREE.Vector3(0.0, 0.56, 0.12);
 const VARIANTS: readonly AgentCharacterVariant[] = [
@@ -608,6 +631,8 @@ export default function Classroom3DCanvas({
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [pixelStyle, setPixelStyle] = useState(false);
   const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
+  const [gaitOverrides, setGaitOverrides] = useState<Record<string, MovementGait>>({});
+  const [visitorGaitOverride, setVisitorGaitOverride] = useState<MovementGait | null>(null);
   const [followSelected, setFollowSelected] = useState(false);
   const [touchPadOpen, setTouchPadOpen] = useState(false);
   const [sunlightConfig, setSunlightConfig] = useState<ClassroomSunlightConfig>(
@@ -626,6 +651,9 @@ export default function Classroom3DCanvas({
   const ownedAgentIdSetRef = useRef<Set<string>>(ownedAgentIdSet);
   const presenceTransportRef = useRef<AvatarPresenceTransport>(presenceTransport);
   const roamVariantRef = useRef<AgentCharacterVariant>('genderless');
+  const gaitOverridesRef = useRef<Record<string, MovementGait>>({});
+  const visitorGaitOverrideRef = useRef<MovementGait | null>(null);
+  const toggleActiveGaitFnRef = useRef<() => void>(() => {});
   const followSelectedRef = useRef(false);
   const sunlightConfigRef = useRef<ClassroomSunlightConfig>(DEFAULT_SUNLIGHT_CONFIG);
   const resolvedLightingRef = useRef<ResolvedClassroomLighting>(
@@ -697,8 +725,19 @@ export default function Classroom3DCanvas({
     onFallbackTo2DRef.current = onFallbackTo2D;
   }, [onFallbackTo2D]);
   useEffect(() => {
+    const loaded = loadGaitOverrides();
+    gaitOverridesRef.current = loaded;
+    setGaitOverrides(loaded);
+  }, []);
+  useEffect(() => {
     roamVariantRef.current = roamVariant;
   }, [roamVariant]);
+  useEffect(() => {
+    gaitOverridesRef.current = gaitOverrides;
+  }, [gaitOverrides]);
+  useEffect(() => {
+    visitorGaitOverrideRef.current = visitorGaitOverride;
+  }, [visitorGaitOverride]);
   useEffect(() => {
     followSelectedRef.current = followSelected;
   }, [followSelected]);
@@ -770,11 +809,47 @@ export default function Classroom3DCanvas({
   }, []);
 
   const handleCycleRoamVariant = useCallback(() => {
+    setVisitorGaitOverride(null);
     setRoamVariant((current) => {
       const idx = VARIANTS.indexOf(current);
       return VARIANTS[(idx + 1) % VARIANTS.length];
     });
   }, []);
+
+  const handleToggleGait = useCallback(() => {
+    const target = controlTargetRef.current;
+    if (target.kind === 'visitor') {
+      setVisitorGaitOverride((current) => {
+        const effective =
+          current ?? defaultMovementGaitForVariant(roamVariantRef.current);
+        return toggleMovementGait(effective);
+      });
+      return;
+    }
+    const agentId =
+      target.kind === 'owned-agent' ? target.agentId : selectedAgentIdRef.current;
+    if (!agentId || !ownedAgentIdSetRef.current.has(agentId)) return;
+    const agent = agentsRef.current.find((a) => a.id === agentId);
+    if (!agent) return;
+    setGaitOverrides((current) => {
+      const effective = resolveAgentMovementGait(agentId, agent.character, current);
+      const next = {
+        ...current,
+        [agentId]: toggleMovementGait(effective),
+      };
+      gaitOverridesRef.current = next;
+      try {
+        window.localStorage.setItem(GAIT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, [agentsRef]);
+
+  useEffect(() => {
+    toggleActiveGaitFnRef.current = handleToggleGait;
+  }, [handleToggleGait]);
 
   const handleToggleFollow = useCallback(() => {
     if (controlTargetRef.current.kind === 'visitor') {
@@ -1157,6 +1232,9 @@ export default function Classroom3DCanvas({
     // Keyboard controls: WASD instantly takes over selected owned baby; Space/Arrows only intercepted while piloting
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.repeat && (event.code === 'ShiftLeft' || event.code === 'ShiftRight')) {
+        return;
+      }
       const action = resolveKeyboardControlAction({
         code: event.code,
         controlTarget: controlTargetRef.current,
@@ -1165,9 +1243,15 @@ export default function Classroom3DCanvas({
         allowRecenter:
           controlTargetRef.current.kind === 'visitor' ||
           followSelectedRef.current,
+        allowGaitToggle: true,
         isEditableTarget: isEditableEventTarget(event.target),
       });
       if (action.type === 'ignore') return;
+      if (action.type === 'toggle-gait') {
+        event.preventDefault();
+        toggleActiveGaitFnRef.current();
+        return;
+      }
       if (action.type === 'release') {
         event.preventDefault();
         controlTargetRef.current = { kind: 'none' };
@@ -1321,6 +1405,7 @@ export default function Classroom3DCanvas({
       rig: CharacterRigInstance,
       elapsedSec: number,
       isVisitor: boolean,
+      gait: MovementGait,
     ) => {
       const rx = sim.roamer[RM_X];
       const ry = sim.roamer[RM_Y];
@@ -1333,8 +1418,12 @@ export default function Classroom3DCanvas({
       const rSpZ = sim.roamer[RM_SPRING_Z];
       const grounded = sim.roamer[RM_GROUNDED] > 0.5;
       const horizSpeed = Math.hypot(sim.roamer[RM_VX], sim.roamer[RM_VZ]);
+      const hopLift =
+        grounded && gait === 'hop' && horizSpeed > 0.06
+          ? Math.abs(Math.sin(rwheel * 1.15)) * 0.042
+          : 0;
 
-      rig.root.position.set(rx, ry, rz);
+      rig.root.position.set(rx, ry + hopLift, rz);
       rig.root.rotation.set(0, ryaw, 0);
       const sy = Math.max(0.74, Math.min(1.24, 1 - squash));
       const sxz = 1 / Math.sqrt(sy);
@@ -1342,8 +1431,10 @@ export default function Classroom3DCanvas({
 
       const shadowMat = rig.contactShadow.material as THREE.MeshBasicMaterial;
       shadowMat.opacity = grounded ? 0.9 : 0.35;
-      rig.contactShadow.scale.setScalar(grounded ? 1.0 : 0.75);
-      rig.contactShadow.position.y = 0.007;
+      rig.contactShadow.scale.setScalar(
+        grounded ? Math.max(0.82, 1 - hopLift * 3.5) : 0.75,
+      );
+      rig.contactShadow.position.y = grounded ? 0.007 - hopLift : 0.007;
 
       if (rig.wheelL) rig.wheelL.rotation.x = rwheel;
       if (rig.wheelR) rig.wheelR.rotation.x = rwheel;
@@ -1650,16 +1741,21 @@ export default function Classroom3DCanvas({
         const springX = sim.agents[base + AG_SPRING_X];
         const springZ = sim.agents[base + AG_SPRING_Z];
 
+        const agentGait = resolveAgentMovementGait(
+          agent.id,
+          rig.variant,
+          gaitOverridesRef.current,
+        );
         const hopLift =
-          rig.variant === 'rabbit' && agent.moving
-            ? Math.abs(Math.sin(wheelAngle * 1.15)) * 0.036
+          agentGait === 'hop' && agent.moving
+            ? Math.abs(Math.sin(wheelAngle * 1.15)) * 0.042
             : 0;
         rig.root.position.set(ax, ay + hopLift, az);
         rig.root.rotation.set(0, yaw, 0);
 
-        // Keep grounded contact shadow flush on the floor during bunny hops
+        // Keep grounded contact shadow flush on the floor during hops
         rig.contactShadow.position.y = 0.007 - hopLift;
-        const hopShadowScale = Math.max(0.84, 1 - hopLift * 3.5);
+        const hopShadowScale = Math.max(0.82, 1 - hopLift * 3.5);
         rig.contactShadow.scale.setScalar(hopShadowScale);
 
         if (rig.wheelL) rig.wheelL.rotation.x = wheelAngle;
@@ -1760,7 +1856,12 @@ export default function Classroom3DCanvas({
         const ownedRig = agentRigs.get(activePilotAgentId);
         const ownedAgent = currentAgents.find((a) => a.id === activePilotAgentId);
         if (ownedRig && ownedAgent && ownedAgent.visible) {
-          applyRoamerPhysicsToRig(ownedRig, elapsedSec, false);
+          const ownedGait = resolveAgentMovementGait(
+            ownedAgent.id,
+            ownedRig.variant,
+            gaitOverridesRef.current,
+          );
+          applyRoamerPhysicsToRig(ownedRig, elapsedSec, false, ownedGait);
           ownedRig.selectionRing.visible = true;
           const rx = sim.roamer[RM_X];
           const ry = sim.roamer[RM_Y];
@@ -1792,6 +1893,7 @@ export default function Classroom3DCanvas({
               vz: rvz,
               grounded: sim.roamer[RM_GROUNDED] > 0.5,
               moving,
+              gait: ownedGait,
               direction: dir,
               action: ownedAgent.taskState,
               updatedAt: Date.now(),
@@ -1799,7 +1901,10 @@ export default function Classroom3DCanvas({
           }
         }
       } else if (roamerRig && activePilotKey === 'visitor') {
-        applyRoamerPhysicsToRig(roamerRig, elapsedSec, true);
+        const visitorGait =
+          visitorGaitOverrideRef.current ??
+          defaultMovementGaitForVariant(roamerRig.variant);
+        applyRoamerPhysicsToRig(roamerRig, elapsedSec, true, visitorGait);
       }
 
       // 6. Animate entrance door leaf & glowing station beacons
@@ -2026,6 +2131,27 @@ export default function Classroom3DCanvas({
       selectedOverlay !== null,
   );
   const hasOwnedVisible = ownedVisibleCount > 0;
+  const activeGait: MovementGait = useMemo(() => {
+    if (isVisitorRoam) {
+      return visitorGaitOverride ?? defaultMovementGaitForVariant(roamVariant);
+    }
+    const targetId = controlledAgentId ?? (selectedIsOwned ? selectedAgentId : null);
+    if (!targetId) return 'walk';
+    const targetAgent = agentsRef.current.find((a) => a.id === targetId);
+    if (!targetAgent) return 'walk';
+    return resolveAgentMovementGait(targetId, targetAgent.character, gaitOverrides);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    agentsRef,
+    controlledAgentId,
+    gaitOverrides,
+    isVisitorRoam,
+    overlays,
+    roamVariant,
+    selectedAgentId,
+    selectedIsOwned,
+    visitorGaitOverride,
+  ]);
   const showHintBar =
     isPiloting || (selectedIsOwned && selectedLabel !== null);
 
@@ -2104,6 +2230,14 @@ export default function Classroom3DCanvas({
             )}
             <button
               type="button"
+              className="classroom3DHudButton"
+              onClick={handleToggleGait}
+              title="切换移动步态：平走 / 蹦跳（快捷键 Shift，Space 仍为高跳上桌）"
+            >
+              步态：{MOVEMENT_GAIT_LABELS[activeGait]}
+            </button>
+            <button
+              type="button"
               className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
               onClick={handleToggleFollow}
               title="切换室内 360° 贴身跟随 / 娃娃屋全景视角"
@@ -2145,6 +2279,14 @@ export default function Classroom3DCanvas({
                     ? '小兔子'
                     : '无性别'}
             </button>
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={handleToggleGait}
+              title="切换移动步态：平走 / 蹦跳（快捷键 Shift，Space 仍为高跳上桌）"
+            >
+              步态：{MOVEMENT_GAIT_LABELS[activeGait]}
+            </button>
           </>
         )}
 
@@ -2168,6 +2310,14 @@ export default function Classroom3DCanvas({
                 换我的宝宝
               </button>
             )}
+            <button
+              type="button"
+              className="classroom3DHudButton"
+              onClick={handleToggleGait}
+              title="切换该宝宝的移动步态：平走 / 蹦跳（手动与 AI 同步生效）"
+            >
+              步态：{MOVEMENT_GAIT_LABELS[activeGait]}
+            </button>
             <button
               type="button"
               className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
@@ -2258,9 +2408,9 @@ export default function Classroom3DCanvas({
         >
           <span>
             {isPilotingOwned
-              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Space 跳跃上桌 · 点自家宝宝切换 · Esc 松手停下`
+              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · Esc 松手停下`
               : isVisitorRoam
-                ? 'W/A/S/D 移动 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出'
+                ? 'W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出'
                 : `已选中「${selectedLabel}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
           </span>
           {isPiloting && (

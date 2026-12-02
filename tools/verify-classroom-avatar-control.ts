@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {
   CONTROL_TARGET_NONE,
   canTakeOverAgent,
+  defaultMovementGaitForVariant,
+  resolveAgentMovementGait,
+  toggleMovementGait,
   createLocalAvatarPresenceTransport,
   cycleOwnedAgentId,
   pickDefaultSelectedAgentId,
@@ -194,6 +197,42 @@ transport.clearLocalPose('baby-2');
 assert.equal(transport.getLocalPose('baby-2'), null);
 transport.dispose();
 
+// 7. Movement gait defaults, per-agent override & Shift shortcut
+assert.equal(defaultMovementGaitForVariant('rabbit'), 'hop');
+assert.equal(defaultMovementGaitForVariant('boy'), 'walk');
+assert.equal(defaultMovementGaitForVariant('girl'), 'walk');
+assert.equal(defaultMovementGaitForVariant('genderless'), 'walk');
+assert.equal(resolveAgentMovementGait('baby-1', 'rabbit', {}), 'hop');
+assert.equal(resolveAgentMovementGait('baby-1', 'rabbit', { 'baby-1': 'walk' }), 'walk');
+assert.equal(resolveAgentMovementGait('baby-2', 'boy', { 'baby-2': 'hop' }), 'hop');
+assert.equal(toggleMovementGait('hop'), 'walk');
+assert.equal(toggleMovementGait('walk'), 'hop');
+
+assert.deepEqual(
+  resolveKeyboardControlAction({
+    code: 'ShiftLeft',
+    controlTarget: { kind: 'owned-agent', agentId: 'baby-1' },
+    selectedOwnedAgentId: 'baby-1',
+    allowJump: true,
+    allowRecenter: false,
+    allowGaitToggle: true,
+    isEditableTarget: false,
+  }),
+  { type: 'toggle-gait' },
+);
+assert.deepEqual(
+  resolveKeyboardControlAction({
+    code: 'ShiftLeft',
+    controlTarget: CONTROL_TARGET_NONE,
+    selectedOwnedAgentId: 'baby-1',
+    allowJump: true,
+    allowRecenter: false,
+    allowGaitToggle: true,
+    isEditableTarget: false,
+  }),
+  { type: 'ignore' },
+);
+
 console.log(
-  'Classroom avatar control regression passed: ownership, WASD takeover, non-hijacking scroll keys, AI auto-release, and local/social presence seam',
+  'Classroom avatar control regression passed: ownership, WASD takeover, non-hijacking scroll keys, gait toggle, AI auto-release, and local/social presence seam',
 );
