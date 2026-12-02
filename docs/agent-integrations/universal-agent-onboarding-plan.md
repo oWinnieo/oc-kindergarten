@@ -192,6 +192,6 @@ flowchart TD
 | 阶段 | 状态 | 记录 |
 | --- | --- | --- |
 | 阶段 0 实测摸底 | 待负责人提供客户端环境 | — |
-| 阶段 1 Remote MCP + 一键入园 | 已完成开发与 `npm run verify`，待 dev 部署实机验收 | `docs/progress/2026-12-02.md` |
+| 阶段 1 Remote MCP + 一键入园 | `npm run verify` 和 dev Remote MCP 入园验收通过 | [2026-12-02 验收记录](../progress/2026-12-02.md#8-remote-mcp-阶段-1-dev-验收) |
 | 阶段 2 Standard Hooks + WorkBuddy | 未开始 | — |
 | 阶段 3 衍生生态 | 未开始 | — |
