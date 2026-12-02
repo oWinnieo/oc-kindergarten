@@ -184,7 +184,29 @@ const nightLit = resolveClassroomLighting(
   new Date(2026, 11, 2, 23, 0, 0),
 );
 assert.ok(middayLit.effectiveIntensity > nightLit.effectiveIntensity * 4);
-assert.ok(nightLit.indoorLampIntensity > middayLit.indoorLampIntensity * 2);
+assert.equal(middayLit.indoorLightsActive, false, "Auto indoor lights should be OFF at midday");
+assert.equal(middayLit.indoorLampIntensity, 0, "Auto indoor lamp intensity should be 0 at midday");
+assert.equal(nightLit.indoorLightsActive, true, "Auto indoor lights should be ON at night");
+assert.ok(nightLit.indoorLampIntensity >= 6, "Night indoor lamp should be brightly visible");
+
+const customOff = resolveClassroomLighting({
+  ...DEFAULT_SUNLIGHT_CONFIG,
+  mode: 'custom',
+  intensity: 0.45,
+  indoorLightsOn: false,
+});
+assert.equal(customOff.indoorLightsActive, false);
+assert.equal(customOff.indoorLampIntensity, 0);
+assert.equal(customOff.indoorCenterLampIntensity, 0);
+
+const customOn = resolveClassroomLighting({
+  ...DEFAULT_SUNLIGHT_CONFIG,
+  mode: 'custom',
+  intensity: 0.45,
+  indoorLightsOn: true,
+});
+assert.equal(customOn.indoorLightsActive, true);
+assert.ok(customOn.indoorLampIntensity >= 6);
 
 const nextHourDelay = msUntilNextHour(new Date(2026, 11, 2, 13, 45, 0));
 assert.ok(nextHourDelay > 0 && nextHourDelay <= 3_600_000);

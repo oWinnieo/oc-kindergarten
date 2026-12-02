@@ -1,13 +1,19 @@
 import { timingSafeEqual } from 'node:crypto';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, desc, eq, ne } from 'drizzle-orm';
 
+import type { AgentEnrollmentStatus } from './agent-enrollment-contract';
 import { getDatabaseClient } from './db/client';
 import {
+  agentEnrollments,
   providerAgentBindings,
   runtimeCredentials,
 } from './db/schema';
+import type { McpCallerContext } from './mcp-bridge-v1';
 import { hashRuntimeCredentialToken } from './runtime-credential-contract';
-import type { RuntimeIdentity } from './provider-binding-contract';
+import type {
+  ProviderBindingStatus,
+  RuntimeIdentity,
+} from './provider-binding-contract';
 
 export function runtimeCredentialScopeMatches(
   binding: RuntimeIdentity,
@@ -105,4 +111,91 @@ export async function authorizeRuntimeCredentialRequest(
     })
     .where(eq(runtimeCredentials.id, credential.id));
   return true;
+}
+
+export async function resolveMcpCredential(
+  request: Request,
+): Promise<McpCallerContext | null> {
+  const tokenHash = hashRuntimeCredentialToken(bearerToken(request));
+  if (!tokenHash) return null;
+  const { database } = getDatabaseClient();
+  const rows = await database
+    .select({
+      credentialId: runtimeCredentials.id,
+      bindingId: providerAgentBindings.id,
+      bindingStatus: providerAgentBindings.status,
+      agentId: providerAgentBindings.agentId,
+      runtimeInstanceId: providerAgentBindings.runtimeInstanceId,
+      nativeAgentId: providerAgentBindings.nativeAgentId,
+      credentialRuntimeInstanceId: runtimeCredentials.runtimeInstanceId,
+    })
+    .from(runtimeCredentials)
+    .innerJoin(
+      providerAgentBindings,
+      eq(runtimeCredentials.bindingId, providerAgentBindings.id),
+    )
+    .where(
+      and(
+        eq(runtimeCredentials.tokenHash, tokenHash),
+        eq(runtimeCredentials.status, 'active'),
+        eq(providerAgentBindings.provider, 'mcp'),
+        ne(providerAgentBindings.status, 'revoked'),
+      ),
+    )
+    .limit(1);
+  const row = rows[0];
+  if (
+    !row ||
+    row.credentialRuntimeInstanceId !== row.runtimeInstanceId
+  ) {
+    return null;
+  }
+
+  const enrollmentRows = await database
+    .select({
+      id: agentEnrollments.id,
+      status: agentEnrollments.status,
+    })
+    .from(agentEnrollments)
+    .where(
+      and(
+        eq(agentEnrollments.provider, 'mcp'),
+        eq(agentEnrollments.runtimeInstanceId, row.runtimeInstanceId),
+        eq(agentEnrollments.nativeAgentId, row.nativeAgentId),
+      ),
+    )
+    .orderBy(desc(agentEnrollments.updatedAt))
+    .limit(1);
+  const enrollment = enrollmentRows[0];
+  if (!enrollment || enrollment.status === 'archived') {
+    return null;
+  }
+
+  const now = new Date();
+  await Promise.all([
+    database
+      .update(runtimeCredentials)
+      .set({
+        lastUsedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(runtimeCredentials.id, row.credentialId)),
+    database
+      .update(providerAgentBindings)
+      .set({
+        lastSeenAt: now,
+        updatedAt: now,
+      })
+      .where(eq(providerAgentBindings.id, row.bindingId)),
+  ]);
+
+  return {
+    provider: 'mcp',
+    runtimeInstanceId: row.runtimeInstanceId,
+    nativeAgentId: row.nativeAgentId,
+    enrollmentId: enrollment.id,
+    enrollmentStatus: enrollment.status as AgentEnrollmentStatus,
+    bindingStatus: row.bindingStatus as ProviderBindingStatus,
+    ...(row.agentId === null ? {} : { agentId: row.agentId }),
+  };
 }

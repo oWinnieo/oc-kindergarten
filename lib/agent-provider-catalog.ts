@@ -155,6 +155,18 @@ export const AGENT_PROVIDER_CATALOG: Record<
     doctorCommand: 'openclaw plugins doctor',
     restartCopy: '安装、升级或新增 hook 权限后需要重启 Gateway。',
   },
+  mcp: {
+    provider: 'mcp',
+    label: 'MCP / 云端 Agent',
+    minimumVersion: 'Streamable HTTP MCP (2025-03-26)',
+    identityLabel: 'MCP 连接标识',
+    needsNativeAgentId: false,
+    installCommand: '',
+    statusCommand: '',
+    doctorCommand: '',
+    restartCopy:
+      '无需安装本地插件或重启服务；把远程 MCP 地址与 Bearer 凭证填入 Grok Bot、WorkBuddy、豆包工作台、千问智能体或 Claude 等客户端连接器即可。',
+  },
 };
 
 export function providerLabel(provider: AgentProvider | undefined): string {
@@ -163,6 +175,70 @@ export function providerLabel(provider: AgentProvider | undefined): string {
 
 export function deploymentLabel(deployment: AgentDeployment): string {
   return deployment === 'docker' ? 'Docker Compose' : '宿主机直接安装';
+}
+
+function normalizedOrigin(endpoint: string): string {
+  return endpoint.trim().replace(/\/+$/, '');
+}
+
+export function buildJoinGuideUrl(
+  provider: AgentProvider,
+  endpoint: string,
+): string {
+  return `${normalizedOrigin(endpoint)}/join/${provider}.md`;
+}
+
+export function buildMcpEndpointUrl(endpoint: string): string {
+  return `${normalizedOrigin(endpoint)}/api/mcp`;
+}
+
+export function buildMcpServerConfigJson(options: {
+  endpoint: string;
+  token: string;
+}): string {
+  return JSON.stringify(
+    {
+      mcpServers: {
+        'oc-kindergarten': {
+          type: 'http',
+          url: buildMcpEndpointUrl(options.endpoint),
+          headers: {
+            Authorization: `Bearer ${options.token}`,
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+}
+
+export function buildOnboardingPrompt(options: {
+  provider: AgentProvider;
+  endpoint: string;
+  pairingCode?: string;
+  shareReplies?: boolean;
+}): string {
+  const guideUrl = buildJoinGuideUrl(options.provider, options.endpoint);
+  if (options.provider === 'mcp') {
+    return [
+      `你已接入 OC Kindergarten（远程 MCP 服务）。请先阅读使用指南：${guideUrl}`,
+      '1. 如果你还在等待主人确认入园，请先调用 kindergarten_introduce，提交你的展示名、角色/职责、简短性格简介和公开能力标签，然后提醒主人回到 OC Kindergarten 网页选择外观并点“确认资料并入园”。',
+      '2. 正式入园后，在开始处理任务、切换阶段（researching / writing / executing / syncing）以及完成任务（idle）时，顺手调用 kindergarten_set_status 更新教室状态；也可以偶尔调用 kindergarten_look_around 看看教室里其他小伙伴。',
+      '3. 安全约定：严禁在 summary、message 或自我介绍中写入任何密钥、token、用户隐私或原始 prompt。',
+    ].join('\n');
+  }
+  const code = options.pairingCode?.trim() || 'YOUR-PAIRING-CODE';
+  const shareReplyNote =
+    options.provider === 'hermes' && options.shareReplies
+      ? '（配对时请加上 --share-replies 参数以允许发送 280 字脱敏气泡）'
+      : '';
+  return [
+    `请阅读 ${guideUrl} ，严格按照其中的安全步骤帮我把你接入 OC Kindergarten 幼儿园。`,
+    `本次一次性配对码：${code}（15 分钟内有效）${shareReplyNote}。`,
+    `幼儿园地址：${normalizedOrigin(options.endpoint)}`,
+    '注意：请先完成安装、配对和 doctor 自检并向我汇报结果，再按指南处理 Gateway 重启（如果受限于容器权限无法自动重启，请直接把最后一条精准命令告诉我）；严禁输出任何 token、配置文件全文或敏感日志。',
+  ].join('\n');
 }
 
 export function buildPluginInstallCommand(options: {

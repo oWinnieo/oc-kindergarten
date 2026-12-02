@@ -4175,3 +4175,246 @@ button:focus-visible {
 .sunlightDrawerLink:hover {
   text-decoration: underline;
 }
+
+/* Stage 1: Universal MCP & One-Click Onboarding */
+.agentProviderCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.agentProviderCard {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid rgba(23, 50, 74, 0.14);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.agentProviderCard:hover {
+  border-color: rgba(23, 100, 142, 0.38);
+}
+
+.agentProviderCard.isSelected {
+  border-color: #1c78a8;
+  background: linear-gradient(135deg, #f3fbff, #faf7ff);
+  box-shadow: 0 4px 14px rgba(28, 120, 168, 0.1);
+}
+
+.agentProviderCard input[type='radio'] {
+  width: 16px;
+  min-height: 16px;
+  margin-top: 3px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.agentProviderCard > span {
+  display: grid;
+  gap: 4px;
+}
+
+.agentProviderCard strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.agentProviderCard small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.agentPromptBox {
+  border: 1px solid rgba(28, 120, 168, 0.22);
+  background: linear-gradient(135deg, #f4fbff, #f9f6ff);
+}
+
+.agentPromptBox h4 {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.agentPairingHeaderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.agentCheckboxRow {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.agentCheckboxRow input[type='checkbox'] {
+  width: 16px;
+  min-height: 16px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.agentPromptPreview {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(23, 50, 74, 0.14);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agentMcpGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.agentMcpField {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.agentMcpField > span {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.agentManualDetails {
+  margin-top: 12px;
+  border: 1px dashed rgba(23, 50, 74, 0.2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.agentManualDetails > summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.agentManualBody {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.betaGuideQuickSteps {
+  margin-top: 22px;
+  padding: 24px;
+  border: 1px solid rgba(28, 120, 168, 0.22);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f4fbff, #faf7ff);
+  display: grid;
+  gap: 16px;
+}
+
+.betaGuideQuickSteps h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.betaGuideQuickList {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.betaGuideQuickList li strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.betaGuideQuickList li p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.betaGuideManualDetails {
+  margin-top: 22px;
+  padding: 16px 20px;
+  border: 1px dashed rgba(23, 50, 74, 0.22);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.betaGuideManualDetails > summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.betaGuideManualBody {
+  margin-top: 16px;
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 780px) {
+  .agentProviderCards,
+  .agentMcpGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sunlightLampRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(23, 50, 74, 0.1);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sunlightLampToggle {
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #f2f5f8;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sunlightLampToggle:hover {
+  border-color: var(--blue);
+}
+
+.sunlightLampToggle.isOn {
+  border-color: #d98b16;
+  background: linear-gradient(135deg, #f8b739, #ea941a);
+  color: #fffdf6;
+  box-shadow: 0 4px 14px rgba(234, 148, 26, 0.32);
+}

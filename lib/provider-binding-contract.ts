@@ -4,7 +4,7 @@ import {
 } from './agent-registry-contract';
 
 export const PROVIDER_BINDING_SCHEMA_VERSION = 1 as const;
-export const AGENT_PROVIDERS = ['openclaw', 'hermes'] as const;
+export const AGENT_PROVIDERS = ['openclaw', 'hermes', 'mcp'] as const;
 export const PROVIDER_BINDING_STATUSES = [
   'pending_claim',
   'active',

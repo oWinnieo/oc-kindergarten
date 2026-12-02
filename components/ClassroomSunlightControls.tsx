@@ -367,7 +367,7 @@ export default function ClassroomSunlightControls({
             </span>
             <strong>{resolved.periodLabel}</strong>
             <p>
-              强度 {resolved.effectiveIntensity.toFixed(2)} · {resolved.effectiveAzimuthDeg}°（{resolved.directionLabel}）· 高度 {resolved.effectiveElevationDeg}°
+              强度 {resolved.effectiveIntensity.toFixed(2)} · {resolved.effectiveAzimuthDeg}°（{resolved.directionLabel}）· 高度 {resolved.effectiveElevationDeg}° · 室内灯{resolved.indoorLightsActive ? '开' : '关'}
             </p>
           </div>
         </div>
@@ -418,6 +418,14 @@ export default function ClassroomSunlightControls({
                 <div>
                   <dt>太阳高度角</dt>
                   <dd>{resolved.effectiveElevationDeg}°</dd>
+                </div>
+                <div>
+                  <dt>室内灯光</dt>
+                  <dd>
+                    {resolved.indoorLightsActive
+                      ? '自动开启（17:00–07:59）'
+                      : '自动关闭（日间晴光）'}
+                  </dd>
                 </div>
               </dl>
             </div>
@@ -478,6 +486,24 @@ export default function ClassroomSunlightControls({
                 </label>
               </div>
 
+              <div className="sunlightLampRow">
+                <span>室内暖光灯（落地灯 · 壁灯 · 吊灯）</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={config.indoorLightsOn}
+                  className={`sunlightLampToggle${config.indoorLightsOn ? ' isOn' : ''}`}
+                  onClick={() =>
+                    updateConfig({
+                      mode: 'custom',
+                      indoorLightsOn: !config.indoorLightsOn,
+                    })
+                  }
+                >
+                  {config.indoorLightsOn ? '💡 已开灯（点击关灯）' : '○ 已关灯（点击开灯）'}
+                </button>
+              </div>
+
               <div className="sunlightPresetRow">
                 <span>快捷场景：</span>
                 <div className="sunlightPresets">
@@ -495,6 +521,7 @@ export default function ClassroomSunlightControls({
                             intensity: preset.intensity,
                             azimuthDeg: preset.azimuthDeg,
                             elevationDeg: preset.elevationDeg,
+                            ...(preset.id === 'night' ? { indoorLightsOn: true } : {}),
                           })
                         }
                       >
@@ -510,6 +537,7 @@ export default function ClassroomSunlightControls({
                         intensity: DEFAULT_SUNLIGHT_CONFIG.intensity,
                         azimuthDeg: DEFAULT_SUNLIGHT_CONFIG.azimuthDeg,
                         elevationDeg: DEFAULT_SUNLIGHT_CONFIG.elevationDeg,
+                        indoorLightsOn: DEFAULT_SUNLIGHT_CONFIG.indoorLightsOn,
                       })
                     }
                   >

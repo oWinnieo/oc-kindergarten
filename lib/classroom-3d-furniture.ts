@@ -566,6 +566,45 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   addBox(winGroup, 1.26, 0.048, 0.075, whiteTrimMat, 0, 0, 0.01, 0.005);
   addBox(winGroup, 1.46, 0.045, 0.1, birchWoodMat, 0, -0.42, 0.025, 0.01);
 
+  // Two warm indoor wall sconces high on the back wall (visible in Overview & Roam!)
+  for (const sconceX of [-2.48, 2.02]) {
+    const bwSconce = new THREE.Group();
+    bwSconce.position.set(sconceX, 2.1, CLASSROOM_3D_ROOM.backWallZ + 0.08);
+    backWallGroup.add(bwSconce);
+    addBox(bwSconce, 0.1, 0.14, 0.03, birchWoodMat, 0, 0, -0.06, 0.008, false);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 8), metalMat);
+    arm.rotation.x = Math.PI / 2;
+    arm.position.set(0, -0.02, -0.02);
+    bwSconce.add(arm);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.115, 0.13, 18, 1, true), pendantGlowMat);
+    shade.position.set(0, 0.04, 0.03);
+    bwSconce.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), pendantGlowMat);
+    bulb.position.set(0, 0.02, 0.03);
+    bwSconce.add(bulb);
+  }
+
+  // Cozy tall standing floor lamp in front-left reading corner (clear of rug & furniture)
+  {
+    const lampGroup = new THREE.Group();
+    lampGroup.name = 'reading-floor-lamp';
+    lampGroup.position.set(-3.68, 0, 1.62);
+    root.add(lampGroup);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.035, 18), birchWoodMat);
+    base.position.y = 0.018;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    lampGroup.add(base);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 1.48, 12), birchWoodMat);
+    pole.position.y = 0.76;
+    pole.castShadow = true;
+    lampGroup.add(pole);
+    const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.21, 0.24, 22), pendantGlowMat);
+    shade.position.y = 1.54;
+    shade.castShadow = false;
+    lampGroup.add(shade);
+  }
+
   // Cheerful pastel pennant bunting high above the doorway
   const pennantMats = [coralMat, yellowMat, skyBlueMat, mintMat];
   for (let i = 0; i < 7; i += 1) {
@@ -1521,6 +1560,8 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     shadowRoofCaster.visible = sunFromWindowSide;
 
     pendantGlowMat.emissiveIntensity = lighting.pendantEmissiveIntensity;
+    pendantGlowMat.color.setHex(lighting.indoorLightsActive ? 0xfff6dd : 0xdce2e8);
+    pendantGlowMat.emissive.setHex(lighting.indoorLightsActive ? 0xffc864 : 0x000000);
     courtyardMat.emissiveIntensity = lighting.courtyardEmissiveIntensity;
     windowGlassMat.emissiveIntensity = Math.max(0.1, lighting.courtyardEmissiveIntensity * 0.85);
     windowGlassMat.emissive.setHex(lighting.sunColorHex);

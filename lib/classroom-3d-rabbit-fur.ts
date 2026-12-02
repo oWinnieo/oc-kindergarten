@@ -316,7 +316,7 @@ export function updateRabbitFurLighting(
   sunDirection: readonly [number, number, number],
   sunIntensity: number,
 ): void {
-  const boost = Math.max(0.72, Math.min(1.42, 0.68 + (sunIntensity / 3.4) * 0.48));
+  const boost = Math.max(0.76, Math.min(1.52, 0.72 + (sunIntensity / 4.0) * 0.54));
   handle.coreMaterial.uniforms.uLightDir.value.set(
     sunDirection[0],
     sunDirection[1],

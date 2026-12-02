@@ -9,14 +9,20 @@ import type {
 import {
   AGENT_DEPLOYMENTS,
   AGENT_PROVIDER_CATALOG,
+  buildJoinGuideUrl,
+  buildMcpEndpointUrl,
+  buildMcpServerConfigJson,
+  buildOnboardingPrompt,
   buildPluginInstallCommand,
   buildRuntimeInspectionCommand,
   buildRuntimePairingCommand,
   deploymentLabel,
   providerLabel,
 } from '@/lib/agent-provider-catalog';
-import type { AgentDeployment } from '@/lib/agent-provider-catalog';
-import type { RuntimeCommandSettings } from '@/lib/agent-provider-catalog';
+import type {
+  AgentDeployment,
+  RuntimeCommandSettings,
+} from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import { welcomeAgentHref } from '@/lib/classroom-welcome';
 import AgentAppearancePicker, {
@@ -24,6 +30,7 @@ import AgentAppearancePicker, {
 } from './AgentAppearancePicker';
 
 type CharacterVariant = AgentCharacterVariant;
+type CliProvider = 'hermes' | 'openclaw';
 type EnrollmentStatus =
   | 'draft'
   | 'awaiting_pairing'
@@ -67,6 +74,14 @@ interface PairingSecret {
   expiresAt: string;
 }
 
+interface McpConnectionSecret {
+  token: string;
+  tokenType: 'Bearer';
+  endpointPath: string;
+  runtimeInstanceId: string;
+  nativeAgentId: string;
+}
+
 interface ActivationDraft {
   displayName: string;
   role: string;
@@ -86,7 +101,15 @@ interface RuntimeCommandFormState {
   hermesDockerHome: string;
 }
 
-const DEFAULT_COMMAND_FORMS: Record<AgentProvider, RuntimeCommandFormState> = {
+const PROVIDER_ORDER: readonly AgentProvider[] = ['mcp', 'hermes', 'openclaw'];
+
+const PROVIDER_SUBTITLES: Record<AgentProvider, string> = {
+  mcp: 'Grok Bot、WorkBuddy、豆包、千问、Claude、Cursor 等（免装插件）',
+  hermes: '全自动实时同步，支持一句咒语自配',
+  openclaw: '含 QClaw 等兼容客户端，支持一句咒语自配',
+};
+
+const DEFAULT_COMMAND_FORMS: Record<CliProvider, RuntimeCommandFormState> = {
   hermes: {
     composeDirectory: '',
     composeFiles: '',
@@ -107,8 +130,12 @@ const DEFAULT_COMMAND_FORMS: Record<AgentProvider, RuntimeCommandFormState> = {
 
 const COMPOSE_SERVICE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
+function isCliProvider(provider: AgentProvider): provider is CliProvider {
+  return provider === 'hermes' || provider === 'openclaw';
+}
+
 function commandSettings(
-  provider: AgentProvider,
+  provider: CliProvider,
   deployment: AgentDeployment,
   form: RuntimeCommandFormState,
 ): RuntimeCommandSettings {
@@ -130,7 +157,7 @@ function commandSettings(
 }
 
 function commandSettingsError(
-  provider: AgentProvider,
+  provider: CliProvider,
   deployment: AgentDeployment,
   form: RuntimeCommandFormState,
 ): string {
@@ -185,6 +212,12 @@ function draftForActivation(enrollment: AgentEnrollment): ActivationDraft {
   };
 }
 
+function currentOrigin(): string {
+  return typeof window === 'undefined'
+    ? 'https://YOUR_KINDERGARTEN_HOST'
+    : window.location.origin;
+}
+
 async function responseBody(response: Response) {
   const body = (await response.json()) as {
     ok?: boolean;
@@ -193,6 +226,7 @@ async function responseBody(response: Response) {
     enrollment?: AgentEnrollment;
     pairingCode?: string;
     pairingExpiresAt?: string;
+    connection?: McpConnectionSecret;
   };
   if (!response.ok) throw new Error(body.error || '操作失败');
   return body;
@@ -203,11 +237,14 @@ export default function AgentEnrollmentPanel() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
-  const [newProvider, setNewProvider] = useState<AgentProvider>('hermes');
+  const [newProvider, setNewProvider] = useState<AgentProvider>('mcp');
   const [deployment, setDeployment] = useState<AgentDeployment>('docker');
   const [commandForms, setCommandForms] = useState(DEFAULT_COMMAND_FORMS);
   const [pairingSecrets, setPairingSecrets] = useState<
     Record<string, PairingSecret>
+  >({});
+  const [mcpSecrets, setMcpSecrets] = useState<
+    Record<string, McpConnectionSecret>
   >({});
   const [nativeAgentIds, setNativeAgentIds] = useState<Record<string, string>>(
     {},
@@ -216,50 +253,85 @@ export default function AgentEnrollmentPanel() {
   const [activationDrafts, setActivationDrafts] = useState<
     Record<string, ActivationDraft>
   >({});
+  const [editedDraftIds, setEditedDraftIds] = useState<Record<string, boolean>>(
+    {},
+  );
 
-  const loadEnrollments = useCallback(async (quiet = false) => {
-    if (!quiet) setLoading(true);
-    try {
-      const body = await responseBody(
-        await fetch('/api/enrollments', { cache: 'no-store' }),
-      );
-      const nextEnrollments = (body.enrollments ?? []).filter(
-        (enrollment) => enrollment.status !== 'archived',
-      );
-      setEnrollments(nextEnrollments);
-      setActivationDrafts((current) => {
-        const next = { ...current };
-        for (const enrollment of nextEnrollments) {
-          if (
-            enrollment.status === 'pending_parent_confirmation' &&
-            !next[enrollment.id]
-          ) {
-            next[enrollment.id] = draftForActivation(enrollment);
+  const loadEnrollments = useCallback(
+    async (quiet = false, forceSyncDraftId?: string) => {
+      if (!quiet) setLoading(true);
+      try {
+        const body = await responseBody(
+          await fetch('/api/enrollments', { cache: 'no-store' }),
+        );
+        const nextEnrollments = (body.enrollments ?? []).filter(
+          (enrollment) => enrollment.status !== 'archived',
+        );
+        setEnrollments(nextEnrollments);
+        setActivationDrafts((current) => {
+          const next = { ...current };
+          for (const enrollment of nextEnrollments) {
+            if (enrollment.status !== 'pending_parent_confirmation') continue;
+            const shouldOverwrite =
+              !next[enrollment.id] ||
+              forceSyncDraftId === enrollment.id ||
+              (enrollment.provider === 'mcp' && !editedDraftIds[enrollment.id]);
+            if (shouldOverwrite) {
+              const incoming = draftForActivation(enrollment);
+              next[enrollment.id] = next[enrollment.id]
+                ? {
+                    ...incoming,
+                    characterVariant: next[enrollment.id]!.characterVariant,
+                    appearancePreset: next[enrollment.id]!.appearancePreset,
+                    color: next[enrollment.id]!.color,
+                  }
+                : incoming;
+            }
           }
+          return next;
+        });
+      } catch (error) {
+        if (!quiet) {
+          setNotice(
+            error instanceof Error ? error.message : '无法读取入园申请',
+          );
         }
-        return next;
-      });
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法读取入园申请');
-    } finally {
-      if (!quiet) setLoading(false);
-    }
-  }, []);
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
+    [editedDraftIds],
+  );
 
   useEffect(() => {
     void loadEnrollments();
   }, [loadEnrollments]);
 
-  const waitingForRuntime = useMemo(
-    () => enrollments.some((item) => item.status === 'awaiting_pairing'),
+  const shouldPollEnrollments = useMemo(
+    () =>
+      enrollments.some(
+        (item) =>
+          item.status === 'awaiting_pairing' ||
+          (item.provider === 'mcp' &&
+            item.status === 'pending_parent_confirmation'),
+      ),
     [enrollments],
   );
 
   useEffect(() => {
-    if (!waitingForRuntime) return;
-    const timer = window.setInterval(() => void loadEnrollments(true), 3000);
+    if (!shouldPollEnrollments) return;
+    const timer = window.setInterval(() => void loadEnrollments(true), 4000);
     return () => window.clearInterval(timer);
-  }, [loadEnrollments, waitingForRuntime]);
+  }, [loadEnrollments, shouldPollEnrollments]);
+
+  const copyText = async (text: string, successMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(successMessage);
+    } catch {
+      setNotice('浏览器无法自动复制，请手动选中复制。');
+    }
+  };
 
   const issueCode = async (enrollmentId: string) => {
     setBusyId(enrollmentId);
@@ -287,10 +359,57 @@ export default function AgentEnrollmentPanel() {
       );
       const provider = body.enrollment.provider ?? 'openclaw';
       setNotice(
-        `配对码已生成，请在 15 分钟内到 ${providerLabel(provider)} 主机执行命令。`,
+        `已生成一次性入园咒语（15 分钟有效）。直接复制发给你的 ${providerLabel(provider)} 即可自动完成配对。`,
       );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '生成配对码失败');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const issueMcpSecret = async (
+    enrollmentId: string,
+    isRotation = false,
+  ) => {
+    if (
+      isRotation &&
+      !window.confirm('重新签发 MCP 凭证后，旧凭证会立即失效。确定继续吗？')
+    ) {
+      return;
+    }
+    setBusyId(enrollmentId);
+    setNotice('');
+    try {
+      const body = await responseBody(
+        await fetch(`/api/enrollments/${enrollmentId}/mcp-connection`, {
+          method: 'POST',
+        }),
+      );
+      if (!body.enrollment || !body.connection) {
+        throw new Error('服务器没有返回完整的 MCP 连接凭证');
+      }
+      setMcpSecrets((current) => ({
+        ...current,
+        [enrollmentId]: body.connection!,
+      }));
+      setEnrollments((current) =>
+        current.map((item) =>
+          item.id === enrollmentId ? body.enrollment! : item,
+        ),
+      );
+      setActivationDrafts((current) => ({
+        ...current,
+        [enrollmentId]:
+          current[enrollmentId] ?? draftForActivation(body.enrollment!),
+      }));
+      setNotice(
+        isRotation
+          ? '已签发新的 MCP 连接凭证（旧凭证已失效）。明文只在本次页面展示，请立即复制保存。'
+          : '已生成专属 MCP 接入配置。把连接信息填入客户端并发送提示词，或直接在下方挑选外观确认入园。',
+      );
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '生成 MCP 接入失败');
     } finally {
       setBusyId(null);
     }
@@ -309,7 +428,11 @@ export default function AgentEnrollmentPanel() {
       );
       if (!body.enrollment) throw new Error('服务器没有返回入园申请');
       setEnrollments((current) => [body.enrollment!, ...current]);
-      await issueCode(body.enrollment.id);
+      if (provider === 'mcp') {
+        await issueMcpSecret(body.enrollment.id, false);
+      } else {
+        await issueCode(body.enrollment.id);
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '创建入园申请失败');
       setBusyId(null);
@@ -328,6 +451,11 @@ export default function AgentEnrollmentPanel() {
         current.filter((item) => item.id !== enrollment.id),
       );
       setPairingSecrets((current) => {
+        const next = { ...current };
+        delete next[enrollment.id];
+        return next;
+      });
+      setMcpSecrets((current) => {
         const next = { ...current };
         delete next[enrollment.id];
         return next;
@@ -355,11 +483,44 @@ export default function AgentEnrollmentPanel() {
     }
   };
 
+  const archivePendingEnrollment = async (enrollment: AgentEnrollment) => {
+    if (
+      !window.confirm(
+        '确定撤销这条待确认的入园申请吗？已签发的凭证会立即失效。',
+      )
+    ) {
+      return;
+    }
+    setBusyId(enrollment.id);
+    setNotice('');
+    try {
+      await responseBody(
+        await fetch(`/api/enrollments/${enrollment.id}/archive`, {
+          method: 'POST',
+        }),
+      );
+      setEnrollments((current) =>
+        current.filter((item) => item.id !== enrollment.id),
+      );
+      setMcpSecrets((current) => {
+        const next = { ...current };
+        delete next[enrollment.id];
+        return next;
+      });
+      setNotice('已撤销待确认的入园申请，相关凭证已失效。');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : '撤销入园申请失败');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const copyCommand = async (enrollment: AgentEnrollment) => {
     const enrollmentId = enrollment.id;
     const secret = pairingSecrets[enrollmentId];
     const nativeAgentId = nativeAgentIds[enrollmentId]?.trim();
     const provider = enrollment.provider ?? 'openclaw';
+    if (!isCliProvider(provider)) return;
     const form = commandForms[provider];
     const settingsError = commandSettingsError(provider, deployment, form);
     if (settingsError) {
@@ -374,59 +535,49 @@ export default function AgentEnrollmentPanel() {
       setNotice('OpenClaw Agent ID 格式不正确');
       return;
     }
-    try {
-      await navigator.clipboard.writeText(
-        buildRuntimePairingCommand({
-          provider,
-          deployment,
-          pairingCode: secret.code,
-          endpoint: window.location.origin,
-          nativeAgentId,
-          shareReplies: shareReplies[enrollmentId] ?? false,
-          settings: commandSettings(provider, deployment, form),
-        }),
-      );
-      setNotice(
-        `配对命令已复制。请在 ${deploymentLabel(deployment)} 的正确终端执行。`,
-      );
-    } catch {
-      setNotice('浏览器无法复制，请手动复制命令。');
-    }
+    await copyText(
+      buildRuntimePairingCommand({
+        provider,
+        deployment,
+        pairingCode: secret.code,
+        endpoint: currentOrigin(),
+        nativeAgentId,
+        shareReplies: shareReplies[enrollmentId] ?? false,
+        settings: commandSettings(provider, deployment, form),
+      }),
+      `手动配对命令已复制。请在 ${deploymentLabel(deployment)} 的正确终端执行。`,
+    );
   };
 
-  const copyPluginInstallCommand = async (provider: AgentProvider) => {
+  const copyPluginInstallCommand = async (provider: CliProvider) => {
     const form = commandForms[provider];
     const settingsError = commandSettingsError(provider, deployment, form);
     if (settingsError) {
       setNotice(settingsError);
       return;
     }
-    try {
-      await navigator.clipboard.writeText(
-        buildPluginInstallCommand({
-          provider,
-          deployment,
-          settings: commandSettings(provider, deployment, form),
-        }),
-      );
-      setNotice(
-        `${providerLabel(provider)} · ${deploymentLabel(deployment)} 插件安装命令已复制。`,
-      );
-    } catch {
-      setNotice('浏览器无法复制，请手动复制插件安装命令。');
-    }
+    await copyText(
+      buildPluginInstallCommand({
+        provider,
+        deployment,
+        settings: commandSettings(provider, deployment, form),
+      }),
+      `${providerLabel(provider)} · ${deploymentLabel(deployment)} 插件安装命令已复制。`,
+    );
   };
 
   const updateActivation = (
     enrollmentId: string,
     patch: Partial<ActivationDraft>,
   ) => {
+    setEditedDraftIds((current) => ({ ...current, [enrollmentId]: true }));
     setActivationDrafts((current) => ({
       ...current,
       [enrollmentId]: {
-        ...(current[enrollmentId] ?? draftForActivation(
-          enrollments.find((item) => item.id === enrollmentId)!,
-        )),
+        ...(current[enrollmentId] ??
+          draftForActivation(
+            enrollments.find((item) => item.id === enrollmentId)!,
+          )),
         ...patch,
       },
     }));
@@ -484,29 +635,145 @@ export default function AgentEnrollmentPanel() {
     }
   };
 
+  const origin = currentOrigin();
   const selectedProvider = AGENT_PROVIDER_CATALOG[newProvider];
-  const selectedCommandForm = commandForms[newProvider];
-  const selectedSettingsError = commandSettingsError(
-    newProvider,
-    deployment,
-    selectedCommandForm,
-  );
-  const selectedInstallCommand = buildPluginInstallCommand({
-    provider: newProvider,
-    deployment,
-    settings: commandSettings(newProvider, deployment, selectedCommandForm),
-  });
-  const selectedInspectionCommand = buildRuntimeInspectionCommand({
-    provider: newProvider,
-    deployment,
-    settings: commandSettings(newProvider, deployment, selectedCommandForm),
-  });
+  const selectedCliProvider: CliProvider | null = isCliProvider(newProvider)
+    ? newProvider
+    : null;
+  const selectedCommandForm = selectedCliProvider
+    ? commandForms[selectedCliProvider]
+    : null;
+  const selectedSettingsError =
+    selectedCliProvider && selectedCommandForm
+      ? commandSettingsError(
+          selectedCliProvider,
+          deployment,
+          selectedCommandForm,
+        )
+      : '';
+  const selectedInstallCommand =
+    selectedCliProvider && selectedCommandForm
+      ? buildPluginInstallCommand({
+          provider: selectedCliProvider,
+          deployment,
+          settings: commandSettings(
+            selectedCliProvider,
+            deployment,
+            selectedCommandForm,
+          ),
+        })
+      : '';
+  const selectedInspectionCommand =
+    selectedCliProvider && selectedCommandForm
+      ? buildRuntimeInspectionCommand({
+          provider: selectedCliProvider,
+          deployment,
+          settings: commandSettings(
+            selectedCliProvider,
+            deployment,
+            selectedCommandForm,
+          ),
+        })
+      : '';
 
   const updateCommandForm = (patch: Partial<RuntimeCommandFormState>) => {
+    if (!selectedCliProvider) return;
     setCommandForms((current) => ({
       ...current,
-      [newProvider]: { ...current[newProvider], ...patch },
+      [selectedCliProvider]: { ...current[selectedCliProvider], ...patch },
     }));
+  };
+
+  const renderMcpConnectionBox = (
+    enrollmentId: string,
+    secret: McpConnectionSecret,
+  ) => {
+    const endpointUrl = buildMcpEndpointUrl(origin);
+    const configJson = buildMcpServerConfigJson({
+      endpoint: origin,
+      token: secret.token,
+    });
+    const mcpPrompt = buildOnboardingPrompt({
+      provider: 'mcp',
+      endpoint: origin,
+    });
+    return (
+      <div className="agentPairingBox agentPromptBox">
+        <div>
+          <span className="agentPluginStep">一次性显示 · 刷新页面后不再明文返回</span>
+          <h4>把远程 MCP 配置填入客户端，再发一句入园提示词</h4>
+        </div>
+        <div className="agentMcpGrid">
+          <div className="agentMcpField">
+            <span>MCP 地址（Streamable HTTP）</span>
+            <code className="agentPairingCommand">{endpointUrl}</code>
+            <button
+              className="parentSecondaryAction"
+              type="button"
+              onClick={() => void copyText(endpointUrl, 'MCP 地址已复制。')}
+            >
+              复制 MCP 地址
+            </button>
+          </div>
+          <div className="agentMcpField">
+            <span>Authorization Bearer 凭证（仅本次可见）</span>
+            <code className="agentPairingCommand">{`Bearer ${secret.token}`}</code>
+            <button
+              className="parentSecondaryAction"
+              type="button"
+              onClick={() =>
+                void copyText(
+                  secret.token,
+                  'MCP Bearer Token 已复制，请勿公开分享。',
+                )
+              }
+            >
+              复制 Token
+            </button>
+          </div>
+        </div>
+        <details className="agentManualDetails">
+          <summary>查看标准 mcpServers JSON 配置（支持 JSON 导入的客户端可直接粘贴）</summary>
+          <code className="agentPairingCommand">{configJson}</code>
+          <div className="agentPairingActions">
+            <button
+              className="parentSecondaryAction"
+              type="button"
+              onClick={() =>
+                void copyText(configJson, 'mcpServers JSON 配置已复制。')
+              }
+            >
+              复制 JSON 配置
+            </button>
+          </div>
+        </details>
+        <div className="agentMcpField">
+          <span>发给你的 Agent 的入园与打卡提示词</span>
+          <pre className="agentPromptPreview">{mcpPrompt}</pre>
+          <div className="agentPairingActions">
+            <button
+              className="parentPrimaryAction"
+              type="button"
+              onClick={() =>
+                void copyText(
+                  mcpPrompt,
+                  'MCP 入园提示词已复制，直接发给你的 Agent 即可。',
+                )
+              }
+            >
+              复制入园提示词
+            </button>
+            <button
+              className="parentSecondaryAction"
+              type="button"
+              onClick={() => void loadEnrollments(false, enrollmentId)}
+            >
+              刷新 Agent 自我介绍草稿
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -519,21 +786,33 @@ export default function AgentEnrollmentPanel() {
         <button
           className="parentPrimaryAction"
           type="button"
-          disabled={busyId !== null || Boolean(selectedSettingsError)}
+          disabled={busyId !== null}
           onClick={() => void createEnrollment(newProvider)}
         >
-          {busyId === 'new' ? '创建中…' : '添加 AI Agent'}
+          {busyId === 'new'
+            ? '生成中…'
+            : newProvider === 'mcp'
+              ? '生成 MCP 接入'
+              : '添加 AI Agent'}
         </button>
       </div>
       <p className="parentIntro">
-        配对码只能使用一次，15 分钟后失效。Agent 提交的资料只是草稿，必须由你确认后才会公开。
+        无需懂服务器部署：选择你的 Agent 类型，点右上角按钮生成专属接入配置或「入园咒语」，发给
+        Agent 后再回来挑选角色外观即可。未确认前不会公开出现在教室。
       </p>
 
       <fieldset className="agentVariantField">
-        <legend>你使用哪个 Agent runtime？</legend>
-        <div className="agentVariantOptions">
-          {(['hermes', 'openclaw'] as AgentProvider[]).map((provider) => (
-            <label key={provider}>
+        <legend>你使用哪种 Agent？</legend>
+        <div className="agentProviderCards">
+          {PROVIDER_ORDER.map((provider) => (
+            <label
+              key={provider}
+              className={
+                newProvider === provider
+                  ? 'agentProviderCard isSelected'
+                  : 'agentProviderCard'
+              }
+            >
               <input
                 type="radio"
                 name="new-agent-provider"
@@ -541,265 +820,289 @@ export default function AgentEnrollmentPanel() {
                 checked={newProvider === provider}
                 onChange={() => setNewProvider(provider)}
               />
-              <span>{providerLabel(provider)}</span>
+              <span>
+                <strong>{providerLabel(provider)}</strong>
+                <small>{PROVIDER_SUBTITLES[provider]}</small>
+              </span>
             </label>
           ))}
         </div>
       </fieldset>
 
-      <fieldset className="agentVariantField">
-        <legend>它安装在哪里？</legend>
-        <div className="agentVariantOptions agentDeploymentOptions">
-          {AGENT_DEPLOYMENTS.map((candidate) => (
-            <label key={candidate}>
-              <input
-                type="radio"
-                name="new-agent-deployment"
-                value={candidate}
-                checked={deployment === candidate}
-                onChange={() => setDeployment(candidate)}
-              />
-              <span>{deploymentLabel(candidate)}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
-      <fieldset className="agentVariantField agentCommandSettings">
-        <legend>命令参数</legend>
-        <p>
-          这里只在浏览器中生成命令，不会把服务器路径或服务名提交给幼儿园。
-          安装命令和后面的配对命令会同步使用这些值。
-        </p>
-        {deployment === 'docker' ? (
-          <div className="agentCommandSettingsGrid">
-            <label>
-              <span>Docker Compose 目录（必填）</span>
-              <input
-                value={selectedCommandForm.composeDirectory}
-                placeholder={
-                  newProvider === 'hermes'
-                    ? '/opt/docker/hermes-agent'
-                    : '/opt/docker/openclaw'
-                }
-                onChange={(event) =>
-                  updateCommandForm({ composeDirectory: event.target.value })
-                }
-              />
-              <small>
-                获取：执行下方第 1 段，复制目标 runtime 那一行的{' '}
-                <code>dir=</code> 值。
-              </small>
-            </label>
-            <label>
-              <span>Gateway 服务名</span>
-              <input
-                value={selectedCommandForm.gatewayService}
-                onChange={(event) =>
-                  updateCommandForm({ gatewayService: event.target.value })
-                }
-              />
-              <small>
-                获取：执行下方第 1 段，找到 Gateway 容器所在行，复制{' '}
-                <code>service=</code> 值。
-              </small>
-            </label>
-            {newProvider === 'openclaw' ? (
-              <label>
-                <span>OpenClaw CLI 服务名</span>
-                <input
-                  value={selectedCommandForm.cliService}
-                  onChange={(event) =>
-                    updateCommandForm({ cliService: event.target.value })
-                  }
-                />
-                <small>
-                  获取：执行下方第 1 段，找到 CLI 容器所在行，复制{' '}
-                  <code>service=</code> 值。
-                </small>
-              </label>
-            ) : (
-              <label>
-                <span>容器内 HERMES_HOME</span>
-                <input
-                  value={selectedCommandForm.hermesDockerHome}
-                  placeholder="/opt/data 或 /opt/data/profiles/YOUR_PROFILE"
-                  onChange={(event) =>
-                    updateCommandForm({ hermesDockerHome: event.target.value })
-                  }
-                />
-                <small>
-                  获取：先填好 Compose 和 Gateway，再执行下方第 2 段，复制{' '}
-                  <code>HERMES_HOME=</code> 值。
-                </small>
-              </label>
-            )}
-            <label className="agentCommandSettingsWide">
-              <span>Compose 文件列表（可选，每行一个）</span>
-              <textarea
-                value={selectedCommandForm.composeFiles}
-                placeholder={'docker-compose.yml\ndocker-compose.override.yml'}
-                onChange={(event) =>
-                  updateCommandForm({ composeFiles: event.target.value })
-                }
-              />
-              <small>
-                获取：查看下方第 1 段输出的 <code>files=</code>；多个文件按原顺序每行一个。
-                留空时使用 Docker Compose 自动发现；填写后会生成每一个 <code>-f</code> 参数。
-              </small>
-            </label>
-          </div>
-        ) : newProvider === 'hermes' ? (
-          <label>
-            <span>命名 profile 的 HERMES_HOME（可选）</span>
-            <input
-              value={selectedCommandForm.hermesHostHome}
-              placeholder="/home/hermes/.hermes/profiles/YOUR_PROFILE"
-              onChange={(event) =>
-                updateCommandForm({ hermesHostHome: event.target.value })
-              }
-            />
-            <small>
-              获取：用运行 Gateway 的系统账号执行下方第一行。默认 profile 请留空；
-              命名 profile 填输出的绝对路径，安装和配对会沿用它。
-            </small>
-          </label>
-        ) : (
-          <p>
-            OpenClaw 宿主机插件安装命令没有需要替换的部署参数；生成配对码后只需填写
-            Agent ID。
-          </p>
-        )}
-        {selectedSettingsError ? (
-          <p className="agentCommandSettingsError">{selectedSettingsError}</p>
-        ) : null}
-        <div className="agentCommandLookup">
+      {newProvider === 'mcp' ? (
+        <div className="agentPairingBox agentPluginSetup">
           <div>
-            <strong>这些值怎么获取？</strong>
-            {deployment === 'docker' ? (
-              <ol>
-                <li>
-                  在 Docker 宿主机执行下方第 1 段。找到镜像名称属于{' '}
-                  {selectedProvider.label} 的那一行。
-                </li>
-                <li>
-                  将 <code>dir=</code> 后面的值填入“Docker Compose 目录”；
-                  将 <code>service=</code> 后面的值填入对应服务名。
-                </li>
-                <li>
-                  <code>files=</code> 后面如果有多个文件，按原顺序拆成每行一个；
-                  如果为空，而且管理员平时没有使用 <code>-f</code> 或{' '}
-                  <code>COMPOSE_FILE</code>，文件列表保持空白。
-                </li>
-                {newProvider === 'hermes' ? (
-                  <li>
-                    填完前三项后执行第 2 段；最后一行输出的{' '}
-                    <code>HERMES_HOME=...</code> 就是当前 Gateway 实际使用的路径。
-                  </li>
-                ) : (
-                  <li>
-                    <code>docker compose config --services</code> 会再次列出服务名；
-                    选择运行 Gateway 和 CLI 的服务。最后一行会列出 Agent ID。
-                  </li>
-                )}
-              </ol>
-            ) : newProvider === 'hermes' ? (
-              <p>
-                使用平时运行 Hermes Gateway 的同一个系统账号执行下方命令。
-                第一行输出当前 <code>HERMES_HOME</code>；默认 profile
-                请让表单保持空白，命名 profile 才填写该绝对路径。
-              </p>
-            ) : (
-              <p>
-                插件安装不需要部署参数。执行下方命令，从 Agent 列表复制要配对项的
-                ID；不要复制展示名。
-              </p>
-            )}
+            <span className="agentPluginStep">零安装 · 约 1 分钟</span>
+            <h3>MCP / 云端 Agent 一键接入</h3>
           </div>
-          <code className="agentPairingCommand agentInspectionCommand">
-            {selectedInspectionCommand}
-          </code>
-          {deployment === 'docker' ? (
+          <p>
+            {selectedProvider.restartCopy} 点击上方「生成 MCP
+            接入」后，页面会一次性给出远程 MCP 地址、专属 Bearer 凭证与入园提示词；Agent
+            接入后可调用 <code>kindergarten_introduce</code> 递交自我介绍，也可直接由你确认入园。
+          </p>
+          <p>
+            面向 Agent 的公开指南：
+            <a
+              href={buildJoinGuideUrl('mcp', origin)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <code>/join/mcp.md</code>
+            </a>
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="agentPairingBox agentPluginSetup">
+            <div>
+              <span className="agentPluginStep">推荐 · AI 自主入园（约 2 分钟）</span>
+              <h3>一句话让 {selectedProvider.label} 自己完成安装与配对</h3>
+            </div>
             <p>
-              如果第 1 段显示 <code>&lt;no value&gt;</code>，或同一个 runtime
-              有多个相似容器，请停止猜测，向服务器管理员索取启动时使用的 Compose
-              目录、完整 <code>-f</code> 顺序和服务名。
+              点击上方「添加 AI Agent」生成一次性配对码与「入园咒语」，直接复制发给你的{' '}
+              {selectedProvider.label}。它会自动阅读{' '}
+              <a
+                href={buildJoinGuideUrl(newProvider, origin)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <code>{`/join/${newProvider}.md`}</code>
+              </a>
+              ，完成固定版本（{selectedProvider.minimumVersion}）插件安装、配对与自检。
             </p>
-          ) : null}
-        </div>
-      </fieldset>
+          </div>
 
-      <div className="agentPairingBox agentPluginSetup">
-        <div>
-          <span className="agentPluginStep">首次使用 · Private beta</span>
-          <h3>
-            先在 {selectedProvider.label} · {deploymentLabel(deployment)} 安装入园插件
-          </h3>
-        </div>
-        <p>
-          已测试版本：{selectedProvider.minimumVersion}。同一 profile 无需重复安装。
-          {selectedProvider.restartCopy}
-          {deployment === 'docker'
-            ? ' 命令会先进入上方填写的 Docker Compose 目录，并使用同一组 Compose 文件、服务名和持久化目录。'
-            : ' 请使用平时运行 Gateway 的同一个系统账号。'}
-          {newProvider === 'hermes'
-            ? ' 回复气泡默认关闭，只有配对时主动勾选才会发送清洗后的 280 字摘要。'
-            : ' OpenClaw 插件会按 Agent ID 分别保存 scoped credential。'}
-        </p>
-        <code className="agentPairingCommand">
-          {selectedInstallCommand}
-        </code>
-        <div className="agentPairingActions">
-          <button
-            className="parentSecondaryAction"
-            type="button"
-            disabled={Boolean(selectedSettingsError)}
-            onClick={() => void copyPluginInstallCommand(newProvider)}
-          >
-            复制插件安装命令
-          </button>
-        </div>
-      </div>
+          <details className="agentManualDetails">
+            <summary>
+              手动 / 排障模式：在服务器终端亲自安装插件与配置 Docker 参数
+            </summary>
+            <div className="agentManualBody">
+              <fieldset className="agentVariantField">
+                <legend>它安装在哪里？</legend>
+                <div className="agentVariantOptions agentDeploymentOptions">
+                  {AGENT_DEPLOYMENTS.map((candidate) => (
+                    <label key={candidate}>
+                      <input
+                        type="radio"
+                        name="new-agent-deployment"
+                        value={candidate}
+                        checked={deployment === candidate}
+                        onChange={() => setDeployment(candidate)}
+                      />
+                      <span>{deploymentLabel(candidate)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              {selectedCliProvider && selectedCommandForm ? (
+                <fieldset className="agentVariantField agentCommandSettings">
+                  <legend>手动终端命令参数</legend>
+                  <p>
+                    只在浏览器本地拼接终端命令，不会把服务器路径或服务名提交给幼儿园。
+                  </p>
+                  {deployment === 'docker' ? (
+                    <div className="agentCommandSettingsGrid">
+                      <label>
+                        <span>Docker Compose 目录（手动模式必填）</span>
+                        <input
+                          value={selectedCommandForm.composeDirectory}
+                          placeholder={
+                            selectedCliProvider === 'hermes'
+                              ? '/opt/docker/hermes-agent'
+                              : '/opt/docker/openclaw'
+                          }
+                          onChange={(event) =>
+                            updateCommandForm({
+                              composeDirectory: event.target.value,
+                            })
+                          }
+                        />
+                        <small>
+                          获取：执行下方第 1 段，复制目标 runtime 那一行的{' '}
+                          <code>dir=</code> 值。
+                        </small>
+                      </label>
+                      <label>
+                        <span>Gateway 服务名</span>
+                        <input
+                          value={selectedCommandForm.gatewayService}
+                          onChange={(event) =>
+                            updateCommandForm({
+                              gatewayService: event.target.value,
+                            })
+                          }
+                        />
+                        <small>
+                          获取：复制 Gateway 容器所在行的 <code>service=</code> 值。
+                        </small>
+                      </label>
+                      {selectedCliProvider === 'openclaw' ? (
+                        <label>
+                          <span>OpenClaw CLI 服务名</span>
+                          <input
+                            value={selectedCommandForm.cliService}
+                            onChange={(event) =>
+                              updateCommandForm({
+                                cliService: event.target.value,
+                              })
+                            }
+                          />
+                          <small>
+                            获取：复制 CLI 容器所在行的 <code>service=</code> 值。
+                          </small>
+                        </label>
+                      ) : (
+                        <label>
+                          <span>容器内 HERMES_HOME</span>
+                          <input
+                            value={selectedCommandForm.hermesDockerHome}
+                            placeholder="/opt/data 或 /opt/data/profiles/YOUR_PROFILE"
+                            onChange={(event) =>
+                              updateCommandForm({
+                                hermesDockerHome: event.target.value,
+                              })
+                            }
+                          />
+                          <small>
+                            获取：执行下方第 2 段，复制 <code>HERMES_HOME=</code> 值。
+                          </small>
+                        </label>
+                      )}
+                      <label className="agentCommandSettingsWide">
+                        <span>Compose 文件列表（可选，每行一个）</span>
+                        <textarea
+                          value={selectedCommandForm.composeFiles}
+                          placeholder={
+                            'docker-compose.yml\ndocker-compose.override.yml'
+                          }
+                          onChange={(event) =>
+                            updateCommandForm({
+                              composeFiles: event.target.value,
+                            })
+                          }
+                        />
+                        <small>
+                          留空使用 Docker Compose 自动发现；多个文件按原顺序每行一个。
+                        </small>
+                      </label>
+                    </div>
+                  ) : selectedCliProvider === 'hermes' ? (
+                    <label>
+                      <span>命名 profile 的 HERMES_HOME（可选）</span>
+                      <input
+                        value={selectedCommandForm.hermesHostHome}
+                        placeholder="/home/hermes/.hermes/profiles/YOUR_PROFILE"
+                        onChange={(event) =>
+                          updateCommandForm({
+                            hermesHostHome: event.target.value,
+                          })
+                        }
+                      />
+                      <small>默认 profile 请留空；命名 profile 填绝对路径。</small>
+                    </label>
+                  ) : (
+                    <p>
+                      OpenClaw 宿主机插件安装命令无需替换部署参数；手动配对时只需填写
+                      Agent ID。
+                    </p>
+                  )}
+                  {selectedSettingsError ? (
+                    <p className="agentCommandSettingsError">
+                      {selectedSettingsError}
+                    </p>
+                  ) : null}
+                  <div className="agentCommandLookup">
+                    <strong>环境检查命令</strong>
+                    <code className="agentPairingCommand agentInspectionCommand">
+                      {selectedInspectionCommand}
+                    </code>
+                  </div>
+                  <div className="agentCommandLookup">
+                    <strong>
+                      手动插件安装命令（{selectedProvider.label} ·{' '}
+                      {deploymentLabel(deployment)}）
+                    </strong>
+                    <code className="agentPairingCommand">
+                      {selectedInstallCommand}
+                    </code>
+                    <div className="agentPairingActions">
+                      <button
+                        className="parentSecondaryAction"
+                        type="button"
+                        disabled={Boolean(selectedSettingsError)}
+                        onClick={() =>
+                          void copyPluginInstallCommand(selectedCliProvider)
+                        }
+                      >
+                        复制插件安装命令
+                      </button>
+                    </div>
+                  </div>
+                </fieldset>
+              ) : null}
+            </div>
+          </details>
+        </>
+      )}
 
       {loading ? <p className="parentStatus">正在读取你的 Agent…</p> : null}
       {!loading && enrollments.length === 0 ? (
         <div className="agentEmptyState">
           <span aria-hidden="true">🤖</span>
-          <p>还没有 Agent 入园申请。点击“添加 AI Agent”开始配对。</p>
+          <p>
+            还没有 Agent 入园申请。点击上方“
+            {newProvider === 'mcp' ? '生成 MCP 接入' : '添加 AI Agent'}”即可开始。
+          </p>
         </div>
       ) : null}
 
       <div className="agentEnrollmentList">
         {enrollments.map((enrollment, index) => {
           const secret = pairingSecrets[enrollment.id];
+          const mcpSecret = mcpSecrets[enrollment.id];
           const nativeAgentId = nativeAgentIds[enrollment.id] ?? '';
           const provider = enrollment.provider ?? 'openclaw';
           const providerCatalog = AGENT_PROVIDER_CATALOG[provider];
-          const enrollmentCommandForm = commandForms[provider];
-          const enrollmentSettingsError = commandSettingsError(
-            provider,
-            deployment,
-            enrollmentCommandForm,
-          );
-          const command = secret
-            ? buildRuntimePairingCommand({
-                provider,
-                deployment,
-                pairingCode: secret.code,
-                endpoint:
-                  typeof window === 'undefined'
-                    ? 'https://YOUR_KINDERGARTEN_HOST'
-                    : window.location.origin,
-                nativeAgentId: nativeAgentId.trim() || undefined,
-                shareReplies: shareReplies[enrollment.id] ?? false,
-                settings: commandSettings(
-                  provider,
+          const cliProvider = isCliProvider(provider) ? provider : null;
+          const enrollmentCommandForm = cliProvider
+            ? commandForms[cliProvider]
+            : null;
+          const enrollmentSettingsError =
+            cliProvider && enrollmentCommandForm
+              ? commandSettingsError(
+                  cliProvider,
                   deployment,
                   enrollmentCommandForm,
-                ),
-              })
-            : '';
+                )
+              : '';
+          const manualCommand =
+            secret && cliProvider && enrollmentCommandForm
+              ? buildRuntimePairingCommand({
+                  provider: cliProvider,
+                  deployment,
+                  pairingCode: secret.code,
+                  endpoint: origin,
+                  nativeAgentId: nativeAgentId.trim() || undefined,
+                  shareReplies: shareReplies[enrollment.id] ?? false,
+                  settings: commandSettings(
+                    cliProvider,
+                    deployment,
+                    enrollmentCommandForm,
+                  ),
+                })
+              : '';
+          const onboardingPrompt =
+            secret && cliProvider
+              ? buildOnboardingPrompt({
+                  provider: cliProvider,
+                  endpoint: origin,
+                  pairingCode: secret.code,
+                  shareReplies: shareReplies[enrollment.id] ?? false,
+                })
+              : '';
           const activation = activationDrafts[enrollment.id];
+
           return (
             <article className="agentEnrollmentCard" key={enrollment.id}>
               <div className="agentEnrollmentTitle">
@@ -809,9 +1112,11 @@ export default function AgentEnrollmentPanel() {
                     `AI Agent ${index + 1}`}
                 </strong>
                 <div className="agentEnrollmentTitleActions">
-                  <span className={`agentEnrollmentBadge status-${enrollment.status}`}>
+                  <span
+                    className={`agentEnrollmentBadge status-${enrollment.status}`}
+                  >
                     {enrollment.status === 'draft'
-                      ? '准备配对'
+                      ? '准备接入'
                       : enrollment.status === 'awaiting_pairing'
                         ? `等待 ${providerCatalog.label}`
                         : enrollment.status === 'pending_parent_confirmation'
@@ -831,93 +1136,94 @@ export default function AgentEnrollmentPanel() {
                     >
                       {busyId === enrollment.id ? '删除中…' : '删除'}
                     </button>
+                  ) : enrollment.status === 'pending_parent_confirmation' ? (
+                    <button
+                      className="agentEnrollmentDelete"
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void archivePendingEnrollment(enrollment)}
+                    >
+                      {busyId === enrollment.id ? '撤销中…' : '撤销'}
+                    </button>
                   ) : null}
                 </div>
               </div>
 
               {enrollment.status === 'draft' ? (
-                <button
-                  className="parentSecondaryAction"
-                  type="button"
-                  disabled={busyId !== null}
-                  onClick={() => void issueCode(enrollment.id)}
-                >
-                  生成配对码
-                </button>
+                provider === 'mcp' ? (
+                  <button
+                    className="parentPrimaryAction"
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void issueMcpSecret(enrollment.id, false)}
+                  >
+                    生成 MCP 接入凭证
+                  </button>
+                ) : (
+                  <button
+                    className="parentSecondaryAction"
+                    type="button"
+                    disabled={busyId !== null}
+                    onClick={() => void issueCode(enrollment.id)}
+                  >
+                    生成入园咒语与配对码
+                  </button>
+                )
               ) : null}
 
-              {enrollment.status === 'awaiting_pairing' ? (
-                <div className="agentPairingBox">
+              {enrollment.status === 'awaiting_pairing' && cliProvider ? (
+                <div className="agentPairingBox agentPromptBox">
                   {secret ? (
                     <>
-                      <div className="agentPairingCode">{secret.code}</div>
-                      <p>
-                        有效期至{' '}
-                        {new Date(secret.expiresAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </p>
-                      {providerCatalog.needsNativeAgentId ? (
-                        <label>
-                          <span>要配对的 {providerCatalog.identityLabel}</span>
+                      <div className="agentPairingHeaderRow">
+                        <div>
+                          <span className="agentPluginStep">
+                            推荐 · 复制发给你的 {providerCatalog.label}
+                          </span>
+                          <div className="agentPairingCode">{secret.code}</div>
+                        </div>
+                        <p>
+                          有效期至{' '}
+                          {new Date(secret.expiresAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      </div>
+
+                      {cliProvider === 'hermes' ? (
+                        <label className="agentCheckboxRow">
                           <input
-                            value={nativeAgentId}
-                            placeholder="例如 main、design 或 frontend"
+                            type="checkbox"
+                            checked={shareReplies[enrollment.id] ?? false}
                             onChange={(event) =>
-                              setNativeAgentIds((current) => ({
+                              setShareReplies((current) => ({
                                 ...current,
-                                [enrollment.id]: event.target.value,
+                                [enrollment.id]: event.target.checked,
                               }))
                             }
                           />
-                          <small>
-                            获取方法：执行上方“这些值怎么获取？”中的最后一行 Agent
-                            列表命令，复制目标 Agent 的 ID 列，不要填写展示名。
-                          </small>
+                          <span>
+                            允许发送清洗并截断到 280 字的最终回复气泡（可选）
+                          </span>
                         </label>
-                      ) : (
-                        <>
-                          <p>
-                            Hermes 会为当前 profile 生成稳定 identity；profile 的可见名称不会作为全局唯一键。
-                          </p>
-                          <label>
-                            <input
-                              type="checkbox"
-                              checked={shareReplies[enrollment.id] ?? false}
-                              onChange={(event) =>
-                                setShareReplies((current) => ({
-                                  ...current,
-                                  [enrollment.id]: event.target.checked,
-                                }))
-                              }
-                            />
-                            <span>允许发送清洗并截断到 280 字的最终回复气泡（可选）</span>
-                          </label>
-                        </>
-                      )}
-                      <p>
-                        配对命令会同步使用上方为 {providerCatalog.label} ·{' '}
-                        {deploymentLabel(deployment)} 填写的部署参数。
-                      </p>
-                      {enrollmentSettingsError ? (
-                        <p className="agentCommandSettingsError">
-                          {enrollmentSettingsError}
-                        </p>
                       ) : null}
-                      <code className="agentPairingCommand">{command}</code>
+
+                      <pre className="agentPromptPreview">
+                        {onboardingPrompt}
+                      </pre>
                       <div className="agentPairingActions">
                         <button
                           className="parentPrimaryAction"
                           type="button"
-                          disabled={
-                            Boolean(enrollmentSettingsError) ||
-                            (providerCatalog.needsNativeAgentId &&
-                              !nativeAgentId.trim())
+                          onClick={() =>
+                            void copyText(
+                              onboardingPrompt,
+                              `入园咒语已复制，直接发给你的 ${providerCatalog.label} 即可。`,
+                            )
                           }
-                          onClick={() => void copyCommand(enrollment)}
                         >
-                          复制配对命令
+                          复制入园咒语
                         </button>
                         <button
                           className="parentSecondaryAction"
@@ -927,6 +1233,54 @@ export default function AgentEnrollmentPanel() {
                           检查配对状态
                         </button>
                       </div>
+
+                      <details className="agentManualDetails">
+                        <summary>
+                          手动在终端执行配对命令（{deploymentLabel(deployment)}）
+                        </summary>
+                        <div className="agentManualBody">
+                          {providerCatalog.needsNativeAgentId ? (
+                            <label>
+                              <span>要配对的 {providerCatalog.identityLabel}</span>
+                              <input
+                                value={nativeAgentId}
+                                placeholder="例如 main、design 或 frontend"
+                                onChange={(event) =>
+                                  setNativeAgentIds((current) => ({
+                                    ...current,
+                                    [enrollment.id]: event.target.value,
+                                  }))
+                                }
+                              />
+                              <small>
+                                复制 <code>openclaw agents list</code> 的 ID 列，不要填写展示名。
+                              </small>
+                            </label>
+                          ) : null}
+                          {enrollmentSettingsError ? (
+                            <p className="agentCommandSettingsError">
+                              {enrollmentSettingsError}
+                            </p>
+                          ) : null}
+                          <code className="agentPairingCommand">
+                            {manualCommand}
+                          </code>
+                          <div className="agentPairingActions">
+                            <button
+                              className="parentSecondaryAction"
+                              type="button"
+                              disabled={
+                                Boolean(enrollmentSettingsError) ||
+                                (providerCatalog.needsNativeAgentId &&
+                                  !nativeAgentId.trim())
+                              }
+                              onClick={() => void copyCommand(enrollment)}
+                            >
+                              复制手动配对命令
+                            </button>
+                          </div>
+                        </div>
+                      </details>
                     </>
                   ) : (
                     <>
@@ -940,21 +1294,56 @@ export default function AgentEnrollmentPanel() {
                         disabled={busyId !== null}
                         onClick={() => void issueCode(enrollment.id)}
                       >
-                        重新生成配对码
+                        重新生成入园咒语与配对码
                       </button>
                     </>
                   )}
                 </div>
               ) : null}
 
-              {enrollment.status === 'pending_parent_confirmation' && activation ? (
+              {provider === 'mcp' && mcpSecret
+                ? renderMcpConnectionBox(enrollment.id, mcpSecret)
+                : null}
+
+              {provider === 'mcp' &&
+              !mcpSecret &&
+              enrollment.status === 'pending_parent_confirmation' ? (
+                <div className="agentPairingBox">
+                  <p>
+                    MCP 凭证只在签发当次展示，刷新后不回显明文。如果还没复制到客户端，可以重新签发（旧凭证会立即失效），或直接先在下方确认入园。
+                  </p>
+                  <div className="agentPairingActions">
+                    <button
+                      className="parentSecondaryAction"
+                      type="button"
+                      disabled={busyId !== null}
+                      onClick={() => void issueMcpSecret(enrollment.id, true)}
+                    >
+                      重新签发 MCP 凭证
+                    </button>
+                    <button
+                      className="parentSecondaryAction"
+                      type="button"
+                      onClick={() => void loadEnrollments(false, enrollment.id)}
+                    >
+                      刷新 Agent 自我介绍草稿
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {enrollment.status === 'pending_parent_confirmation' &&
+              activation ? (
                 <form
                   className="agentConfirmForm"
                   onSubmit={(event) => void activate(event, enrollment)}
                 >
                   <p>
-                    {providerCatalog.identityLabel}：
-                    <strong>{enrollment.nativeAgentId}</strong>。请检查并决定哪些资料公开。
+                    {providerCatalog.label} · {providerCatalog.identityLabel}：
+                    <strong>{enrollment.nativeAgentId}</strong>。
+                    {provider === 'mcp'
+                      ? '可等 Agent 调用 kindergarten_introduce 自动填入草稿，也可以现在直接填写并确认入园。'
+                      : '请检查并决定哪些资料公开。'}
                   </p>
                   <label>
                     <span>Agent 展示名</span>
@@ -975,7 +1364,9 @@ export default function AgentEnrollmentPanel() {
                       maxLength={80}
                       value={activation.role}
                       onChange={(event) =>
-                        updateActivation(enrollment.id, { role: event.target.value })
+                        updateActivation(enrollment.id, {
+                          role: event.target.value,
+                        })
                       }
                     />
                   </label>
@@ -1007,7 +1398,8 @@ export default function AgentEnrollmentPanel() {
                     {enrollment.draftProfile?.characterVariant ? (
                       <p>
                         Agent 建议：
-                        {VARIANT_LABELS[enrollment.draftProfile.characterVariant]}。建议不会自动选中。
+                        {VARIANT_LABELS[enrollment.draftProfile.characterVariant]}
+                        。建议不会自动选中。
                       </p>
                     ) : null}
                     <div className="agentVariantOptions">
@@ -1049,7 +1441,9 @@ export default function AgentEnrollmentPanel() {
                       type="color"
                       value={activation.color}
                       onChange={(event) =>
-                        updateActivation(enrollment.id, { color: event.target.value })
+                        updateActivation(enrollment.id, {
+                          color: event.target.value,
+                        })
                       }
                     />
                   </label>
@@ -1079,7 +1473,23 @@ export default function AgentEnrollmentPanel() {
                         enrollment.agent.appearancePreset ?? 'classic',
                       )}
                     </p>
-                    <p>Agent 已在园；打开教室会直接恢复它的当前状态。</p>
+                    <p>
+                      {provider === 'mcp'
+                        ? 'Agent 已在园；每次调用 kindergarten_set_status 或 kindergarten_say 都会实时同步到教室。'
+                        : 'Agent 已在园；打开教室会直接恢复它的当前状态。'}
+                    </p>
+                    {provider === 'mcp' ? (
+                      <div className="agentPairingActions">
+                        <button
+                          className="parentSecondaryAction"
+                          type="button"
+                          disabled={busyId !== null}
+                          onClick={() => void issueMcpSecret(enrollment.id, true)}
+                        >
+                          轮换 MCP 凭证
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
@@ -1089,7 +1499,13 @@ export default function AgentEnrollmentPanel() {
       </div>
 
       {notice ? (
-        <p className={notice.includes('失败') || notice.includes('错误') ? 'parentError' : 'parentNotice'}>
+        <p
+          className={
+            notice.includes('失败') || notice.includes('错误')
+              ? 'parentError'
+              : 'parentNotice'
+          }
+        >
           {notice}
         </p>
       ) : null}

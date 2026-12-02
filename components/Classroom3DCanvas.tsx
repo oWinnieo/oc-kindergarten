@@ -828,13 +828,21 @@ export default function Classroom3DCanvas({
     fillLight.position.set(-5.2, 3.4, 3.6);
     scene.add(fillLight);
 
-    // Cozy warm sconce/pendant interior fill in the left reading corner
-    const readingCornerLight = new THREE.PointLight(0xffdfad, 0.72, 5.8, 1.8);
-    readingCornerLight.position.set(-2.55, 1.92, 0.85);
+    // Warm 3-point indoor lamp rig (reading floor lamp + center ceiling pendants + right sconce)
+    const readingCornerLight = new THREE.PointLight(0xffcf82, 4.5, 9.5, 1.45);
+    readingCornerLight.position.set(-2.85, 1.72, 1.12);
     scene.add(readingCornerLight);
 
+    const centerIndoorLight = new THREE.PointLight(0xffd896, 5.2, 10.5, 1.45);
+    centerIndoorLight.position.set(0.0, 2.22, 0.42);
+    scene.add(centerIndoorLight);
+
+    const rightIndoorLight = new THREE.PointLight(0xffd088, 3.8, 9.0, 1.45);
+    rightIndoorLight.position.set(2.2, 1.98, -0.35);
+    scene.add(rightIndoorLight);
+
     // Warm sunlight bounce off the right birch window sill into the room
-    const windowBounceLight = new THREE.PointLight(0xffe4ad, 1.8, 7.8, 1.5);
+    const windowBounceLight = new THREE.PointLight(0xffe5ad, 2.4, 8.8, 1.4);
     windowBounceLight.position.set(3.35, 1.25, 0.72);
     scene.add(windowBounceLight);
 
@@ -930,6 +938,8 @@ export default function Classroom3DCanvas({
       fillLight.intensity = lighting.fillIntensity;
 
       readingCornerLight.intensity = lighting.indoorLampIntensity;
+      centerIndoorLight.intensity = lighting.indoorCenterLampIntensity;
+      rightIndoorLight.intensity = lighting.indoorRightLampIntensity;
       windowBounceLight.intensity = lighting.windowBounceIntensity;
 
       scene.environmentIntensity = lighting.envIntensity;
