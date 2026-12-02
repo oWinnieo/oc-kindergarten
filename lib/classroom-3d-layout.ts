@@ -8,11 +8,11 @@ export const CLASSROOM_3D_ROOM = {
   floorMaxX: 4.0,
   backWallZ: -1.25,
   frontEdgeZ: 2.25,
-  wallHeight: 2.45,
+  wallHeight: 2.55,
   tileMeters: 0.5,
   roamerRadius: 0.17,
   agentRadius: 0.16,
-  cameraMinY: 0.18,
+  cameraMinY: 0.16,
   cameraMaxY: 5.4,
 } as const;
 

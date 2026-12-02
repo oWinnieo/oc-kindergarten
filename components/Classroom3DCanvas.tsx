@@ -63,6 +63,8 @@ import {
 } from '@/lib/classroom-3d-rabbit-fur';
 import { getRabbitColorway } from '@/lib/rabbit-appearance';
 import {
+  type CharacterMaterialTextures,
+  createCharacterMaterialTextures,
   createTerminalFaceTextureSet,
   type TerminalFaceExpression,
 } from '@/lib/classroom-3d-textures';
@@ -136,6 +138,7 @@ interface CharacterRigInstance {
   faceScreenMat: THREE.MeshStandardMaterial | null;
   rabbitFur: RabbitFurRigHandle | null;
   selectionRing: THREE.Mesh;
+  contactShadow: THREE.Mesh;
   lastExpression: TerminalFaceExpression | null;
 }
 
@@ -150,8 +153,8 @@ interface ProjectedOverlayItem {
 }
 
 const DOOR_TRANSITION_MS = 360;
-const OVERVIEW_CAM_POS = new THREE.Vector3(0, 3.75, 4.45);
-const OVERVIEW_CAM_TARGET = new THREE.Vector3(0, 0.34, 0.08);
+const OVERVIEW_CAM_POS = new THREE.Vector3(-0.32, 3.28, 4.35);
+const OVERVIEW_CAM_TARGET = new THREE.Vector3(0.06, 0.44, 0.14);
 const VARIANTS: readonly AgentCharacterVariant[] = [
   'boy',
   'girl',
@@ -197,10 +200,33 @@ function desiredIdleYaw(state: AgentTaskState, direction: Direction): number {
   }
 }
 
+/**
+ * Adds a subtle sunlit Fresnel rim lift to character PBR materials so silhouettes
+ * and voxel micro-bevels remain crisp and tactile under high-contrast afternoon lighting.
+ */
+function attachSunlitRimClarity(mat: THREE.MeshStandardMaterial, strength: number) {
+  if (mat.userData.sunlitRimApplied) return;
+  mat.userData.sunlitRimApplied = true;
+  const clamped = Math.max(0.04, Math.min(0.28, strength));
+  mat.customProgramCacheKey = () => `oc-char-rim-${clamped.toFixed(2)}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+        float ocRimDot = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        float ocRim = pow(1.0 - ocRimDot, 3.0);
+        outgoingLight += diffuseColor.rgb * vec3(1.06, 0.99, 0.88) * ocRim * ${clamped.toFixed(3)};
+        #include <opaque_fragment>
+      `,
+    );
+  };
+}
+
 function applyColorwayToRig(
   root: THREE.Object3D,
   variant: AgentCharacterVariant,
   preset: AgentAppearancePreset,
+  charTextures: CharacterMaterialTextures,
 ) {
   const palette = CHARACTER_3D_COLORWAYS[preset][variant];
   root.traverse((obj) => {
@@ -208,6 +234,7 @@ function applyColorwayToRig(
     const mesh = obj as THREE.Mesh;
     const mat = mesh.material as THREE.MeshStandardMaterial;
     if (!mat || !mat.name) return;
+
     switch (mat.name) {
       case 'Mat_OutfitPrimary':
         mat.color.set(palette.outfitPrimary);
@@ -226,10 +253,6 @@ function applyColorwayToRig(
         break;
       case 'Mat_AccessoryPrimary':
         mat.color.set(palette.accessoryPrimary);
-        if (variant === 'genderless') {
-          mat.emissive.set(palette.accessoryPrimary);
-          mat.emissiveIntensity = 0.55;
-        }
         break;
       case 'Mat_AccessoryAccent':
         mat.color.set(palette.accessoryAccent);
@@ -246,20 +269,114 @@ function applyColorwayToRig(
       default:
         break;
     }
-    // Gentle self-lit pastel fill so white shell & yellow outfits stay crisp and never turn muddy grey
-    if (
-      mat.name !== 'Mat_Screen' &&
-      mat.name !== 'Mat_ScreenFrame' &&
-      mat.name !== 'Mat_Led' &&
-      mat.name !== 'Mat_Tire' &&
-      mat.name !== 'Mat_DarkDetail' &&
-      !(variant === 'genderless' && mat.name === 'Mat_AccessoryPrimary')
-    ) {
-      mat.emissive.copy(mat.color);
-      mat.emissiveIntensity = mat.name === 'Mat_Shell' || mat.name === 'Mat_Mitten' ? 0.16 : 0.12;
-      mat.roughness = Math.max(0.58, mat.roughness);
-      mat.metalness = 0.0;
+
+    // Material-differentiated PBR calibration (satin CRT shells vs woven cloth vs brushed metal vs matte rubber)
+    switch (mat.name) {
+      case 'Mat_Shell':
+      case 'Mat_Chassis':
+        mat.roughness = 0.36;
+        mat.metalness = 0.04;
+        mat.roughnessMap = charTextures.shellRoughness;
+        mat.bumpMap = charTextures.shellBump;
+        mat.bumpScale = 0.0022;
+        mat.envMapIntensity = 1.18;
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 0.035;
+        attachSunlitRimClarity(mat, 0.14);
+        break;
+      case 'Mat_ShellAccent':
+      case 'Mat_ChassisAccent':
+        mat.roughness = 0.38;
+        mat.metalness = 0.08;
+        mat.roughnessMap = charTextures.shellRoughness;
+        mat.bumpMap = charTextures.shellBump;
+        mat.bumpScale = 0.0018;
+        mat.envMapIntensity = 1.12;
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 0.03;
+        attachSunlitRimClarity(mat, 0.14);
+        break;
+      case 'Mat_OutfitPrimary':
+      case 'Mat_OutfitAccent':
+      case 'Mat_Shirt':
+      case 'Mat_Backpack':
+      case 'Mat_BackpackAccent':
+        mat.roughness = 0.88;
+        mat.metalness = 0.0;
+        mat.roughnessMap = charTextures.fabricRoughness;
+        mat.bumpMap = charTextures.fabricBump;
+        mat.bumpScale = 0.0042;
+        mat.envMapIntensity = 0.52;
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 0.025;
+        attachSunlitRimClarity(mat, 0.2);
+        break;
+      case 'Mat_Mitten':
+        mat.roughness = 0.72;
+        mat.metalness = 0.0;
+        mat.bumpMap = charTextures.fabricBump;
+        mat.bumpScale = 0.0024;
+        mat.envMapIntensity = 0.65;
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 0.04;
+        attachSunlitRimClarity(mat, 0.15);
+        break;
+      case 'Mat_AccessoryPrimary':
+        if (variant === 'genderless') {
+          mat.roughness = 0.18;
+          mat.metalness = 0.05;
+          mat.emissive.set(palette.accessoryPrimary);
+          mat.emissiveIntensity = 0.62;
+        } else if (variant === 'girl') {
+          mat.roughness = 0.32;
+          mat.metalness = 0.04;
+          mat.bumpMap = charTextures.shellBump;
+          mat.bumpScale = 0.0018;
+          mat.envMapIntensity = 1.15;
+          mat.emissive.copy(mat.color);
+          mat.emissiveIntensity = 0.03;
+          attachSunlitRimClarity(mat, 0.18);
+        } else {
+          mat.roughness = 0.82;
+          mat.metalness = 0.0;
+          mat.roughnessMap = charTextures.fabricRoughness;
+          mat.bumpMap = charTextures.fabricBump;
+          mat.bumpScale = 0.0038;
+          mat.emissive.copy(mat.color);
+          mat.emissiveIntensity = 0.025;
+          attachSunlitRimClarity(mat, 0.18);
+        }
+        break;
+      case 'Mat_AccessoryAccent':
+        mat.roughness = 0.42;
+        mat.metalness = 0.08;
+        mat.envMapIntensity = 1.05;
+        mat.emissive.copy(mat.color);
+        mat.emissiveIntensity = 0.03;
+        attachSunlitRimClarity(mat, 0.14);
+        break;
+      case 'Mat_WheelHub':
+      case 'Mat_WheelCenter':
+        mat.roughness = 0.28;
+        mat.metalness = 0.56;
+        mat.envMapIntensity = 1.28;
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0.0;
+        break;
+      case 'Mat_Tire':
+        mat.roughness = 0.92;
+        mat.metalness = 0.0;
+        mat.envMapIntensity = 0.35;
+        break;
+      case 'Mat_ScreenFrame':
+        mat.roughness = 0.22;
+        mat.metalness = 0.14;
+        mat.envMapIntensity = 1.25;
+        break;
+      default:
+        break;
     }
+    mat.needsUpdate = true;
   });
 }
 
@@ -269,6 +386,7 @@ function instantiateCharacterRig(
   preset: AgentAppearancePreset,
   agentId: string,
   accentColor: string,
+  charTextures: CharacterMaterialTextures,
 ): CharacterRigInstance {
   const root = template.clone(true);
   const clonedMaterials = new Map<THREE.Material, THREE.Material>();
@@ -277,7 +395,7 @@ function instantiateCharacterRig(
   root.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
-    // Cast clean ground/table shadows, but disable voxel self-shadowing to eliminate shadow acne blotches
+    // Cast crisp ground/table shadows; disable voxel self-shadowing to avoid blocky shadow acne
     mesh.castShadow = true;
     mesh.receiveShadow = false;
     mesh.userData.agentId = agentId;
@@ -292,7 +410,7 @@ function instantiateCharacterRig(
       if (mesh.name === 'FaceScreen') {
         faceScreenMat = cloned as THREE.MeshStandardMaterial;
         faceScreenMat.emissive.set(0xffffff);
-        faceScreenMat.emissiveIntensity = 0.92;
+        faceScreenMat.emissiveIntensity = 0.95;
       }
     }
   });
@@ -301,19 +419,35 @@ function instantiateCharacterRig(
   if (variant === 'rabbit') {
     rabbitFur = applyRabbitCombedFur(root, getRabbitColorway(preset), agentId);
   } else {
-    applyColorwayToRig(root, variant, preset);
+    applyColorwayToRig(root, variant, preset, charTextures);
   }
+
+  // Soft radial contact shadow decal grounding every character onto wood floor & tables
+  const shadowGeo = new THREE.PlaneGeometry(0.46, 0.46);
+  const shadowMat = new THREE.MeshBasicMaterial({
+    map: charTextures.contactShadow,
+    transparent: true,
+    opacity: 0.9,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+  const contactShadow = new THREE.Mesh(shadowGeo, shadowMat);
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.007;
+  contactShadow.renderOrder = 1;
+  root.add(contactShadow);
 
   const ringGeo = new THREE.RingGeometry(0.18, 0.23, 28);
   const ringMat = new THREE.MeshBasicMaterial({
     color: accentColor,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     side: THREE.DoubleSide,
   });
   const selectionRing = new THREE.Mesh(ringGeo, ringMat);
   selectionRing.rotation.x = -Math.PI / 2;
-  selectionRing.position.y = 0.012;
+  selectionRing.position.y = 0.013;
   selectionRing.visible = false;
   root.add(selectionRing);
 
@@ -343,6 +477,7 @@ function instantiateCharacterRig(
     faceScreenMat,
     rabbitFur,
     selectionRing,
+    contactShadow,
     lastExpression: null,
   };
 }
@@ -355,7 +490,9 @@ function disposeCharacterRig(rig: CharacterRigInstance) {
   rig.root.traverse((obj) => {
     if (!(obj as THREE.Mesh).isMesh) return;
     const mesh = obj as THREE.Mesh;
-    if (mesh === rig.selectionRing) mesh.geometry.dispose();
+    if (mesh === rig.selectionRing || mesh === rig.contactShadow) {
+      mesh.geometry.dispose();
+    }
     if (Array.isArray(mesh.material)) {
       for (const m of mesh.material) mats.add(m);
     } else if (mesh.material) {
@@ -365,12 +502,32 @@ function disposeCharacterRig(rig: CharacterRigInstance) {
   mats.forEach((m) => m.dispose());
 }
 
-function clampCameraPosition(cam: THREE.PerspectiveCamera) {
+function clampOverviewCameraPosition(cam: THREE.PerspectiveCamera) {
   cam.position.x = Math.max(-5.2, Math.min(5.2, cam.position.x));
   cam.position.z = Math.max(-1.05, Math.min(6.4, cam.position.z));
   cam.position.y = Math.max(
     CLASSROOM_3D_ROOM.cameraMinY,
     Math.min(CLASSROOM_3D_ROOM.cameraMaxY, cam.position.y),
+  );
+}
+
+/**
+ * Keeps camera cleanly inside the 4 enclosed classroom walls & below ceiling beams
+ * during WASD Roam and Close-Up Follow modes (matching fofr's indoor wall clamping).
+ */
+function clampIndoorCameraPosition(cam: THREE.PerspectiveCamera) {
+  const margin = 0.24;
+  cam.position.x = Math.max(
+    CLASSROOM_3D_ROOM.floorMinX + margin,
+    Math.min(CLASSROOM_3D_ROOM.floorMaxX - margin, cam.position.x),
+  );
+  cam.position.z = Math.max(
+    CLASSROOM_3D_ROOM.backWallZ + margin,
+    Math.min(CLASSROOM_3D_ROOM.frontEdgeZ - margin, cam.position.z),
+  );
+  cam.position.y = Math.max(
+    CLASSROOM_3D_ROOM.cameraMinY,
+    Math.min(CLASSROOM_3D_ROOM.wallHeight - 0.24, cam.position.y),
   );
 }
 
@@ -510,7 +667,7 @@ export default function Classroom3DCanvas({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.AgXToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.08;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -527,14 +684,14 @@ export default function Classroom3DCanvas({
     );
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xe6f6ff);
-    scene.fog = new THREE.Fog(0xe6f6ff, 11, 24);
+    scene.background = new THREE.Color(0xdfeffa);
+    scene.fog = new THREE.Fog(0xe6f3fc, 12, 26);
 
-    // Subtle procedural PMREM room lighting for crisp retro CRT shell reflections
+    // Procedural PMREM environment for crisp satin CRT shells, ceramic tiles & brushed alloy hubs
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envTarget.texture;
-    scene.environmentIntensity = 0.28;
+    scene.environmentIntensity = 0.44;
 
     const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.08, 40);
     camera.position.copy(OVERVIEW_CAM_POS);
@@ -543,10 +700,10 @@ export default function Classroom3DCanvas({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.target.copy(OVERVIEW_CAM_TARGET);
-    controls.minDistance = 1.1;
+    controls.minDistance = 0.62;
     controls.maxDistance = 8.4;
-    controls.maxPolarAngle = Math.PI * 0.475;
-    controls.minPolarAngle = 0.22;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minPolarAngle = 0.18;
 
     // Yield follow camera smoothly whenever user manually orbits/zooms
     let userOrbiting = false;
@@ -563,32 +720,50 @@ export default function Classroom3DCanvas({
     controls.addEventListener('start', onControlStart);
     controls.addEventListener('end', onControlEnd);
 
-    // Soft, bright pastel kindergarten lighting (high diffuse lift so voxels look crisp & clean)
-    const hemiLight = new THREE.HemisphereLight(0xf0f9ff, 0xfff0d6, 1.32);
+    // =========================================================================
+    // Sunlit Afternoon Kindergarten Lighting Rig (High-contrast warm key + cool
+    // sky hemisphere + window sill bounce + cozy reading corner glow)
+    // =========================================================================
+    const hemiLight = new THREE.HemisphereLight(0xd2ebff, 0xf3cc94, 0.86);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfff7e6, 1.38);
-    sunLight.position.set(4.8, 7.6, 5.2);
+    // Primary afternoon sun slanting through the right picture window mullions
+    const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.18);
+    sunLight.position.set(7.6, 5.2, 1.8);
+    sunLight.target.position.set(-0.6, 0.2, 0.25);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.set(2048, 2048);
-    sunLight.shadow.camera.near = 1.0;
-    sunLight.shadow.camera.far = 18.0;
+    sunLight.shadow.camera.near = 1.5;
+    sunLight.shadow.camera.far = 16.5;
     sunLight.shadow.camera.left = -5.2;
     sunLight.shadow.camera.right = 5.2;
-    sunLight.shadow.camera.top = 3.8;
-    sunLight.shadow.camera.bottom = -3.8;
-    sunLight.shadow.bias = -0.0003;
-    sunLight.shadow.normalBias = 0.025;
-    sunLight.shadow.radius = 2.5;
+    sunLight.shadow.camera.top = 4.2;
+    sunLight.shadow.camera.bottom = -4.2;
+    sunLight.shadow.bias = -0.00025;
+    sunLight.shadow.normalBias = 0.022;
+    sunLight.shadow.radius = 2.8;
     scene.add(sunLight);
+    scene.add(sunLight.target);
 
-    const fillLight = new THREE.DirectionalLight(0xdff3ff, 0.72);
-    fillLight.position.set(-4.5, 3.6, 4.2);
+    // Restrained cool sky bounce fill from opposite side (preserves crisp shadow form)
+    const fillLight = new THREE.DirectionalLight(0xcfe8ff, 0.34);
+    fillLight.position.set(-5.2, 3.4, 3.6);
     scene.add(fillLight);
 
-    // Build classroom room + 8 interactive furniture pieces
+    // Cozy warm sconce/pendant interior fill in the left reading corner
+    const readingCornerLight = new THREE.PointLight(0xffdfad, 0.72, 5.8, 1.8);
+    readingCornerLight.position.set(-2.55, 1.92, 0.85);
+    scene.add(readingCornerLight);
+
+    // Warm sunlight bounce off the right birch window sill into the room
+    const windowBounceLight = new THREE.PointLight(0xffe6b8, 0.58, 5.2, 1.8);
+    windowBounceLight.position.set(3.35, 1.25, 0.72);
+    scene.add(windowBounceLight);
+
+    // Build 4-wall enclosed classroom (with view-adaptive cutaway) + 8 interactive furniture pieces
     const envRig = buildClassroom3DEnvironment();
     scene.add(envRig.root);
+    envRig.updateCutaway(camera.position, false);
 
     // Debug overlay group (walkability tiles + colliders + dynamic paths)
     const debugGroup = new THREE.Group();
@@ -649,6 +824,7 @@ export default function Classroom3DCanvas({
     // Stage 3 deterministic zero-allocation 60 Hz physics & spring kernel
     const sim = createClassroom3DSim();
     const faceTextures = createTerminalFaceTextureSet();
+    const charTextures = createCharacterMaterialTextures();
 
     // Load modular GLB templates
     const loader = new GLTFLoader();
@@ -673,6 +849,7 @@ export default function Classroom3DCanvas({
         'classic',
         '__visitor_roamer__',
         '#297db6',
+        charTextures,
       );
       roamerRig.selectionRing.visible = true;
       roamerRig.root.visible = roamActiveRef.current;
@@ -726,14 +903,14 @@ export default function Classroom3DCanvas({
       const ry = sim.roamer[RM_Y];
       const rz = sim.roamer[RM_Z];
       const yaw = sim.roamer[RM_YAW];
-      const dist = 2.0;
+      const dist = 1.62;
       camera.position.set(
         rx - Math.sin(yaw) * dist,
-        ry + 1.25,
+        ry + 0.96,
         rz - Math.cos(yaw) * dist,
       );
-      clampCameraPosition(camera);
-      controls.target.set(rx, ry + 0.38, rz);
+      clampIndoorCameraPosition(camera);
+      controls.target.set(rx, ry + 0.36, rz);
       controls.update();
     };
 
@@ -888,7 +1065,7 @@ export default function Classroom3DCanvas({
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    // Responsive ResizeObserver (keep crisp 1:1 square art pixels at ~252px tall)
+    // Responsive ResizeObserver
     const syncSize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -969,6 +1146,7 @@ export default function Classroom3DCanvas({
               agent.appearancePreset,
               agent.id,
               agent.color,
+              charTextures,
             );
             agentRigs.set(agent.id, rig);
             scene.add(rig.root);
@@ -979,7 +1157,12 @@ export default function Classroom3DCanvas({
                 getRabbitColorway(agent.appearancePreset),
               );
             } else {
-              applyColorwayToRig(rig.root, agent.character, agent.appearancePreset);
+              applyColorwayToRig(
+                rig.root,
+                agent.character,
+                agent.appearancePreset,
+                charTextures,
+              );
             }
             rig.appearancePreset = agent.appearancePreset;
           }
@@ -1048,6 +1231,11 @@ export default function Classroom3DCanvas({
         rig.root.position.set(ax, ay + hopLift, az);
         rig.root.rotation.set(0, yaw, 0);
 
+        // Keep grounded contact shadow flush on the floor during bunny hops
+        rig.contactShadow.position.y = 0.007 - hopLift;
+        const hopShadowScale = Math.max(0.84, 1 - hopLift * 3.5);
+        rig.contactShadow.scale.setScalar(hopShadowScale);
+
         if (rig.wheelL) rig.wheelL.rotation.x = wheelAngle;
         if (rig.wheelR) rig.wheelR.rotation.x = wheelAngle;
         if (rig.caster) rig.caster.rotation.x = wheelAngle * 2.0;
@@ -1062,7 +1250,8 @@ export default function Classroom3DCanvas({
         }
         if (rig.head) {
           rig.head.position.y = rig.headBaseY + idleBob * 1.35;
-          rig.head.rotation.x = pitchTilt * 0.8 + (agent.taskState === 'writing' && !agent.moving ? 0.18 : 0);
+          rig.head.rotation.x =
+            pitchTilt * 0.8 + (agent.taskState === 'writing' && !agent.moving ? 0.18 : 0);
           rig.head.rotation.z =
             rollTilt * 0.8 +
             (agent.taskState === 'error' && !agent.moving ? Math.sin(elapsedSec * 9) * 0.09 : 0);
@@ -1159,6 +1348,11 @@ export default function Classroom3DCanvas({
         const sxz = 1 / Math.sqrt(sy);
         roamerRig.root.scale.set(sxz, sy, sxz);
 
+        // Soften contact shadow subtly while airborne during jumps
+        const shadowMat = roamerRig.contactShadow.material as THREE.MeshBasicMaterial;
+        shadowMat.opacity = grounded ? 0.9 : 0.35;
+        roamerRig.contactShadow.scale.setScalar(grounded ? 1.0 : 0.75);
+
         if (roamerRig.wheelL) roamerRig.wheelL.rotation.x = rwheel;
         if (roamerRig.wheelR) roamerRig.wheelR.rotation.x = rwheel;
         if (roamerRig.caster) roamerRig.caster.rotation.x = rwheel * 2.0;
@@ -1215,12 +1409,13 @@ export default function Classroom3DCanvas({
       const repairMat = envRig.repairLampMesh.material as THREE.MeshStandardMaterial;
       repairMat.emissiveIntensity = 0.65 + Math.sin(elapsedSec * 5.2) * 0.35;
 
-      // 7. Update camera (follow roamer or selected agent while yielding to OrbitControls)
+      // 7. Update camera (follow roamer or selected agent inside 4-wall room, or overview with cutaway)
+      const indoorEnclosedMode = roamActiveRef.current || followSelectedRef.current;
       if (roamActiveRef.current) {
         const rx = sim.roamer[RM_X];
         const ry = sim.roamer[RM_Y];
         const rz = sim.roamer[RM_Z];
-        desiredTarget.set(rx, ry + 0.38, rz);
+        desiredTarget.set(rx, ry + 0.36, rz);
         deltaTarget.copy(desiredTarget).sub(controls.target);
         const lerpAlpha = Math.min(1, 7.5 * dt);
         controls.target.addScaledVector(deltaTarget, lerpAlpha);
@@ -1232,22 +1427,28 @@ export default function Classroom3DCanvas({
         if (selectedRig && selectedRig.root.visible) {
           desiredTarget.set(
             selectedRig.root.position.x,
-            selectedRig.root.position.y + 0.38,
+            selectedRig.root.position.y + 0.34,
             selectedRig.root.position.z,
           );
+          // Intimate sunlit 3/4 hero close-up so character fur/fabric/shell PBR textures read crisply
           desiredCamPos.set(
-            desiredTarget.x,
-            desiredTarget.y + 1.45,
-            desiredTarget.z + 2.15,
+            desiredTarget.x + 0.48,
+            desiredTarget.y + 0.68,
+            desiredTarget.z + 1.24,
           );
           const alpha = Math.min(1, 5.5 * dt);
           controls.target.lerp(desiredTarget, alpha);
-          camera.position.lerp(desiredCamPos, alpha * 0.65);
+          camera.position.lerp(desiredCamPos, alpha * 0.72);
         }
       }
 
       controls.update();
-      clampCameraPosition(camera);
+      if (indoorEnclosedMode) {
+        clampIndoorCameraPosition(camera);
+      } else {
+        clampOverviewCameraPosition(camera);
+      }
+      envRig.updateCutaway(camera.position, indoorEnclosedMode);
 
       // 8. Debug grid & live A* paths
       debugGroup.visible = debugRef.current;
@@ -1363,6 +1564,7 @@ export default function Classroom3DCanvas({
       pixelPipeline.dispose();
       envRig.dispose();
       faceTextures.dispose();
+      charTextures.dispose();
       tileGeo.dispose();
       walkableMat.dispose();
       blockedMat.dispose();
@@ -1464,8 +1666,9 @@ export default function Classroom3DCanvas({
             type="button"
             className={`classroom3DHudButton ${followSelected ? 'isActive' : ''}`}
             onClick={handleToggleFollow}
+            title="切换室内近景特写跟随视角"
           >
-            {followSelected ? `取消跟随 ${selectedLabel}` : `跟随 ${selectedLabel}`}
+            {followSelected ? `退出特写 ${selectedLabel}` : `近景跟随 ${selectedLabel}`}
           </button>
         )}
 
@@ -1480,7 +1683,7 @@ export default function Classroom3DCanvas({
 
       {roamActive && (
         <div className="classroom3DRoamHint" role="status">
-          <span>W/A/S/D 移动 · Space 跳跃上桌 · 拖拽旋转视角 · Esc 退出</span>
+          <span>W/A/S/D 移动 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出</span>
           <div className="classroom3DTouchPad" aria-label="移动端漫游控制">
             <button
               type="button"

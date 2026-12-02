@@ -5,9 +5,9 @@ import type { RabbitColorwayPalette } from './rabbit-appearance';
 const FUR_LAYERS = 12;
 const BASE_FUR_LENGTH = 0.0175;
 
-// Aligned with Classroom3DCanvas sunLight (4.8, 7.6, 5.2) and fillLight (-4.5, 3.6, 4.2)
-const CLASSROOM_SUN_DIR = new THREE.Vector3(4.8, 7.6, 5.2).normalize();
-const CLASSROOM_RIM_DIR = new THREE.Vector3(-4.5, 3.6, -3.2).normalize();
+// Aligned with Classroom3DCanvas sunlit right-window sunLight (7.6, 5.2, 1.8) and cool bounce fill (-5.2, 3.4, 3.6)
+const CLASSROOM_SUN_DIR = new THREE.Vector3(7.6, 5.2, 1.8).normalize();
+const CLASSROOM_RIM_DIR = new THREE.Vector3(-5.2, 3.4, 3.6).normalize();
 
 export interface RabbitFurRigHandle {
   coreMaterial: THREE.ShaderMaterial;
@@ -43,9 +43,11 @@ function createCoreFurBaseMaterial(
       varying vec3 vWorldNormal;
       void main() {
         vec3 baseCol = mix(uFurMainColor, uFurCreamColor, vCreamMask);
-        float diff = dot(normalize(vWorldNormal), uLightDir) * 0.28 + 0.78;
-        vec3 warmRoot = baseCol * vec3(0.82, 0.76, 0.76);
-        gl_FragColor = vec4(warmRoot * diff, 1.0);
+        float ndl = dot(normalize(vWorldNormal), uLightDir);
+        float sunTerm = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
+        vec3 shadeTint = mix(vec3(0.76, 0.78, 0.86), vec3(1.08, 1.02, 0.94), sunTerm);
+        vec3 warmRoot = baseCol * vec3(0.84, 0.77, 0.76);
+        gl_FragColor = vec4(warmRoot * shadeTint, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -199,13 +201,17 @@ function createOpaqueCombedShellMaterial(
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 baseCol = mix(uFurMainColor, uFurCreamColor, vCreamMask);
 
-        float diff = dot(N, uLightDir) * 0.28 + 0.76;
-        float backSun = max(dot(N, uRimDir), 0.0) * 0.14;
-        vec3 rootTint = mix(vec3(0.76, 0.70, 0.70), vec3(1.06, 1.04, 1.03), pow(uShellH, 0.65));
-        float lockVar = mix(0.95, 1.05, clumpH);
-        float sss = pow(1.0 - max(dot(N, V), 0.0), 3.0) * uShellH * 0.10;
+        // Warm afternoon window key light vs soft cool shadow bounce for rich plush readability
+        float sunWrap = clamp(dot(N, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 keyBounce = mix(vec3(0.76, 0.80, 0.88), vec3(1.14, 1.05, 0.94), sunWrap);
+        float coolFill = max(dot(N, uRimDir), 0.0) * 0.12;
+        vec3 rootTint = mix(vec3(0.74, 0.68, 0.69), vec3(1.07, 1.05, 1.03), pow(uShellH, 0.65));
+        float lockVar = mix(0.94, 1.06, clumpH);
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.8);
+        float backlitSun = clamp(dot(-V, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
+        vec3 sssGlow = vec3(1.08, 0.98, 0.86) * fresnel * uShellH * (0.12 + 0.16 * backlitSun);
 
-        vec3 col = baseCol * lockVar * rootTint * (diff + backSun) + baseCol * sss;
+        vec3 col = baseCol * lockVar * rootTint * (keyBounce + vec3(coolFill * 0.9, coolFill * 0.96, coolFill)) + baseCol * sssGlow;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
