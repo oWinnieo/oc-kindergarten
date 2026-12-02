@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import AgentSpeechBubble from './AgentSpeechBubble';
+import ClassroomSunlightControls from './ClassroomSunlightControls';
 import type {
   AgentAppearancePreset,
   AgentCharacterVariant,
@@ -26,6 +27,16 @@ import {
   pixelToWorld3D,
 } from '@/lib/classroom-3d-layout';
 import { buildClassroom3DEnvironment } from '@/lib/classroom-3d-furniture';
+import {
+  type ClassroomSunlightConfig,
+  DEFAULT_SUNLIGHT_CONFIG,
+  loadSunlightConfig,
+  msUntilNextHour,
+  resolveClassroomLighting,
+  type ResolvedClassroomLighting,
+  SUNLIGHT_CHANGE_EVENT,
+  SUNLIGHT_STORAGE_KEY,
+} from '@/lib/classroom-3d-sunlight';
 import {
   AG_PITCH_TILT,
   AG_ROLL_TILT,
@@ -59,6 +70,7 @@ import {
   applyRabbitCombedFur,
   disposeRabbitFur,
   type RabbitFurRigHandle,
+  updateRabbitFurLighting,
   updateRabbitFurPalette,
 } from '@/lib/classroom-3d-rabbit-fur';
 import { getRabbitColorway } from '@/lib/rabbit-appearance';
@@ -548,12 +560,21 @@ export default function Classroom3DCanvas({
   const [roamActive, setRoamActive] = useState(false);
   const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
   const [followSelected, setFollowSelected] = useState(false);
+  const [sunlightOpen, setSunlightOpen] = useState(false);
+  const [sunlightConfig, setSunlightConfig] = useState<ClassroomSunlightConfig>(
+    DEFAULT_SUNLIGHT_CONFIG,
+  );
   const [overlays, setOverlays] = useState<ProjectedOverlayItem[]>([]);
 
   const pixelStyleRef = useRef(false);
   const roamActiveRef = useRef(false);
   const roamVariantRef = useRef<AgentCharacterVariant>('genderless');
   const followSelectedRef = useRef(false);
+  const sunlightConfigRef = useRef<ClassroomSunlightConfig>(DEFAULT_SUNLIGHT_CONFIG);
+  const resolvedLightingRef = useRef<ResolvedClassroomLighting>(
+    resolveClassroomLighting(DEFAULT_SUNLIGHT_CONFIG),
+  );
+  const applyLightingFnRef = useRef<(lighting: ResolvedClassroomLighting) => void>(() => {});
   const selectedAgentIdRef = useRef(selectedAgentId);
   const agentSpeechRef = useRef(agentSpeech);
   const canInteractPropsRef = useRef(canInteractProps);
@@ -600,6 +621,69 @@ export default function Classroom3DCanvas({
   useEffect(() => {
     pixelStyleRef.current = pixelStyle;
   }, [pixelStyle]);
+
+  // Hydrate sunlight config from localStorage & sync real-time changes from /family or quick popover
+  useEffect(() => {
+    const syncSunlight = (nextConfig: ClassroomSunlightConfig) => {
+      sunlightConfigRef.current = nextConfig;
+      setSunlightConfig(nextConfig);
+      const nextLighting = resolveClassroomLighting(nextConfig, new Date());
+      resolvedLightingRef.current = nextLighting;
+      applyLightingFnRef.current(nextLighting);
+    };
+
+    syncSunlight(loadSunlightConfig());
+
+    const onCustomChange = (event: Event) => {
+      const detail = (event as CustomEvent<ClassroomSunlightConfig>).detail;
+      if (detail) syncSunlight(detail);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SUNLIGHT_STORAGE_KEY) {
+        syncSunlight(loadSunlightConfig());
+      }
+    };
+    window.addEventListener(SUNLIGHT_CHANGE_EVENT, onCustomChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(SUNLIGHT_CHANGE_EVENT, onCustomChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  // Automatic 1-hour solar update timer synced to computer local clock hour
+  useEffect(() => {
+    if (sunlightConfig.mode !== 'auto') return;
+    let timerId = 0;
+    const refreshAuto = () => {
+      const nextLighting = resolveClassroomLighting(sunlightConfigRef.current, new Date());
+      resolvedLightingRef.current = nextLighting;
+      applyLightingFnRef.current(nextLighting);
+    };
+    const scheduleNextHour = () => {
+      const delay = msUntilNextHour(new Date());
+      timerId = window.setTimeout(() => {
+        refreshAuto();
+        scheduleNextHour();
+      }, delay);
+    };
+    scheduleNextHour();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshAuto();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [sunlightConfig.mode]);
+
+  const handleToggleSunlightPopover = useCallback(() => {
+    setSunlightOpen((current) => !current);
+  }, []);
 
   const handleTogglePixelStyle = useCallback(() => {
     setPixelStyle((current) => !current);
@@ -834,6 +918,57 @@ export default function Classroom3DCanvas({
     let roamerRig: CharacterRigInstance | null = null;
     let roamerRigVariant: AgentCharacterVariant = roamVariantRef.current;
 
+    // Real-time lighting applier driven by auto hourly solar mode or custom /family sliders
+    const applySceneLighting = (lighting: ResolvedClassroomLighting) => {
+      sunLight.position.set(
+        lighting.sunPosition[0],
+        lighting.sunPosition[1],
+        lighting.sunPosition[2],
+      );
+      sunLight.intensity = lighting.effectiveIntensity;
+      sunLight.color.setHex(lighting.sunColorHex);
+
+      hemiLight.color.setHex(lighting.hemiSkyHex);
+      hemiLight.groundColor.setHex(lighting.hemiGroundHex);
+      hemiLight.intensity = lighting.hemiIntensity;
+
+      fillLight.color.setHex(lighting.fillColorHex);
+      fillLight.intensity = lighting.fillIntensity;
+
+      readingCornerLight.intensity = lighting.indoorLampIntensity;
+      windowBounceLight.intensity = lighting.windowBounceIntensity;
+
+      scene.environmentIntensity = lighting.envIntensity;
+      if (scene.background instanceof THREE.Color) {
+        scene.background.setHex(lighting.skyBgHex);
+      }
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.setHex(lighting.fogHex);
+      }
+      renderer.toneMappingExposure = lighting.exposure;
+
+      envRig.updateLighting(lighting);
+
+      agentRigs.forEach((rig) => {
+        if (rig.rabbitFur) {
+          updateRabbitFurLighting(
+            rig.rabbitFur,
+            lighting.sunDirection,
+            lighting.effectiveIntensity,
+          );
+        }
+      });
+      if (roamerRig?.rabbitFur) {
+        updateRabbitFurLighting(
+          roamerRig.rabbitFur,
+          lighting.sunDirection,
+          lighting.effectiveIntensity,
+        );
+      }
+    };
+    applyLightingFnRef.current = applySceneLighting;
+    applySceneLighting(resolvedLightingRef.current);
+
     let disposed = false;
 
     const rebuildRoamerRig = (variant: AgentCharacterVariant) => {
@@ -853,6 +988,13 @@ export default function Classroom3DCanvas({
       );
       roamerRig.selectionRing.visible = true;
       roamerRig.root.visible = roamActiveRef.current;
+      if (roamerRig.rabbitFur) {
+        updateRabbitFurLighting(
+          roamerRig.rabbitFur,
+          resolvedLightingRef.current.sunDirection,
+          resolvedLightingRef.current.effectiveIntensity,
+        );
+      }
       if (roamerRig.faceScreenMat) {
         const tex = faceTextures.get('roamer');
         roamerRig.faceScreenMat.map = tex;
@@ -1148,6 +1290,13 @@ export default function Classroom3DCanvas({
               agent.color,
               charTextures,
             );
+            if (rig.rabbitFur) {
+              updateRabbitFurLighting(
+                rig.rabbitFur,
+                resolvedLightingRef.current.sunDirection,
+                resolvedLightingRef.current.effectiveIntensity,
+              );
+            }
             agentRigs.set(agent.id, rig);
             scene.add(rig.root);
           } else if (rig.appearancePreset !== agent.appearancePreset) {
@@ -1539,6 +1688,7 @@ export default function Classroom3DCanvas({
 
     return () => {
       disposed = true;
+      applyLightingFnRef.current = () => {};
       window.cancelAnimationFrame(animFrame);
       resizeObserver.disconnect();
       window.removeEventListener('keydown', onKeyDown);
@@ -1627,6 +1777,23 @@ export default function Classroom3DCanvas({
       </div>
 
       <div className="classroom3DHud" aria-label="3D 教室控制栏">
+        {sunlightOpen && (
+          <ClassroomSunlightControls
+            variant="compact"
+            onClose={() => setSunlightOpen(false)}
+          />
+        )}
+
+        <button
+          type="button"
+          className={`classroom3DHudButton ${sunlightOpen ? 'isActive' : ''}`}
+          onClick={handleToggleSunlightPopover}
+          aria-expanded={sunlightOpen}
+          title="切换 3D 教室阳光自动/自定义设置（与家庭页实时同步）"
+        >
+          {sunlightConfig.mode === 'auto' ? '☀ 阳光：自动' : '☀ 阳光：自定义'}
+        </button>
+
         <button
           type="button"
           className={`classroom3DHudButton ${pixelStyle ? 'isActive' : ''}`}

@@ -3750,3 +3750,321 @@ button:focus-visible {
     transition: none;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* 3D Classroom Sunlight Settings (/family & 3D HUD compact popover)          */
+/* -------------------------------------------------------------------------- */
+
+.familySunlightCard {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 253, 247, 0.96), rgba(247, 251, 255, 0.96));
+  box-shadow: 0 10px 26px rgba(23, 50, 74, 0.06);
+}
+
+.familySunlightVisual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(23, 50, 74, 0.08);
+  text-align: center;
+}
+
+.sunlightCompassSvg {
+  width: 128px;
+  height: 128px;
+  flex-shrink: 0;
+}
+
+.familySunlightMeta {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+
+.familySunlightMeta strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.familySunlightMeta p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted, #4f677f);
+}
+
+.sunlightStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(246, 184, 59, 0.18);
+  color: #8b5c06;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.familySunlightForm {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.sunlightModeSwitch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sunlightModeSwitch button {
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 11px;
+  padding: 9px 12px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sunlightModeSwitch button:hover {
+  border-color: var(--blue);
+}
+
+.sunlightModeSwitch button.isSelected {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.sunlightAutoPanel {
+  display: grid;
+  gap: 12px;
+}
+
+.sunlightAutoPanel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.sunlightAutoStats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.sunlightAutoStats > div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(23, 50, 74, 0.08);
+}
+
+.sunlightAutoStats dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #5c748b);
+  margin-bottom: 3px;
+}
+
+.sunlightAutoStats dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.sunlightCustomPanel {
+  display: grid;
+  gap: 12px;
+}
+
+.sunlightSliders {
+  display: grid;
+  gap: 10px;
+}
+
+.sunlightSliderField {
+  display: grid;
+  gap: 5px;
+}
+
+.sunlightSliderField span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sunlightSliderField strong {
+  color: var(--blue);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sunlightSliderField input[type='range'] {
+  width: 100%;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.sunlightPresetRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, #5c748b);
+}
+
+.sunlightPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sunlightPresets button {
+  border: 1px solid rgba(23, 50, 74, 0.15);
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sunlightPresets button:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.sunlightSyncHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #5c748b);
+}
+
+/* Compact 3D HUD sunlight popover */
+.sunlightPopover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(320px, calc(100vw - 24px));
+  padding: 13px 14px;
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.96);
+  box-shadow: 0 14px 34px rgba(23, 50, 74, 0.22);
+  color: var(--ink);
+  backdrop-filter: blur(12px);
+  display: grid;
+  gap: 10px;
+  z-index: 24;
+}
+
+.sunlightPopoverHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sunlightPopoverHeader > div {
+  display: grid;
+  gap: 1px;
+}
+
+.sunlightPopoverHeader strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.sunlightPopoverHeader span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #5c748b);
+}
+
+.sunlightPopoverClose {
+  border: none;
+  background: rgba(23, 50, 74, 0.08);
+  color: var(--ink);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sunlightAutoSummary {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sunlightAutoSummary p {
+  margin: 0;
+}
+
+.sunlightReadoutChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sunlightReadoutChips span {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(41, 125, 182, 0.1);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sunlightPopoverFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px solid rgba(23, 50, 74, 0.08);
+}
+
+.sunlightPopoverFooter a {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.sunlightPopoverFooter a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .familySunlightCard {
+    grid-template-columns: 1fr;
+  }
+
+  .sunlightModeSwitch {
+    grid-template-columns: 1fr;
+  }
+}

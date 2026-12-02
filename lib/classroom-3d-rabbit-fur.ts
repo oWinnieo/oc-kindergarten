@@ -25,6 +25,7 @@ function createCoreFurBaseMaterial(
       uFurMainColor: { value: mainColor.clone() },
       uFurCreamColor: { value: creamColor.clone() },
       uLightDir: { value: CLASSROOM_SUN_DIR.clone() },
+      uLightBoost: { value: 1.0 },
     },
     vertexShader: `
       varying float vCreamMask;
@@ -39,6 +40,7 @@ function createCoreFurBaseMaterial(
       uniform vec3 uFurMainColor;
       uniform vec3 uFurCreamColor;
       uniform vec3 uLightDir;
+      uniform float uLightBoost;
       varying float vCreamMask;
       varying vec3 vWorldNormal;
       void main() {
@@ -47,7 +49,7 @@ function createCoreFurBaseMaterial(
         float sunTerm = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
         vec3 shadeTint = mix(vec3(0.76, 0.78, 0.86), vec3(1.08, 1.02, 0.94), sunTerm);
         vec3 warmRoot = baseCol * vec3(0.84, 0.77, 0.76);
-        gl_FragColor = vec4(warmRoot * shadeTint, 1.0);
+        gl_FragColor = vec4(warmRoot * shadeTint * uLightBoost, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -75,6 +77,7 @@ function createOpaqueCombedShellMaterial(
       uFurCreamColor: { value: creamColor.clone() },
       uLightDir: { value: CLASSROOM_SUN_DIR.clone() },
       uRimDir: { value: CLASSROOM_RIM_DIR.clone() },
+      uLightBoost: { value: 1.0 },
     },
     vertexShader: `
       uniform float uShellH;
@@ -124,6 +127,7 @@ function createOpaqueCombedShellMaterial(
       uniform vec3 uFurCreamColor;
       uniform vec3 uLightDir;
       uniform vec3 uRimDir;
+      uniform float uLightBoost;
 
       varying vec3 vLocalPos;
       varying vec3 vWorldNormal;
@@ -211,7 +215,7 @@ function createOpaqueCombedShellMaterial(
         float backlitSun = clamp(dot(-V, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
         vec3 sssGlow = vec3(1.08, 0.98, 0.86) * fresnel * uShellH * (0.12 + 0.16 * backlitSun);
 
-        vec3 col = baseCol * lockVar * rootTint * (keyBounce + vec3(coolFill * 0.9, coolFill * 0.96, coolFill)) + baseCol * sssGlow;
+        vec3 col = (baseCol * lockVar * rootTint * (keyBounce + vec3(coolFill * 0.9, coolFill * 0.96, coolFill)) + baseCol * sssGlow) * uLightBoost;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -304,6 +308,29 @@ export function updateRabbitFurPalette(
   }
   for (let i = 0; i < handle.pawPadMaterials.length; i += 1) {
     handle.pawPadMaterials[i].color.set(palette.pawPad);
+  }
+}
+
+export function updateRabbitFurLighting(
+  handle: RabbitFurRigHandle,
+  sunDirection: readonly [number, number, number],
+  sunIntensity: number,
+): void {
+  const boost = Math.max(0.74, Math.min(1.18, 0.72 + (sunIntensity / 2.2) * 0.3));
+  handle.coreMaterial.uniforms.uLightDir.value.set(
+    sunDirection[0],
+    sunDirection[1],
+    sunDirection[2],
+  ).normalize();
+  handle.coreMaterial.uniforms.uLightBoost.value = boost;
+  for (let i = 0; i < handle.shellMaterials.length; i += 1) {
+    const mat = handle.shellMaterials[i];
+    mat.uniforms.uLightDir.value.set(
+      sunDirection[0],
+      sunDirection[1],
+      sunDirection[2],
+    ).normalize();
+    mat.uniforms.uLightBoost.value = boost;
   }
 }
 

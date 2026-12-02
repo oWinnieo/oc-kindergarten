@@ -7,6 +7,7 @@ import {
   CLASSROOM_3D_ROOM,
   type Classroom3DFurnitureSpec,
 } from './classroom-3d-layout';
+import type { ResolvedClassroomLighting } from './classroom-3d-sunlight';
 import {
   createBirchWoodPbr,
   createBlueTileWallPbr,
@@ -25,6 +26,7 @@ export interface Classroom3DEnvironmentRig {
   repairLampMesh: THREE.Mesh;
   interactiveMeshes: THREE.Object3D[];
   updateCutaway(cameraPos: THREE.Vector3, forceEnclosed?: boolean): void;
+  updateLighting(lighting: ResolvedClassroomLighting): void;
   dispose(): void;
 }
 
@@ -421,6 +423,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   const headerH = wallH - CLASSROOM_3D_DOOR.height;
 
   // Lower sky-blue tile wainscot (left & right of doorway)
+  // castShadow=false on opaque outer wall slabs so custom sunlight from any 360° direction enters cleanly
   addBox(
     backWallGroup,
     leftSegW,
@@ -431,6 +434,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     wainscotH / 2,
     backWallCenterZ,
     0,
+    false,
   );
   addBox(
     backWallGroup,
@@ -442,6 +446,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     wainscotH / 2,
     backWallCenterZ,
     0,
+    false,
   );
   // Upper warm cream plaster above wainscot & over doorway
   addBox(
@@ -454,6 +459,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     wainscotH + upperH / 2,
     backWallCenterZ,
     0,
+    false,
   );
   addBox(
     backWallGroup,
@@ -465,6 +471,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     wainscotH + upperH / 2,
     backWallCenterZ,
     0,
+    false,
   );
   addBox(
     backWallGroup,
@@ -476,6 +483,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     CLASSROOM_3D_DOOR.height + headerH / 2,
     backWallCenterZ,
     0,
+    false,
   );
 
   // Back wall baseboards & warm birch chair rail
@@ -665,6 +673,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     wainscotH / 2,
     floorCenterZ,
     0,
+    false,
   );
   addBox(
     leftWallGroup,
@@ -676,6 +685,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     wainscotH + upperH / 2,
     floorCenterZ,
     0,
+    false,
   );
   addBox(
     leftWallGroup,
@@ -1472,6 +1482,15 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     ceilingGroup.visible = insideX && insideZ && underCeiling;
   };
 
+  const updateLighting = (lighting: ResolvedClassroomLighting) => {
+    sunbeamMat.opacity = lighting.sunbeamOpacity;
+    sunbeamMat.color.setHex(lighting.sunColorHex);
+    pendantGlowMat.emissiveIntensity = lighting.pendantEmissiveIntensity;
+    courtyardMat.emissiveIntensity = lighting.courtyardEmissiveIntensity;
+    windowGlassMat.emissiveIntensity = Math.max(0.1, lighting.courtyardEmissiveIntensity * 0.8);
+    windowGlassMat.emissive.setHex(lighting.sunColorHex);
+  };
+
   return {
     root,
     doorLeafPivot,
@@ -1479,6 +1498,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     repairLampMesh,
     interactiveMeshes,
     updateCutaway,
+    updateLighting,
     dispose() {
       const disposedGeos = new Set<THREE.BufferGeometry>();
       const disposedMats = new Set<THREE.Material>();

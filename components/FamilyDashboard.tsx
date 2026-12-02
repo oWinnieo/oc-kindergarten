@@ -33,6 +33,7 @@ import AgentActivityTimeline from './AgentActivityTimeline';
 import AgentMomentLibrary from './AgentMomentLibrary';
 import AgentShareSettings from './AgentShareSettings';
 import CasdoorSignInButton from './CasdoorSignInButton';
+import ClassroomSunlightControls from './ClassroomSunlightControls';
 
 type EnrollmentStatus =
   | 'draft'
@@ -531,10 +532,13 @@ export default function FamilyDashboard() {
 
   if (state.kind === 'signed-out') {
     return (
-      <section className="familyAuthState">
-        <h2>登录后查看你的家庭</h2>
-        <CasdoorSignInButton callbackUrl="/family" />
-      </section>
+      <>
+        <section className="familyAuthState">
+          <h2>登录后查看你的家庭</h2>
+          <CasdoorSignInButton callbackUrl="/family" />
+        </section>
+        <ClassroomSunlightControls variant="full" />
+      </>
     );
   }
 
@@ -565,6 +569,7 @@ export default function FamilyDashboard() {
         <nav className="familyNav" aria-label="家庭页导航">
           <a href="/">教室</a>
           <a href="#parent-profile">主人资料</a>
+          <a href="#classroom-sunlight">3D 阳光</a>
           <a href="/onboarding/parent">添加 Agent</a>
           <a href="/beta-guide">内测指南</a>
           <a href="/api/auth/signout?callbackUrl=%2F">退出</a>
@@ -708,6 +713,8 @@ export default function FamilyDashboard() {
           ) : null}
         </div>
       </section>
+
+      <ClassroomSunlightControls variant="full" />
 
       <section className="familySection familyAgentsSection" aria-labelledby="managed-agents-title">
         <div className="familySectionHeading">

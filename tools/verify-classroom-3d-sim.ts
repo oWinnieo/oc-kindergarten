@@ -8,6 +8,13 @@ import {
   world3DToPixel,
 } from '../lib/classroom-3d-layout';
 import {
+  DEFAULT_SUNLIGHT_CONFIG,
+  msUntilNextHour,
+  resolveClassroomLighting,
+  sanitizeSunlightConfig,
+  SUNLIGHT_BOUNDS,
+} from '../lib/classroom-3d-sunlight';
+import {
   AG_SPRING_X,
   AG_WHEEL_ANGLE,
   AG_X,
@@ -136,6 +143,52 @@ assert.ok(Number.isFinite(sim.agents[(SIM_MAX_AGENTS - 1) * SIM_AGENT_STRIDE + A
 assert.ok(Number.isFinite(sim.agents[(SIM_MAX_AGENTS - 1) * SIM_AGENT_STRIDE + AG_Z]));
 assert.ok(meanStepMs < 0.05, `Expected mean step < 0.05 ms, got ${meanStepMs.toFixed(4)} ms`);
 
+// 5. Verify 3D sunlight model (auto 24h cycle, custom bounds & 1-hour timer)
+const clampedLow = sanitizeSunlightConfig({
+  mode: 'custom',
+  intensity: -5,
+  azimuthDeg: -30,
+  elevationDeg: 1,
+});
+assert.equal(clampedLow.mode, 'custom');
+assert.equal(clampedLow.intensity, SUNLIGHT_BOUNDS.intensityMin);
+assert.equal(clampedLow.azimuthDeg, 330);
+assert.equal(clampedLow.elevationDeg, SUNLIGHT_BOUNDS.elevationMin);
+
+const clampedHigh = sanitizeSunlightConfig({
+  mode: 'custom',
+  intensity: 99,
+  azimuthDeg: 405,
+  elevationDeg: 95,
+});
+assert.equal(clampedHigh.intensity, SUNLIGHT_BOUNDS.intensityMax);
+assert.equal(clampedHigh.azimuthDeg, 45);
+assert.equal(clampedHigh.elevationDeg, SUNLIGHT_BOUNDS.elevationMax);
+
+for (let h = 0; h < 24; h += 1) {
+  const sampleDate = new Date(2026, 11, 2, h, 30, 0);
+  const lit = resolveClassroomLighting(DEFAULT_SUNLIGHT_CONFIG, sampleDate);
+  assert.equal(lit.hourBucket, h);
+  assert.ok(lit.effectiveIntensity >= SUNLIGHT_BOUNDS.intensityMin);
+  assert.ok(lit.effectiveIntensity <= SUNLIGHT_BOUNDS.intensityMax);
+  for (const coord of [...lit.sunPosition, ...lit.sunDirection]) {
+    assert.ok(Number.isFinite(coord), `Non-finite solar coordinate at hour ${h}`);
+  }
+}
+const middayLit = resolveClassroomLighting(
+  DEFAULT_SUNLIGHT_CONFIG,
+  new Date(2026, 11, 2, 12, 0, 0),
+);
+const nightLit = resolveClassroomLighting(
+  DEFAULT_SUNLIGHT_CONFIG,
+  new Date(2026, 11, 2, 23, 0, 0),
+);
+assert.ok(middayLit.effectiveIntensity > nightLit.effectiveIntensity * 4);
+assert.ok(nightLit.indoorLampIntensity > middayLit.indoorLampIntensity * 2);
+
+const nextHourDelay = msUntilNextHour(new Date(2026, 11, 2, 13, 45, 0));
+assert.ok(nextHourDelay > 0 && nextHourDelay <= 3_600_000);
+
 console.log(
-  `Classroom 3D sim Gate 3 passed (10,000 steps, 20 agents + roamer): mean=${meanStepMs.toFixed(4)} ms/step, arena=${sim.arenaBytes} bytes`,
+  `Classroom 3D sim Gate 3 passed (10,000 steps, 20 agents + roamer + 24h sunlight): mean=${meanStepMs.toFixed(4)} ms/step, arena=${sim.arenaBytes} bytes`,
 );
