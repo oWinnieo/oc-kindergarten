@@ -769,53 +769,55 @@ export default function FamilyDashboard() {
                     </div>
                   </div>
 
-                  <div className="familyBehaviorControl" aria-label={`${agent.displayName}的行为`}>
-                    {ACTIONS.map((action) => (
-                      <button
-                        className={lastActions[agent.agentId] === action.id ? 'isSelected' : ''}
-                        type="button"
-                        key={action.id}
-                        disabled={suspended || busyKey !== null}
-                        onClick={() => void issueAction(enrollment, action.id)}
-                        title={`前往${action.location}`}
-                      >
-                        {action.label}
-                      </button>
-                    ))}
-                  </div>
+                  <div className="familyAgentActions">
+                    <div className="familyBehaviorControl" aria-label={`${agent.displayName}的行为`}>
+                      {ACTIONS.map((action) => (
+                        <button
+                          className={lastActions[agent.agentId] === action.id ? 'isSelected' : ''}
+                          type="button"
+                          key={action.id}
+                          disabled={suspended || busyKey !== null}
+                          onClick={() => void issueAction(enrollment, action.id)}
+                          title={`前往${action.location}`}
+                        >
+                          {action.label}
+                        </button>
+                      ))}
+                    </div>
 
-                  <div className="familyAgentLifecycle">
-                    <button
-                      className="parentSecondaryAction"
-                      type="button"
-                      disabled={busyKey !== null}
-                      aria-expanded={editing}
-                      aria-controls={`agent-profile-${enrollment.id}`}
-                      onClick={() => toggleProfileEditor(enrollment)}
-                    >
-                      {editing ? '收起编辑' : '编辑资料'}
-                    </button>
-                    <button
-                      className="parentSecondaryAction"
-                      type="button"
-                      disabled={busyKey !== null}
-                      onClick={() =>
-                        void changeLifecycle(
-                          enrollment,
-                          suspended ? 'resume' : 'suspend',
-                        )
-                      }
-                    >
-                      {suspended ? '恢复入园' : '暂时出园'}
-                    </button>
-                    <button
-                      className="familyArchiveAction"
-                      type="button"
-                      disabled={busyKey !== null}
-                      onClick={() => void changeLifecycle(enrollment, 'archive')}
-                    >
-                      归档
-                    </button>
+                    <div className="familyAgentLifecycle">
+                      <button
+                        className="parentSecondaryAction"
+                        type="button"
+                        disabled={busyKey !== null}
+                        aria-expanded={editing}
+                        aria-controls={`agent-profile-${enrollment.id}`}
+                        onClick={() => toggleProfileEditor(enrollment)}
+                      >
+                        {editing ? '收起编辑' : '编辑资料'}
+                      </button>
+                      <button
+                        className="parentSecondaryAction"
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          void changeLifecycle(
+                            enrollment,
+                            suspended ? 'resume' : 'suspend',
+                          )
+                        }
+                      >
+                        {suspended ? '恢复入园' : '暂时出园'}
+                      </button>
+                      <button
+                        className="familyArchiveAction"
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void changeLifecycle(enrollment, 'archive')}
+                      >
+                        归档
+                      </button>
+                    </div>
                   </div>
 
                   <AgentActivityTimeline

@@ -1342,7 +1342,7 @@ button:focus-visible {
   border-radius: 8px;
   padding: 18px;
   display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.25fr) auto;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.25fr);
   align-items: center;
   gap: 20px;
   background: rgba(255, 255, 255, 0.82);
@@ -1387,14 +1387,20 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.familyBehaviorControl {
+.familyAgentActions,
+.familyBehaviorControl,
+.familyAgentLifecycle {
   display: grid;
-  grid-template-columns: repeat(3, minmax(72px, 1fr));
   gap: 6px;
 }
 
+.familyBehaviorControl,
+.familyAgentLifecycle {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .familyBehaviorControl button {
-  height: 38px;
+  min-height: 38px;
   border: 1px solid rgba(23, 50, 74, 0.16);
   border-radius: 6px;
   background: #fff;
@@ -1417,12 +1423,6 @@ button:focus-visible {
   opacity: 0.48;
 }
 
-.familyAgentLifecycle {
-  width: 104px;
-  display: grid;
-  gap: 7px;
-}
-
 .familyAgentLifecycle .parentSecondaryAction {
   width: 100%;
   min-height: 38px;
@@ -1434,7 +1434,7 @@ button:focus-visible {
 }
 
 .familyArchiveAction {
-  min-height: 32px;
+  min-height: 38px;
   border: 0;
   padding: 4px 8px;
   background: transparent;
@@ -2440,15 +2440,6 @@ button:focus-visible {
 
   .familyParentEditActions > button {
     flex: 1;
-  }
-
-  .familyBehaviorControl {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .familyAgentLifecycle {
-    width: 100%;
-    grid-template-columns: 1fr;
   }
 
   .familyAgentEditForm {
