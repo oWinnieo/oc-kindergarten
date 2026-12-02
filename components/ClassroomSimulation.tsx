@@ -164,6 +164,20 @@ import {
 const FRAME_SIZE = { width: 48, height: 64 } as const;
 const MOVE_FRAME_MS = 125;
 const MOVE_SPEED_PX_PER_SECOND = 70;
+const ROAM_2D_SPEED_PX_PER_SECOND = 86;
+const ROAM_2D_SPAWN: Point = { x: 256, y: 168 };
+const ROAM_2D_VARIANTS: readonly CharacterId[] = [
+  'rabbit',
+  'boy',
+  'girl',
+  'genderless',
+];
+const ROAM_2D_VARIANT_LABELS: Record<CharacterId, string> = {
+  boy: '男孩',
+  girl: '女孩',
+  genderless: '无性别',
+  rabbit: '小兔子',
+};
 const DOOR_POSITION = { x: 296, y: 0 } as const;
 const DOOR_TRANSITION_MS = 360;
 const DOOR_OPEN_HOLD_MS = 1500;
@@ -351,6 +365,30 @@ interface EventStatusView {
   sequence: number;
   agentId: string;
   detail: string;
+}
+
+interface Roamer2DState {
+  active: boolean;
+  x: number;
+  y: number;
+  direction: Direction;
+  moving: boolean;
+  variant: CharacterId;
+  action: AgentTaskState;
+}
+
+function isRoam2DPointWalkable(x: number, y: number): boolean {
+  if (x < 18 || x > WORLD_SIZE.width - 18 || y < 72 || y > WORLD_SIZE.height - 6) {
+    return false;
+  }
+  const [col, row] = pointToTile({ x, y });
+  return (
+    row >= 0 &&
+    row < WALKABILITY.length &&
+    col >= 0 &&
+    col < WALKABILITY[0].length &&
+    WALKABILITY[row][col] === 1
+  );
 }
 
 interface AgentNameTagLayout {
@@ -914,6 +952,25 @@ export default function ClassroomSimulation({
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<SceneViewMode>('2d');
+  const [roam2DActive, setRoam2DActive] = useState(false);
+  const [roam2DVariant, setRoam2DVariant] = useState<CharacterId>('rabbit');
+  const [roam2DAction, setRoam2DAction] = useState<AgentTaskState>('idle');
+  const roam2DRef = useRef<Roamer2DState>({
+    active: false,
+    x: ROAM_2D_SPAWN.x,
+    y: ROAM_2D_SPAWN.y,
+    direction: 'down',
+    moving: false,
+    variant: 'rabbit',
+    action: 'idle',
+  });
+  const roam2DKeysRef = useRef({
+    w: false,
+    a: false,
+    s: false,
+    d: false,
+  });
+  const roam2DTouchRef = useRef({ moveX: 0, moveY: 0 });
 
   useEffect(() => {
     try {
@@ -934,12 +991,146 @@ export default function ClassroomSimulation({
 
   const handleViewModeChange = useCallback((nextMode: SceneViewMode) => {
     setViewMode(nextMode);
+    if (nextMode !== '2d') {
+      roam2DRef.current.active = false;
+      roam2DRef.current.moving = false;
+      roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+      roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+      setRoam2DActive(false);
+    }
     try {
       window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
     } catch {
       // Ignore storage quota / privacy errors.
     }
   }, []);
+
+  const handleToggleRoam2D = useCallback(() => {
+    setRoam2DActive((current) => {
+      const next = !current;
+      roam2DRef.current.active = next;
+      roam2DRef.current.moving = false;
+      roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+      roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+      if (next) {
+        roam2DRef.current.x = ROAM_2D_SPAWN.x;
+        roam2DRef.current.y = ROAM_2D_SPAWN.y;
+        roam2DRef.current.direction = 'down';
+      }
+      return next;
+    });
+  }, []);
+
+  const handleCycleRoam2DVariant = useCallback(() => {
+    setRoam2DVariant((current) => {
+      const idx = ROAM_2D_VARIANTS.indexOf(current);
+      const next = ROAM_2D_VARIANTS[(idx + 1) % ROAM_2D_VARIANTS.length];
+      roam2DRef.current.variant = next;
+      return next;
+    });
+  }, []);
+
+  const handleCycleRoam2DAction = useCallback(() => {
+    setRoam2DAction((current) => {
+      const idx = AGENT_TASK_STATES.indexOf(current);
+      const next = AGENT_TASK_STATES[(idx + 1) % AGENT_TASK_STATES.length];
+      roam2DRef.current.action = next;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    roam2DRef.current.variant = roam2DVariant;
+  }, [roam2DVariant]);
+
+  useEffect(() => {
+    roam2DRef.current.action = roam2DAction;
+  }, [roam2DAction]);
+
+  useEffect(() => {
+    if (viewMode !== '2d' || !roam2DActive) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (event.code === 'Escape') {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+        roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+        roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+        setRoam2DActive(false);
+        return;
+      }
+
+      let handled = true;
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          roam2DKeysRef.current.w = true;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          roam2DKeysRef.current.s = true;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          roam2DKeysRef.current.a = true;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          roam2DKeysRef.current.d = true;
+          break;
+        default:
+          handled = false;
+      }
+      if (handled) event.preventDefault();
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          roam2DKeysRef.current.w = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          roam2DKeysRef.current.s = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          roam2DKeysRef.current.a = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          roam2DKeysRef.current.d = false;
+          break;
+        default:
+          break;
+      }
+    };
+
+    const onBlur = () => {
+      roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+      roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [roam2DActive, viewMode]);
 
   const handleFallbackTo2D = useCallback((reason: string) => {
     setViewMode('2d');
@@ -1839,6 +2030,35 @@ export default function ClassroomSimulation({
         }
       }
 
+      if (roam2DRef.current.active) {
+        const moveX =
+          (roam2DKeysRef.current.d ? 1 : 0) -
+          (roam2DKeysRef.current.a ? 1 : 0) +
+          roam2DTouchRef.current.moveX;
+        const moveY =
+          (roam2DKeysRef.current.s ? 1 : 0) -
+          (roam2DKeysRef.current.w ? 1 : 0) +
+          roam2DTouchRef.current.moveY;
+        const len = Math.hypot(moveX, moveY);
+        if (len > 0.01) {
+          const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds;
+          const dx = (moveX / len) * step;
+          const dy = (moveY / len) * step;
+          roam2DRef.current.direction = directionFromDelta(dx, dy);
+          roam2DRef.current.moving = true;
+          const nextX = roam2DRef.current.x + dx;
+          const nextY = roam2DRef.current.y + dy;
+          if (isRoam2DPointWalkable(nextX, roam2DRef.current.y)) {
+            roam2DRef.current.x = nextX;
+          }
+          if (isRoam2DPointWalkable(roam2DRef.current.x, nextY)) {
+            roam2DRef.current.y = nextY;
+          }
+        } else {
+          roam2DRef.current.moving = false;
+        }
+      }
+
       if (time - previousUiUpdate > 160) {
         setAgentViews(toAgentViews(agentsRef.current));
         previousUiUpdate = time;
@@ -1984,6 +2204,62 @@ export default function ClassroomSimulation({
         });
       });
 
+      if (roam2DRef.current.active) {
+        const roamer = roam2DRef.current;
+        const assets = CHARACTER_ASSETS.classic[roamer.variant];
+        renderables.push({
+          sortY: roamer.y,
+          stableOrder: 999,
+          draw: () => {
+            context.save();
+            context.strokeStyle = 'rgba(41, 125, 182, 0.82)';
+            context.fillStyle = 'rgba(41, 125, 182, 0.16)';
+            context.lineWidth = 1.5;
+            context.beginPath();
+            context.ellipse(
+              Math.round(roamer.x),
+              Math.round(roamer.y - 3),
+              11,
+              4.5,
+              0,
+              0,
+              Math.PI * 2,
+            );
+            context.fill();
+            context.stroke();
+            context.restore();
+
+            const duration = roamer.moving
+              ? MOVE_FRAME_MS
+              : STATE_FRAME_MS[roamer.action];
+            const frame = Math.floor(time / duration) % 4;
+            const directionRow = roamer.moving
+              ? DIRECTION_ORDER.indexOf(roamer.direction)
+              : 0;
+            const rawSource = images[
+              roamer.moving
+                ? assets.movingImage
+                : assets.stateImages[roamer.action]
+            ];
+            const source =
+              roamer.variant === 'rabbit'
+                ? recolorRabbitSpriteSheet(rawSource, 'classic')
+                : rawSource;
+            context.drawImage(
+              source,
+              frame * FRAME_SIZE.width,
+              directionRow * FRAME_SIZE.height,
+              FRAME_SIZE.width,
+              FRAME_SIZE.height,
+              Math.round(roamer.x - 24),
+              Math.round(roamer.y - 64),
+              FRAME_SIZE.width,
+              FRAME_SIZE.height,
+            );
+          },
+        });
+      }
+
       renderables
         .sort((first, second) =>
           first.sortY === second.sortY
@@ -1999,6 +2275,16 @@ export default function ClassroomSimulation({
         selectedAgentIdRef.current,
       );
       for (const { agent } of nameTagLayers) drawAgentNameTag(context, agent);
+      if (roam2DRef.current.active) {
+        const roamer = roam2DRef.current;
+        const roamerTagProxy = {
+          x: roamer.x,
+          y: roamer.y,
+          name: `访客 · ${ROAM_2D_VARIANT_LABELS[roamer.variant]}`,
+          color: '#297db6',
+        } as RuntimeAgent;
+        drawAgentNameTag(context, roamerTagProxy);
+      }
 
       animationFrame = window.requestAnimationFrame(render);
     };
@@ -2406,6 +2692,100 @@ export default function ClassroomSimulation({
                   ];
                 })}
               </div>
+              {ready && (
+                <div className="classroom3DHud" aria-label="2D 教室漫游控制栏">
+                  <button
+                    type="button"
+                    className={`classroom3DHudButton ${roam2DActive ? 'isActive' : ''}`}
+                    onClick={handleToggleRoam2D}
+                  >
+                    {roam2DActive ? '退出漫游 (Esc)' : '逛一逛教室 (WASD)'}
+                  </button>
+                  {roam2DActive && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleCycleRoam2DVariant}
+                        title="切换 2D 访客角色造型"
+                      >
+                        换造型：{ROAM_2D_VARIANT_LABELS[roam2DVariant]}
+                      </button>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleCycleRoam2DAction}
+                        title="切换停下时播放的 2D 动作帧"
+                      >
+                        动作：{STATE_CONFIG[roam2DAction].label}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              {ready && roam2DActive && (
+                <div className="classroom3DRoamHint" role="status">
+                  <span>W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出</span>
+                  <div className="classroom3DTouchPad" aria-label="2D 移动端漫游控制">
+                    <button
+                      type="button"
+                      onPointerDown={() => {
+                        roam2DTouchRef.current.moveY = -1;
+                      }}
+                      onPointerUp={() => {
+                        roam2DTouchRef.current.moveY = 0;
+                      }}
+                      onPointerLeave={() => {
+                        roam2DTouchRef.current.moveY = 0;
+                      }}
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={() => {
+                        roam2DTouchRef.current.moveX = -1;
+                      }}
+                      onPointerUp={() => {
+                        roam2DTouchRef.current.moveX = 0;
+                      }}
+                      onPointerLeave={() => {
+                        roam2DTouchRef.current.moveX = 0;
+                      }}
+                    >
+                      ←
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={() => {
+                        roam2DTouchRef.current.moveY = 1;
+                      }}
+                      onPointerUp={() => {
+                        roam2DTouchRef.current.moveY = 0;
+                      }}
+                      onPointerLeave={() => {
+                        roam2DTouchRef.current.moveY = 0;
+                      }}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={() => {
+                        roam2DTouchRef.current.moveX = 1;
+                      }}
+                      onPointerUp={() => {
+                        roam2DTouchRef.current.moveX = 0;
+                      }}
+                      onPointerLeave={() => {
+                        roam2DTouchRef.current.moveX = 0;
+                      }}
+                    >
+                      →
+                    </button>
+                  </div>
+                </div>
+              )}
               {!ready && !loadError && (
                 <div className="sceneLoading">正在载入运行时资源…</div>
               )}
