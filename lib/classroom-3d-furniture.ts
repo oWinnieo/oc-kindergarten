@@ -171,10 +171,10 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     map: woodPbr.map,
     roughnessMap: woodPbr.roughnessMap,
     bumpMap: woodPbr.bumpMap,
-    bumpScale: 0.012,
-    roughness: 0.82,
-    metalness: 0.03,
-    envMapIntensity: 0.95,
+    bumpScale: 0.014,
+    roughness: 0.6,
+    metalness: 0.04,
+    envMapIntensity: 1.08,
   });
   const tileWallMat = new THREE.MeshStandardMaterial({
     map: wallTilePbr.map,
@@ -764,13 +764,13 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   //    plus birch sill, potted plants, outdoor courtyard garden & sunbeams
   // =========================================================================
   const rightWallCenterX = CLASSROOM_3D_ROOM.floorMaxX + wallThick / 2;
-  const winMinZ = -0.35;
-  const winMaxZ = 1.75;
-  const winW = winMaxZ - winMinZ; // 2.10 m
-  const winCenterZ = (winMinZ + winMaxZ) / 2; // +0.70 m
-  const winMinY = 0.6;
-  const winMaxY = 2.32;
-  const winH = winMaxY - winMinY; // 1.72 m
+  const winMinZ = -0.44;
+  const winMaxZ = 1.88;
+  const winW = winMaxZ - winMinZ; // 2.32 m
+  const winCenterZ = (winMinZ + winMaxZ) / 2; // +0.72 m
+  const winMinY = 0.56;
+  const winMaxY = 2.36;
+  const winH = winMaxY - winMinY; // 1.80 m
   const winCenterY = (winMinY + winMaxY) / 2;
 
   const backPierMinZ = CLASSROOM_3D_ROOM.backWallZ - wallThick;

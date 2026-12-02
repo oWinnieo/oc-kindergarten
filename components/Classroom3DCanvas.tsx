@@ -834,7 +834,7 @@ export default function Classroom3DCanvas({
     scene.add(readingCornerLight);
 
     // Warm sunlight bounce off the right birch window sill into the room
-    const windowBounceLight = new THREE.PointLight(0xffe6b8, 0.58, 5.2, 1.8);
+    const windowBounceLight = new THREE.PointLight(0xffe4ad, 1.8, 7.8, 1.5);
     windowBounceLight.position.set(3.35, 1.25, 0.72);
     scene.add(windowBounceLight);
 

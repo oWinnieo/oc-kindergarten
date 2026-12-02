@@ -57,8 +57,8 @@ export const SUNLIGHT_CHANGE_EVENT = 'oc-kindergarten:3d-sunlight-change';
 
 export const SUNLIGHT_BOUNDS = {
   intensityMin: 0.2,
-  intensityMax: 3.2,
-  intensityStep: 0.05,
+  intensityMax: 5.0,
+  intensityStep: 0.1,
   azimuthMin: 0,
   azimuthMax: 360,
   azimuthStep: 5,
@@ -69,16 +69,16 @@ export const SUNLIGHT_BOUNDS = {
 
 export const DEFAULT_SUNLIGHT_CONFIG: ClassroomSunlightConfig = {
   mode: 'auto',
-  intensity: 2.18,
+  intensity: 3.4,
   azimuthDeg: 15,
-  elevationDeg: 34,
+  elevationDeg: 32,
 };
 
 export const SUNLIGHT_PRESETS: readonly SunlightPreset[] = [
-  { id: 'morning', label: '清晨斜阳', intensity: 1.55, azimuthDeg: 350, elevationDeg: 22 },
-  { id: 'afternoon', label: '午后暖阳', intensity: 2.18, azimuthDeg: 15, elevationDeg: 34 },
-  { id: 'sunset', label: '黄昏金光', intensity: 1.25, azimuthDeg: 55, elevationDeg: 16 },
-  { id: 'night', label: '夜间暖灯', intensity: 0.35, azimuthDeg: 25, elevationDeg: 46 },
+  { id: 'morning', label: '清晨斜阳', intensity: 2.6, azimuthDeg: 350, elevationDeg: 22 },
+  { id: 'afternoon', label: '午后暖阳', intensity: 3.4, azimuthDeg: 15, elevationDeg: 32 },
+  { id: 'sunset', label: '黄昏金光', intensity: 2.4, azimuthDeg: 45, elevationDeg: 16 },
+  { id: 'night', label: '夜间暖灯', intensity: 0.45, azimuthDeg: 25, elevationDeg: 46 },
 ] as const;
 
 const SUN_ORBIT_RADIUS = 9.4;
@@ -194,30 +194,43 @@ interface HourlySolarProfile {
  * Smoothly transitions from sunrise through bright midday, warm golden afternoon,
  * amber sunset, and cozy night-lamp moonlight so the classroom stays vivid 24/7.
  */
+function computePhysicalSunPower(sliderIntensity: number, elevationDeg: number): number {
+  const elRad = (clamp(elevationDeg, SUNLIGHT_BOUNDS.elevationMin, SUNLIGHT_BOUNDS.elevationMax) * Math.PI) / 180;
+  // Compensate gently for low-elevation grazing angle so sunrise/sunset rays still blaze vividly
+  const grazingBoost = clamp(0.62 / Math.max(0.28, Math.sin(elRad)), 1.0, 1.48);
+  const basePower = Math.pow(Math.max(0.2, sliderIntensity), 1.22) * 1.85;
+  return Math.round(clamp(basePower * grazingBoost, 0.45, 16.5) * 100) / 100;
+}
+
+/**
+ * Hourly lighting lookup table keyed by computer local hour (0..23).
+ * Calibrated for Three.js physically-based 1/PI diffuse + AgX tone mapping
+ * so daytime sunlight pools blaze warmly and brightly across the classroom.
+ */
 function getHourlySolarProfile(hour: number): HourlySolarProfile {
   const h = ((Math.floor(hour) % 24) + 24) % 24;
 
-  // 00:00 - 04:00: Deep cozy night (moonlight + warm classroom lamps)
+  // 00:00 - 04:00: Cozy night (moonlight + warm classroom lamps)
   if (h <= 4) {
     return {
       periodLabel: '深夜暖灯',
-      intensity: 0.36,
+      intensity: 0.45,
       azimuthDeg: 18 + h * 4,
       elevationDeg: 44,
-      sunColorHex: 0xa4c8f6,
-      hemiSkyHex: 0x5c7ca8,
-      hemiGroundHex: 0xdcb482,
-      hemiIntensity: 0.56,
-      fillColorHex: 0x89aed8,
-      fillIntensity: 0.24,
-      envIntensity: 0.3,
-      indoorLampIntensity: 1.52,
-      windowBounceIntensity: 0.22,
-      pendantEmissiveIntensity: 1.85,
-      courtyardEmissiveIntensity: 0.14,
-      skyBgHex: 0x263a56,
-      fogHex: 0x2a405d,
-      exposure: 1.0,
+      sunColorHex: 0xaad0ff,
+      hemiSkyHex: 0x6c8db8,
+      hemiGroundHex: 0xe3ba84,
+      hemiIntensity: 0.66,
+      fillColorHex: 0x94bae6,
+      fillIntensity: 0.28,
+      envIntensity: 0.34,
+      indoorLampIntensity: 1.72,
+      windowBounceIntensity: 0.35,
+      pendantEmissiveIntensity: 1.95,
+      courtyardEmissiveIntensity: 0.16,
+      skyBgHex: 0x2a405e,
+      fogHex: 0x2f4666,
+      exposure: 1.08,
     };
   }
 
@@ -225,148 +238,148 @@ function getHourlySolarProfile(hour: number): HourlySolarProfile {
   if (h === 5) {
     return {
       periodLabel: '黎明微光',
-      intensity: 0.62,
+      intensity: 1.0,
       azimuthDeg: 344,
-      elevationDeg: 14,
-      sunColorHex: 0xffcfa0,
-      hemiSkyHex: 0x99bfe8,
-      hemiGroundHex: 0xe6be8a,
-      hemiIntensity: 0.66,
-      fillColorHex: 0xa7ccf2,
+      elevationDeg: 15,
+      sunColorHex: 0xffd29e,
+      hemiSkyHex: 0xa7cdf2,
+      hemiGroundHex: 0xebc28c,
+      hemiIntensity: 0.72,
+      fillColorHex: 0xb0d4f7,
       fillIntensity: 0.28,
-      envIntensity: 0.35,
-      indoorLampIntensity: 1.15,
-      windowBounceIntensity: 0.32,
-      pendantEmissiveIntensity: 1.55,
-      courtyardEmissiveIntensity: 0.24,
-      skyBgHex: 0x7da4cc,
-      fogHex: 0x8cb1d6,
-      exposure: 1.03,
+      envIntensity: 0.38,
+      indoorLampIntensity: 1.25,
+      windowBounceIntensity: 0.75,
+      pendantEmissiveIntensity: 1.6,
+      courtyardEmissiveIntensity: 0.3,
+      skyBgHex: 0x89b1d8,
+      fogHex: 0x96bce0,
+      exposure: 1.12,
     };
   }
 
-  // 06:00 - 07:00: Warm sunrise streaming low through right window
+  // 06:00 - 07:00: Luminous warm sunrise streaming through right window
   if (h === 6 || h === 7) {
-    const t = h - 6; // 0 or 1
+    const t = h - 6;
     return {
       periodLabel: '清晨日出',
-      intensity: 1.08 + t * 0.38,
+      intensity: 1.85 + t * 0.65,
       azimuthDeg: 348 + t * 8,
-      elevationDeg: 16 + t * 7,
-      sunColorHex: t === 0 ? 0xffd5a2 : 0xffe4bc,
-      hemiSkyHex: 0xc2e0fb,
-      hemiGroundHex: 0xf1c78f,
-      hemiIntensity: 0.74 + t * 0.06,
-      fillColorHex: 0xc2e0fc,
-      fillIntensity: 0.3,
-      envIntensity: 0.39,
-      indoorLampIntensity: 0.9 - t * 0.18,
-      windowBounceIntensity: 0.44 + t * 0.1,
+      elevationDeg: 18 + t * 6,
+      sunColorHex: t === 0 ? 0xffd394 : 0xffe2ad,
+      hemiSkyHex: 0xc2e2fc,
+      hemiGroundHex: 0xf1c78c,
+      hemiIntensity: 0.76 + t * 0.04,
+      fillColorHex: 0xc0dffb,
+      fillIntensity: 0.24,
+      envIntensity: 0.4,
+      indoorLampIntensity: 0.92 - t * 0.18,
+      windowBounceIntensity: 1.25 + t * 0.35,
       pendantEmissiveIntensity: 1.35 - t * 0.15,
-      courtyardEmissiveIntensity: 0.34 + t * 0.06,
-      skyBgHex: t === 0 ? 0xc8e0f5 : 0xd6eaf9,
-      fogHex: t === 0 ? 0xd2e5f7 : 0xdcedfa,
-      exposure: 1.05,
+      courtyardEmissiveIntensity: 0.48 + t * 0.08,
+      skyBgHex: t === 0 ? 0xcde4f7 : 0xd9eefc,
+      fogHex: t === 0 ? 0xd6e9f9 : 0xe0f2fd,
+      exposure: 1.15 + t * 0.03,
     };
   }
 
-  // 08:00 - 10:00: Fresh bright morning sunlight
+  // 08:00 - 10:00: Bright crisp morning sunshine
   if (h >= 8 && h <= 10) {
-    const t = (h - 8) / 2; // 0..1
+    const t = (h - 8) / 2;
     return {
       periodLabel: '上午晴光',
-      intensity: 1.88 + t * 0.44,
-      azimuthDeg: Math.round(2 + t * 18),
-      elevationDeg: Math.round(24 + t * 14),
-      sunColorHex: 0xffe6b4,
-      hemiSkyHex: 0x99c6f0,
-      hemiGroundHex: 0xb28550,
-      hemiIntensity: 0.44 + t * 0.04,
-      fillColorHex: 0xa6d0f8,
-      fillIntensity: 0.16,
-      envIntensity: 0.32,
-      indoorLampIntensity: 0.58 - t * 0.12,
-      windowBounceIntensity: 0.52 + t * 0.08,
-      pendantEmissiveIntensity: 1.05,
-      courtyardEmissiveIntensity: 0.48,
-      skyBgHex: 0xd7ebfa,
-      fogHex: 0xe0f0fc,
-      exposure: 1.04,
+      intensity: 2.8 + t * 0.75,
+      azimuthDeg: Math.round(4 + t * 18),
+      elevationDeg: Math.round(25 + t * 13),
+      sunColorHex: 0xffe8b8,
+      hemiSkyHex: 0xc2e3fc,
+      hemiGroundHex: 0xeec58a,
+      hemiIntensity: 0.8 + t * 0.06,
+      fillColorHex: 0xc2e2fc,
+      fillIntensity: 0.22,
+      envIntensity: 0.42,
+      indoorLampIntensity: 0.68 - t * 0.12,
+      windowBounceIntensity: 1.75 + t * 0.35,
+      pendantEmissiveIntensity: 1.1,
+      courtyardEmissiveIntensity: 0.6,
+      skyBgHex: 0xd9eefc,
+      fogHex: 0xe3f3fe,
+      exposure: 1.19 + t * 0.04,
     };
   }
 
-  // 11:00 - 13:00: High luminous midday sun (angled to pour deeply across floor)
+  // 11:00 - 13:00: Radiant high midday sunshine
   if (h >= 11 && h <= 13) {
-    const t = (h - 11) / 2; // 0..1
+    const t = (h - 11) / 2;
     return {
       periodLabel: '正午明光',
-      intensity: 2.48 + (h === 12 ? 0.16 : 0.06),
-      azimuthDeg: Math.round(24 + t * 20),
-      elevationDeg: h === 12 ? 46 : 42,
-      sunColorHex: 0xfff2d2,
-      hemiSkyHex: 0x9ecbf5,
-      hemiGroundHex: 0xb88b55,
-      hemiIntensity: 0.46,
-      fillColorHex: 0xabd4fa,
-      fillIntensity: 0.16,
-      envIntensity: 0.34,
-      indoorLampIntensity: 0.42,
-      windowBounceIntensity: 0.58,
-      pendantEmissiveIntensity: 0.92,
-      courtyardEmissiveIntensity: 0.54,
-      skyBgHex: 0xd2ecfc,
-      fogHex: 0xdef2fe,
-      exposure: 1.05,
+      intensity: 3.75 + (h === 12 ? 0.25 : 0.1),
+      azimuthDeg: Math.round(22 + t * 18),
+      elevationDeg: h === 12 ? 44 : 40,
+      sunColorHex: 0xfff3d4,
+      hemiSkyHex: 0xcbe8ff,
+      hemiGroundHex: 0xf2cb90,
+      hemiIntensity: 0.88,
+      fillColorHex: 0xc8e6ff,
+      fillIntensity: 0.24,
+      envIntensity: 0.46,
+      indoorLampIntensity: 0.52,
+      windowBounceIntensity: 2.25,
+      pendantEmissiveIntensity: 0.95,
+      courtyardEmissiveIntensity: 0.68,
+      skyBgHex: 0xd6effe,
+      fogHex: 0xe2f5ff,
+      exposure: 1.24,
     };
   }
 
-  // 14:00 - 16:00: Warm golden afternoon sun
+  // 14:00 - 16:00: Bright warm golden afternoon sunshine
   if (h >= 14 && h <= 16) {
-    const t = (h - 14) / 2; // 0..1
+    const t = (h - 14) / 2;
     return {
       periodLabel: '午后暖阳',
-      intensity: 2.38 - t * 0.38,
+      intensity: 3.55 - t * 0.65,
       azimuthDeg: Math.round(12 + t * 24),
-      elevationDeg: Math.round(34 - t * 12),
-      sunColorHex: t > 0.6 ? 0xffcf88 : 0xffdf9e,
-      hemiSkyHex: 0x92bfe8,
-      hemiGroundHex: 0xae7f4b,
-      hemiIntensity: 0.44 - t * 0.04,
-      fillColorHex: 0xa2ccf4,
-      fillIntensity: 0.16,
-      envIntensity: 0.32 - t * 0.02,
-      indoorLampIntensity: 0.62 + t * 0.22,
-      windowBounceIntensity: 0.56 - t * 0.08,
+      elevationDeg: Math.round(33 - t * 11),
+      sunColorHex: t > 0.6 ? 0xffd18a : 0xffe2a4,
+      hemiSkyHex: 0xc0e1fa,
+      hemiGroundHex: 0xedc286,
+      hemiIntensity: 0.82 - t * 0.06,
+      fillColorHex: 0xbedffa,
+      fillIntensity: 0.22,
+      envIntensity: 0.42 - t * 0.02,
+      indoorLampIntensity: 0.68 + t * 0.22,
+      windowBounceIntensity: 2.05 - t * 0.35,
       pendantEmissiveIntensity: 1.2 + t * 0.2,
-      courtyardEmissiveIntensity: 0.48 - t * 0.06,
-      skyBgHex: t > 0.6 ? 0xe6dfd6 : 0xd6eaf8,
-      fogHex: t > 0.6 ? 0xebe4dc : 0xe0f0fb,
-      exposure: 1.04,
+      courtyardEmissiveIntensity: 0.62 - t * 0.08,
+      skyBgHex: t > 0.6 ? 0xebe2d6 : 0xd8eefc,
+      fogHex: t > 0.6 ? 0xf0e7dc : 0xe3f3fe,
+      exposure: 1.22 - t * 0.03,
     };
   }
 
-  // 17:00 - 18:00: Amber sunset glow
+  // 17:00 - 18:00: Glowing amber sunset
   if (h === 17 || h === 18) {
-    const t = h - 17; // 0 or 1
+    const t = h - 17;
     return {
       periodLabel: '傍晚夕阳',
-      intensity: 1.48 - t * 0.56,
-      azimuthDeg: 52 + t * 14,
-      elevationDeg: 20 - t * 6,
-      sunColorHex: t === 0 ? 0xffcb94 : 0xffae74,
-      hemiSkyHex: t === 0 ? 0xbdd2ec : 0x8ea9cf,
-      hemiGroundHex: 0xebbb82,
-      hemiIntensity: 0.74 - t * 0.1,
-      fillColorHex: 0xb0c9ea,
-      fillIntensity: 0.28,
-      envIntensity: 0.38 - t * 0.05,
-      indoorLampIntensity: 1.02 + t * 0.28,
-      windowBounceIntensity: 0.44 - t * 0.14,
-      pendantEmissiveIntensity: 1.52 + t * 0.2,
-      courtyardEmissiveIntensity: 0.3 - t * 0.1,
-      skyBgHex: t === 0 ? 0xdfcdb8 : 0x8a89a6,
-      fogHex: t === 0 ? 0xe5d4c2 : 0x8d8ea8,
-      exposure: 1.05 - t * 0.03,
+      intensity: 2.45 - t * 0.85,
+      azimuthDeg: 44 + t * 14,
+      elevationDeg: 19 - t * 5,
+      sunColorHex: t === 0 ? 0xffc780 : 0xffaa68,
+      hemiSkyHex: t === 0 ? 0xc2d6f0 : 0x99b3d8,
+      hemiGroundHex: 0xebb97d,
+      hemiIntensity: 0.74 - t * 0.08,
+      fillColorHex: 0xb6cfee,
+      fillIntensity: 0.24,
+      envIntensity: 0.38 - t * 0.04,
+      indoorLampIntensity: 1.05 + t * 0.32,
+      windowBounceIntensity: 1.35 - t * 0.45,
+      pendantEmissiveIntensity: 1.55 + t * 0.22,
+      courtyardEmissiveIntensity: 0.42 - t * 0.14,
+      skyBgHex: t === 0 ? 0xe5d3be : 0x9594b0,
+      fogHex: t === 0 ? 0xebd9c6 : 0x9998b4,
+      exposure: 1.16 - t * 0.04,
     };
   }
 
@@ -374,23 +387,23 @@ function getHourlySolarProfile(hour: number): HourlySolarProfile {
   const late = h >= 21 ? 1 : 0;
   return {
     periodLabel: late ? '夜间暖灯' : '初夜微光',
-    intensity: late ? 0.38 : 0.5,
+    intensity: late ? 0.45 : 0.65,
     azimuthDeg: 24 + (h - 19) * 5,
     elevationDeg: 42 + late * 6,
-    sunColorHex: 0xa6caf5,
-    hemiSkyHex: late ? 0x5c7ca8 : 0x6f90bc,
-    hemiGroundHex: 0xdfb785,
-    hemiIntensity: late ? 0.56 : 0.62,
-    fillColorHex: 0x8bb0da,
-    fillIntensity: 0.25,
-    envIntensity: 0.31,
-    indoorLampIntensity: late ? 1.52 : 1.38,
-    windowBounceIntensity: 0.24,
-    pendantEmissiveIntensity: 1.82,
-    courtyardEmissiveIntensity: late ? 0.15 : 0.2,
-    skyBgHex: late ? 0x263a56 : 0x3a5172,
-    fogHex: late ? 0x2a405d : 0x40587a,
-    exposure: 1.01,
+    sunColorHex: 0xadd2fc,
+    hemiSkyHex: late ? 0x6c8db8 : 0x7e9fc8,
+    hemiGroundHex: 0xe3ba84,
+    hemiIntensity: late ? 0.66 : 0.7,
+    fillColorHex: 0x94bae6,
+    fillIntensity: 0.28,
+    envIntensity: 0.34,
+    indoorLampIntensity: late ? 1.72 : 1.55,
+    windowBounceIntensity: 0.38,
+    pendantEmissiveIntensity: 1.92,
+    courtyardEmissiveIntensity: late ? 0.16 : 0.24,
+    skyBgHex: late ? 0x2a405e : 0x415a7e,
+    fogHex: late ? 0x2f4666 : 0x476186,
+    exposure: 1.08,
   };
 }
 
@@ -431,8 +444,8 @@ function computeSunbeamOpacity(
   // cos(azRad) is 1.0 when sun is straight outside the right picture window (+X)
   const windowAlign = Math.max(0, Math.cos(azRad));
   const elevFactor = 1 - Math.abs(elevationDeg - 30) / 64;
-  const intensityFactor = clamp((intensity - 0.45) / 2.3, 0, 1.15);
-  return Math.round(clamp(windowAlign * Math.max(0.28, elevFactor) * intensityFactor * 0.34, 0, 0.36) * 1000) / 1000;
+  const intensityFactor = clamp((intensity - 0.5) / 3.2, 0, 1.25);
+  return Math.round(clamp(windowAlign * Math.max(0.3, elevFactor) * intensityFactor * 0.36, 0, 0.4) * 1000) / 1000;
 }
 
 export function resolveClassroomLighting(
@@ -454,7 +467,7 @@ export function resolveClassroomLighting(
       profile.elevationDeg,
     );
 
-    const sunPhysicalIntensity = Math.round(Math.pow(profile.intensity, 1.38) * 1.12 * 100) / 100;
+    const sunPhysicalIntensity = computePhysicalSunPower(profile.intensity, profile.elevationDeg);
     return {
       mode: 'auto',
       hourBucket,
@@ -492,38 +505,38 @@ export function resolveClassroomLighting(
   const { sunPosition, sunDirection } = sphericalSunVectors(azimuthDeg, elevationDeg);
 
   const isLowSun = elevationDeg <= 24;
-  const isDim = intensity <= 0.65;
-  const normStrength = clamp((intensity - 0.2) / 3.0, 0, 1);
-  // Strong physical directional power (up to ~5.6 at max slider) while keeping shaded room
-  // ambient restrained so sunlight pools & crisp shadows pop unmistakably under AgX
-  const sunPhysicalIntensity = Math.round(Math.pow(intensity, 1.38) * 1.12 * 100) / 100;
+  const isDim = intensity <= 0.75;
+  const normStrength = clamp((intensity - 0.2) / 4.8, 0, 1);
+  // Physically calibrated directional sun power (up to ~15-16.5 at max slider) so
+  // sunlit floorboards, window pools, and character highlights genuinely glow under AgX
+  const sunPhysicalIntensity = computePhysicalSunPower(intensity, elevationDeg);
   const sunColorHex = isDim
-    ? 0xadcdf5
+    ? 0xb0d3fa
     : isLowSun
-      ? 0xffc77e
+      ? 0xffcb82
       : elevationDeg >= 52
-        ? 0xfff0cc
-        : 0xffdf9e;
-  const hemiSkyHex = isDim ? 0x6282ad : isLowSun ? 0x9bbce0 : 0x96c4ee;
-  const hemiGroundHex = 0xae814d;
-  // Slightly lower ambient as sunlight intensifies to maximize realistic light-to-shadow contrast!
-  const hemiIntensity = clamp(0.54 - normStrength * 0.15, 0.38, 0.56);
-  const fillColorHex = isDim ? 0x89acd6 : 0xa5cff6;
-  const fillIntensity = clamp(0.22 - normStrength * 0.08, 0.14, 0.24);
-  const envIntensity = clamp(0.32 + normStrength * 0.04, 0.28, 0.38);
-  // Warm indoor lamps automatically brighten when sunlight is dimmed and recede in bright sun
-  const indoorLampIntensity = clamp(1.52 - intensity * 0.42, 0.36, 1.55);
+        ? 0xfff5d8
+        : 0xffe4a8;
+  const hemiSkyHex = isDim ? 0x6f90bc : isLowSun ? 0xc0daf5 : 0xc4e4fc;
+  const hemiGroundHex = 0xeec488;
+  // Bright airy daylight room ambient (0.68..0.88) while directional sun reaches 7..16 for strong contrast
+  const hemiIntensity = clamp(0.66 + normStrength * 0.22, 0.64, 0.9);
+  const fillColorHex = isDim ? 0x94bae6 : 0xc0e1fb;
+  const fillIntensity = clamp(0.24 - normStrength * 0.04, 0.18, 0.28);
+  const envIntensity = clamp(0.34 + normStrength * 0.14, 0.32, 0.5);
+  // Warm indoor lamps brighten when sunlight is dimmed and ease back in bright sunlight
+  const indoorLampIntensity = clamp(1.75 - normStrength * 1.25, 0.45, 1.75);
   const windowBounceIntensity = clamp(
-    0.2 + Math.max(0, Math.cos((azimuthDeg * Math.PI) / 180)) * intensity * 0.22,
-    0.18,
-    0.78,
+    0.35 + Math.max(0.15, Math.cos((azimuthDeg * Math.PI) / 180)) * normStrength * 2.55,
+    0.3,
+    2.9,
   );
-  const pendantEmissiveIntensity = clamp(1.85 - intensity * 0.3, 0.9, 1.85);
-  const courtyardEmissiveIntensity = clamp(0.16 + normStrength * 0.44, 0.16, 0.62);
+  const pendantEmissiveIntensity = clamp(1.92 - normStrength * 0.95, 0.92, 1.95);
+  const courtyardEmissiveIntensity = clamp(0.18 + normStrength * 0.62, 0.18, 0.82);
   const sunbeamOpacity = computeSunbeamOpacity(intensity, azimuthDeg, elevationDeg);
-  const skyBgHex = isDim ? 0x304766 : isLowSun ? 0xe5d4be : 0xd6eaf8;
-  const fogHex = isDim ? 0x364f70 : isLowSun ? 0xeadbc7 : 0xe0f0fb;
-  const exposure = clamp(1.0 + normStrength * 0.06, 1.0, 1.06);
+  const skyBgHex = isDim ? 0x2e4666 : isLowSun ? 0xe9d9c4 : 0xd8effd;
+  const fogHex = isDim ? 0x344e70 : isLowSun ? 0xeee0cd : 0xe3f4fe;
+  const exposure = clamp(1.08 + normStrength * 0.2, 1.08, 1.28);
 
   return {
     mode: 'custom',
@@ -532,9 +545,9 @@ export function resolveClassroomLighting(
       ? '自定义微光'
       : isLowSun
         ? '自定义低角暖阳'
-        : intensity >= 2.5
-          ? '自定义强光'
-          : '自定义日光',
+        : intensity >= 3.8
+          ? '自定义炽烈强光'
+          : '自定义明朗日光',
     directionLabel: describeAzimuthDirection(azimuthDeg),
     effectiveIntensity: intensity,
     effectiveAzimuthDeg: azimuthDeg,

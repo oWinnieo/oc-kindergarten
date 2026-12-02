@@ -407,7 +407,7 @@ export default function ClassroomSunlightControls({
                 </div>
                 <div>
                   <dt>阳光强度</dt>
-                  <dd>{resolved.effectiveIntensity.toFixed(2)} / 3.20</dd>
+                  <dd>{resolved.effectiveIntensity.toFixed(2)} / {SUNLIGHT_BOUNDS.intensityMax.toFixed(2)}</dd>
                 </div>
                 <div>
                   <dt>水平方向</dt>
