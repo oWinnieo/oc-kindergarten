@@ -96,6 +96,15 @@ export default function ClassroomSunlightControls({
     updateConfig({ mode });
   };
 
+  const isPresetActive = (preset: {
+    intensity: number;
+    azimuthDeg: number;
+    elevationDeg: number;
+  }) =>
+    Math.abs(config.intensity - preset.intensity) < 0.001 &&
+    config.azimuthDeg === preset.azimuthDeg &&
+    config.elevationDeg === preset.elevationDeg;
+
   // Compass preview math (SVG 128x128: +X right window = right, +Z front = bottom)
   const azRad = (resolved.effectiveAzimuthDeg * Math.PI) / 180;
   const orbitR = 44 - ((resolved.effectiveElevationDeg - 12) / 66) * 16;
@@ -219,22 +228,27 @@ export default function ClassroomSunlightControls({
             </label>
 
             <div className="sunlightPresets">
-              {SUNLIGHT_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() =>
-                    updateConfig({
-                      mode: 'custom',
-                      intensity: preset.intensity,
-                      azimuthDeg: preset.azimuthDeg,
-                      elevationDeg: preset.elevationDeg,
-                    })
-                  }
-                >
-                  {preset.label}
-                </button>
-              ))}
+              {SUNLIGHT_PRESETS.map((preset) => {
+                const active = isPresetActive(preset);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={active}
+                    className={active ? 'isSelected' : undefined}
+                    onClick={() =>
+                      updateConfig({
+                        mode: 'custom',
+                        intensity: preset.intensity,
+                        azimuthDeg: preset.azimuthDeg,
+                        elevationDeg: preset.elevationDeg,
+                      })
+                    }
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -437,22 +451,27 @@ export default function ClassroomSunlightControls({
               <div className="sunlightPresetRow">
                 <span>快捷场景：</span>
                 <div className="sunlightPresets">
-                  {SUNLIGHT_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() =>
-                        updateConfig({
-                          mode: 'custom',
-                          intensity: preset.intensity,
-                          azimuthDeg: preset.azimuthDeg,
-                          elevationDeg: preset.elevationDeg,
-                        })
-                      }
-                    >
-                      {preset.label}
-                    </button>
-                  ))}
+                  {SUNLIGHT_PRESETS.map((preset) => {
+                    const active = isPresetActive(preset);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={active}
+                        className={active ? 'isSelected' : undefined}
+                        onClick={() =>
+                          updateConfig({
+                            mode: 'custom',
+                            intensity: preset.intensity,
+                            azimuthDeg: preset.azimuthDeg,
+                            elevationDeg: preset.elevationDeg,
+                          })
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
                     onClick={() =>
