@@ -14,7 +14,6 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import AgentSpeechBubble from './AgentSpeechBubble';
-import ClassroomSunlightControls from './ClassroomSunlightControls';
 import type {
   AgentAppearancePreset,
   AgentCharacterVariant,
@@ -560,7 +559,6 @@ export default function Classroom3DCanvas({
   const [roamActive, setRoamActive] = useState(false);
   const [roamVariant, setRoamVariant] = useState<AgentCharacterVariant>('genderless');
   const [followSelected, setFollowSelected] = useState(false);
-  const [sunlightOpen, setSunlightOpen] = useState(false);
   const [sunlightConfig, setSunlightConfig] = useState<ClassroomSunlightConfig>(
     DEFAULT_SUNLIGHT_CONFIG,
   );
@@ -680,10 +678,6 @@ export default function Classroom3DCanvas({
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [sunlightConfig.mode]);
-
-  const handleToggleSunlightPopover = useCallback(() => {
-    setSunlightOpen((current) => !current);
-  }, []);
 
   const handleTogglePixelStyle = useCallback(() => {
     setPixelStyle((current) => !current);
@@ -1777,23 +1771,6 @@ export default function Classroom3DCanvas({
       </div>
 
       <div className="classroom3DHud" aria-label="3D 教室控制栏">
-        {sunlightOpen && (
-          <ClassroomSunlightControls
-            variant="compact"
-            onClose={() => setSunlightOpen(false)}
-          />
-        )}
-
-        <button
-          type="button"
-          className={`classroom3DHudButton ${sunlightOpen ? 'isActive' : ''}`}
-          onClick={handleToggleSunlightPopover}
-          aria-expanded={sunlightOpen}
-          title="切换 3D 教室阳光自动/自定义设置（与家庭页实时同步）"
-        >
-          {sunlightConfig.mode === 'auto' ? '☀ 阳光：自动' : '☀ 阳光：自定义'}
-        </button>
-
         <button
           type="button"
           className={`classroom3DHudButton ${pixelStyle ? 'isActive' : ''}`}

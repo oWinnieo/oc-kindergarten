@@ -2260,7 +2260,8 @@ button:focus-visible {
   .siteQuickLinks {
     right: 12px;
     left: 12px;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
   .parentEntryLink {
@@ -3006,7 +3007,7 @@ button:focus-visible {
 
 .canvasApp {
   min-height: 100dvh;
-  overflow-x: hidden;
+  overflow: hidden;
 }
 
 .canvasWorkspace {
@@ -4088,4 +4089,89 @@ button:focus-visible {
 
 .familySunlightSection.isClassroomInline .familySunlightCard {
   padding: 16px 18px;
+}
+
+/* Top-left collapsible 3D sunlight drawer on homepage */
+.siteSunlightToggle {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: inherit;
+}
+
+.siteSunlightToggle.isActive {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.siteSunlightToggle.isActive:hover {
+  background: var(--blue);
+  color: #fff;
+}
+
+.sunlightDrawerPanel {
+  position: fixed;
+  z-index: 42;
+  top: 58px;
+  left: 14px;
+  width: min(410px, calc(100vw - 28px));
+  max-height: calc(100dvh - 74px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 20px;
+  background: rgba(255, 253, 248, 0.96);
+  box-shadow: 0 20px 54px rgba(23, 50, 74, 0.22);
+  backdrop-filter: blur(14px);
+}
+
+.sunlightDrawerPanel .familySectionHeading {
+  margin-bottom: 12px;
+}
+
+.sunlightDrawerPanel .familySectionHeading h2 {
+  font-size: 17px;
+}
+
+.sunlightDrawerPanel .familySunlightCard {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 12px;
+  box-shadow: none;
+}
+
+.sunlightDrawerPanel .familySunlightVisual {
+  flex-direction: row;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 10px 12px;
+}
+
+.sunlightDrawerPanel .sunlightCompassSvg {
+  width: 92px;
+  height: 92px;
+}
+
+.sunlightDrawerPanel .familySunlightMeta {
+  justify-items: start;
+}
+
+.sunlightDrawerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sunlightDrawerLink {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--blue);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sunlightDrawerLink:hover {
+  text-decoration: underline;
 }

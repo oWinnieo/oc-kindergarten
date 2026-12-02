@@ -953,6 +953,7 @@ export default function ClassroomSimulation({
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<SceneViewMode>('2d');
+  const [sunlightPanelOpen, setSunlightPanelOpen] = useState(false);
   const [roam2DActive, setRoam2DActive] = useState(false);
   const [roam2DVariant, setRoam2DVariant] = useState<CharacterId>('rabbit');
   const [roam2DAction, setRoam2DAction] = useState<AgentTaskState>('idle');
@@ -992,6 +993,9 @@ export default function ClassroomSimulation({
 
   const handleViewModeChange = useCallback((nextMode: SceneViewMode) => {
     setViewMode(nextMode);
+    if (nextMode !== '3d') {
+      setSunlightPanelOpen(false);
+    }
     if (nextMode !== '2d') {
       roam2DRef.current.active = false;
       roam2DRef.current.moving = false;
@@ -2637,7 +2641,33 @@ export default function ClassroomSimulation({
   }, [agentViews, presenceTransition]);
 
   return (
-    <section className="canvasWorkspace" aria-label="OC Kindergarten 实时场景">
+    <>
+      <nav className="siteQuickLinks" aria-label="站点导航">
+        <a className="parentEntryLink" href="/family">
+          我的宝宝团
+        </a>
+        <a className="parentEntryLink" href="/beta-guide">
+          内测指南
+        </a>
+        {viewMode === '3d' ? (
+          <button
+            type="button"
+            className={`parentEntryLink siteSunlightToggle${sunlightPanelOpen ? ' isActive' : ''}`}
+            aria-expanded={sunlightPanelOpen}
+            aria-controls="classroom-sunlight-panel"
+            onClick={() => setSunlightPanelOpen((current) => !current)}
+          >
+            ☀ 3D 教室阳光设置
+          </button>
+        ) : null}
+      </nav>
+      {viewMode === '3d' && sunlightPanelOpen ? (
+        <ClassroomSunlightControls
+          variant="drawer"
+          onClose={() => setSunlightPanelOpen(false)}
+        />
+      ) : null}
+      <section className="canvasWorkspace" aria-label="OC Kindergarten 实时场景">
       <div className="classroomStage">
         <div
           className={`sceneViewport canvasOnlyViewport ${viewMode === '3d' ? 'is3DView' : ''}`}
@@ -2809,9 +2839,6 @@ export default function ClassroomSimulation({
         <output className="classroomNotice" aria-live="polite">
           {classroomNotice}
         </output>
-        {viewMode === '3d' ? (
-          <ClassroomSunlightControls variant="full" embeddedInClassroom />
-        ) : null}
       </div>
 
       {stressRunId && (
@@ -3055,6 +3082,7 @@ export default function ClassroomSimulation({
           </div>
         </div>
       )}
-    </section>
+      </section>
+    </>
   );
 }

@@ -19,7 +19,7 @@ import {
 } from '@/lib/classroom-3d-sunlight';
 
 interface ClassroomSunlightControlsProps {
-  variant?: 'full' | 'compact';
+  variant?: 'full' | 'compact' | 'drawer';
   embeddedInClassroom?: boolean;
   onClose?: () => void;
 }
@@ -262,10 +262,16 @@ export default function ClassroomSunlightControls({
     );
   }
 
+  const isDrawer = variant === 'drawer';
   return (
     <section
-      className={`familySection familySunlightSection${embeddedInClassroom ? ' isClassroomInline' : ''}`}
-      id="classroom-sunlight"
+      className={
+        isDrawer
+          ? 'sunlightDrawerPanel'
+          : `familySection familySunlightSection${embeddedInClassroom ? ' isClassroomInline' : ''}`
+      }
+      id={isDrawer ? 'classroom-sunlight-panel' : 'classroom-sunlight'}
+      role={isDrawer ? 'dialog' : undefined}
       aria-labelledby="classroom-sunlight-title"
     >
       <div className="familySectionHeading">
@@ -273,7 +279,23 @@ export default function ClassroomSunlightControls({
           <p className="eyebrow">3D Classroom Lighting</p>
           <h2 id="classroom-sunlight-title">3D 教室阳光设置</h2>
         </div>
-        {embeddedInClassroom ? (
+        {isDrawer ? (
+          <div className="sunlightDrawerActions">
+            <a className="sunlightDrawerLink" href="/family#classroom-sunlight">
+              家庭页设置
+            </a>
+            {onClose ? (
+              <button
+                type="button"
+                className="sunlightPopoverClose"
+                onClick={onClose}
+                aria-label="关闭 3D 教室阳光设置面板"
+              >
+                ✕
+              </button>
+            ) : null}
+          </div>
+        ) : embeddedInClassroom ? (
           <a className="parentSecondaryAction" href="/family#classroom-sunlight">
             在家庭页管理全部设置
           </a>
@@ -499,9 +521,9 @@ export default function ClassroomSunlightControls({
           )}
 
           <p className="sunlightSyncHint">
-            {embeddedInClassroom
-              ? '调整滑块或切换模式时，上方 3D 教室会实时更新窗光与阴影，并自动同步到家庭页配置。'
-              : '设置保存在当前浏览器并实时同步到已打开的 3D 教室页面（在 3D 教室页下方或控制栏也可直接实时微调）。'}
+            {isDrawer || embeddedInClassroom
+              ? '调整滑块或切换场景时，3D 教室会实时更新窗光与阴影，并自动同步到家庭页配置。'
+              : '设置保存在当前浏览器并实时同步到已打开的 3D 教室页面（在首页左上角也可随时打开面板实时调整）。'}
           </p>
         </div>
       </div>
