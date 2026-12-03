@@ -10,6 +10,7 @@ import {
   isAgentPurgeEligible,
   isEnrollmentPurgeEligible,
   isTestAgentPurgeEnabled,
+  parseTestAgentArchive,
   parseTestAgentPurge,
   uniqueRuntimeIdentities,
 } from '../lib/test-agent-purge-contract';
@@ -145,7 +146,26 @@ const enrollmentPurgeStart = purgeSource.indexOf(
 );
 assert.ok(enrollmentPurgeStart > 0);
 const agentPurgeSource = purgeSource.slice(0, enrollmentPurgeStart);
-const enrollmentPurgeSource = purgeSource.slice(enrollmentPurgeStart);
+const archiveStart = purgeSource.indexOf('export async function archiveAgentsAsAdmin');
+assert.ok(archiveStart > enrollmentPurgeStart);
+const enrollmentPurgeSource = purgeSource.slice(enrollmentPurgeStart, archiveStart);
+const archiveSource = purgeSource.slice(archiveStart);
+// 管理员归档只删除最新状态，不删除档案/申请/绑定；与家长归档效果一致并分发移除事件。
+assert.deepEqual(deleteOrderOf(archiveSource), ['agentLatestStates']);
+assert.match(archiveSource, /status: 'archived'/);
+assert.match(archiveSource, /status: 'revoked'/);
+assert.match(archiveSource, /pairingCodeHash: null/);
+assert.match(archiveSource, /type: 'agent\.profile\.removed'/);
+assert.match(archiveSource, /dispatchPendingOutbox\(\)/);
+
+// 管理员归档请求校验。
+assert.equal(parseTestAgentArchive({ action: 'archive', agentIds: ['agent-scout'] }).ok, true);
+assert.equal(parseTestAgentArchive({ action: 'delete', agentIds: ['agent-scout'] }).ok, false);
+assert.equal(parseTestAgentArchive({ action: 'archive', agentIds: [] }).ok, false);
+assert.equal(parseTestAgentArchive({ action: 'archive', agentIds: [' a'] }).ok, false);
+const archiveDeduped = parseTestAgentArchive({ action: 'archive', agentIds: ['a', 'a', 'b'] });
+assert.ok(archiveDeduped.ok);
+assert.deepEqual(archiveDeduped.value.agentIds, ['a', 'b']);
 assert.deepEqual(deleteOrderOf(enrollmentPurgeSource), [
   'runtimeCredentials',
   'providerAgentBindings',
@@ -184,5 +204,8 @@ const routeSource = readFileSync(
 assert.match(routeSource, /authorizeAdminRequest\(request\)/);
 assert.match(routeSource, /isTestAgentPurgeEnabled\(\)/);
 assert.match(routeSource, /hasSameOrigin\(request\)/);
+assert.match(routeSource, /export async function PATCH/);
+assert.match(routeSource, /parseTestAgentArchive/);
+assert.equal(routeSource.split('rejectCrossOrigin(request)').length - 1, 2);
 
 console.log('verify-test-agent-purge: ok');

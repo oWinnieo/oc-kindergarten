@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, notInArray, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, notInArray, or, sql } from 'drizzle-orm';
 
 import { getDatabaseClient } from './db/client';
 import {
@@ -579,4 +579,110 @@ export async function purgeEnrollmentRecords(
       removedCredentials: removedCredentials.length,
     };
   });
+}
+
+export interface TestAgentArchiveResult {
+  archivedAgentIds: string[];
+  alreadyArchivedAgentIds: string[];
+  missingAgentIds: string[];
+}
+
+/**
+ * 管理员归档 Agent，效果与家长在家庭页归档一致：档案标记 archived_at 并递增 revision，
+ * 关联入园申请改为 archived 并作废配对码，绑定改为 revoked，删除最新状态，
+ * 写入 agent.profile.removed 并分发让教室实时移除。不删除任何记录。
+ * 用于没有家长可操作的 Agent（如系统示例宝宝），归档后才能按规则彻底删除。
+ */
+export async function archiveAgentsAsAdmin(
+  requestedAgentIds: readonly string[],
+): Promise<TestAgentArchiveResult> {
+  if (requestedAgentIds.length === 0) {
+    return { archivedAgentIds: [], alreadyArchivedAgentIds: [], missingAgentIds: [] };
+  }
+  const { database } = getDatabaseClient();
+  const now = new Date();
+  const result = await database.transaction(async (transaction) => {
+    const lockedProfiles = await transaction
+      .select({
+        agentId: agentProfiles.agentId,
+        enrollmentId: agentProfiles.enrollmentId,
+        archivedAt: agentProfiles.archivedAt,
+      })
+      .from(agentProfiles)
+      .where(inArray(agentProfiles.agentId, [...requestedAgentIds]))
+      .for('update');
+    const found = new Set(lockedProfiles.map((profile) => profile.agentId));
+    const enrollmentIds = lockedProfiles
+      .map((profile) => profile.enrollmentId)
+      .filter((id): id is string => id !== null);
+    const enrollmentStatusById = new Map(
+      (enrollmentIds.length === 0
+        ? []
+        : await transaction
+            .select({ id: agentEnrollments.id, status: agentEnrollments.status })
+            .from(agentEnrollments)
+            .where(inArray(agentEnrollments.id, enrollmentIds))
+            .for('update')
+      ).map((row) => [row.id, row.status]),
+    );
+
+    const archivedAgentIds: string[] = [];
+    const alreadyArchivedAgentIds: string[] = [];
+    for (const profile of lockedProfiles) {
+      const enrollmentStatus = profile.enrollmentId
+        ? enrollmentStatusById.get(profile.enrollmentId) ?? null
+        : null;
+      if (isAgentPurgeEligible({ archived: profile.archivedAt !== null, enrollmentStatus })) {
+        alreadyArchivedAgentIds.push(profile.agentId);
+        continue;
+      }
+      const updated = await transaction
+        .update(agentProfiles)
+        .set({
+          archivedAt: profile.archivedAt ?? now,
+          revision: sql`nextval('agent_profile_revision_seq')`,
+          updatedAt: now,
+        })
+        .where(eq(agentProfiles.agentId, profile.agentId))
+        .returning({ revision: agentProfiles.revision });
+      const revision = updated[0]?.revision;
+      if (revision === undefined) throw new Error('Agent profile 归档后未返回记录');
+      if (profile.enrollmentId) {
+        await transaction
+          .update(agentEnrollments)
+          .set({
+            status: 'archived',
+            pairingCodeHash: null,
+            pairingExpiresAt: null,
+            updatedAt: now,
+          })
+          .where(eq(agentEnrollments.id, profile.enrollmentId));
+      }
+      await transaction
+        .update(providerAgentBindings)
+        .set({ status: 'revoked', updatedAt: now })
+        .where(eq(providerAgentBindings.agentId, profile.agentId));
+      await transaction
+        .delete(agentLatestStates)
+        .where(eq(agentLatestStates.agentId, profile.agentId));
+      await transaction.insert(eventOutbox).values({
+        topic: OUTBOX_AGENT_REGISTRY,
+        aggregateId: profile.agentId,
+        payload: {
+          type: 'agent.profile.removed',
+          agentId: profile.agentId,
+          revision,
+          observedAt: now.toISOString(),
+        },
+      });
+      archivedAgentIds.push(profile.agentId);
+    }
+    return {
+      archivedAgentIds,
+      alreadyArchivedAgentIds,
+      missingAgentIds: requestedAgentIds.filter((id) => !found.has(id)),
+    };
+  });
+  if (result.archivedAgentIds.length > 0) await dispatchPendingOutbox();
+  return result;
 }

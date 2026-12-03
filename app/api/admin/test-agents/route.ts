@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { authorizeAdminRequest } from '@/lib/admin-session';
 import { hasSameOrigin } from '@/lib/owner-mutation-security';
 import {
+  archiveAgentsAsAdmin,
   listPurgeableAgents,
   listPurgeableEnrollments,
   purgeEnrollmentRecords,
@@ -10,6 +11,7 @@ import {
 } from '@/lib/test-agent-purge';
 import {
   isTestAgentPurgeEnabled,
+  parseTestAgentArchive,
   parseTestAgentPurge,
 } from '@/lib/test-agent-purge-contract';
 
@@ -27,6 +29,20 @@ function guard(request: Request): NextResponse | null {
     return NextResponse.json(
       { ok: false, error: 'Unauthorized' },
       { status: 401 },
+    );
+  }
+  return null;
+}
+
+/** Cookie 会话发起的写操作必须同源；Bearer 令牌调用不受浏览器 CSRF 影响。 */
+function rejectCrossOrigin(request: Request): NextResponse | null {
+  const usesBearer = (request.headers.get('authorization') ?? '').startsWith(
+    'Bearer ',
+  );
+  if (!usesBearer && !hasSameOrigin(request)) {
+    return NextResponse.json(
+      { ok: false, error: 'Cross-origin request rejected' },
+      { status: 403 },
     );
   }
   return null;
@@ -56,15 +72,8 @@ export async function GET(request: Request) {
 export async function DELETE(request: Request) {
   const denied = guard(request);
   if (denied) return denied;
-  const usesBearer = (request.headers.get('authorization') ?? '').startsWith(
-    'Bearer ',
-  );
-  if (!usesBearer && !hasSameOrigin(request)) {
-    return NextResponse.json(
-      { ok: false, error: 'Cross-origin request rejected' },
-      { status: 403 },
-    );
-  }
+  const crossOrigin = rejectCrossOrigin(request);
+  if (crossOrigin) return crossOrigin;
   const parsed = parseTestAgentPurge(await jsonBody(request));
   if (!parsed.ok) {
     return NextResponse.json(
@@ -77,4 +86,21 @@ export async function DELETE(request: Request) {
     parsed.value.enrollmentIds,
   );
   return NextResponse.json({ ok: true, result, enrollmentResult });
+}
+
+/** 管理员归档：{ action: 'archive', agentIds }。归档后才能按规则彻底删除。 */
+export async function PATCH(request: Request) {
+  const denied = guard(request);
+  if (denied) return denied;
+  const crossOrigin = rejectCrossOrigin(request);
+  if (crossOrigin) return crossOrigin;
+  const parsed = parseTestAgentArchive(await jsonBody(request));
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { ok: false, error: parsed.error },
+      { status: 400 },
+    );
+  }
+  const result = await archiveAgentsAsAdmin(parsed.value.agentIds);
+  return NextResponse.json({ ok: true, result });
 }

@@ -2845,6 +2845,50 @@ export default function ClassroomSimulation({
 
   const purgeSelectionCount = purgeSelected.size + purgeEnrollmentSelected.size;
 
+  const handleArchiveAgent = useCallback(
+    async (agent: PurgeableAgentView) => {
+      if (purgeBusy) return;
+      const ownerNote = agent.parentDisplayName || agent.parentEmail
+        ? '归档后家长可以在家庭页「已归档」里恢复。'
+        : '这个 Agent 不属于任何家长，归档后无法在页面上恢复。';
+      if (
+        !window.confirm(
+          `归档「${agent.displayName}」？它会离开教室并停止接收事件。${ownerNote}归档后才可以彻底删除。`,
+        )
+      ) {
+        return;
+      }
+      setPurgeBusy(true);
+      setPurgeError(null);
+      setPurgeStatus(null);
+      try {
+        const response = await fetch('/api/admin/test-agents', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'archive', agentIds: [agent.agentId] }),
+        });
+        const payload = (await response.json()) as {
+          error?: string;
+          result?: { archivedAgentIds: string[]; alreadyArchivedAgentIds: string[] };
+        };
+        if (!response.ok || !payload.result) {
+          throw new Error(payload.error ?? '归档失败');
+        }
+        setPurgeStatus(
+          payload.result.archivedAgentIds.length > 0
+            ? `已归档「${agent.displayName}」，现在可以勾选彻底删除。`
+            : `「${agent.displayName}」已经是归档状态。`,
+        );
+        await loadPurgeableAgents();
+      } catch (error) {
+        setPurgeError(error instanceof Error ? error.message : '归档失败');
+      } finally {
+        setPurgeBusy(false);
+      }
+    },
+    [loadPurgeableAgents, purgeBusy],
+  );
+
   const handlePurgeTestAgents = useCallback(async () => {
     if (
       purgeBusy ||
@@ -3781,7 +3825,7 @@ export default function ClassroomSimulation({
                   彻底删除所选 Agent 的档案、事件、绑定、凭证与入园申请，以及没有档案的未完成 / 已撤销申请，不删除家长账号。删除后 OpenClaw/Hermes 端需先 unpair 再用新配对码重新入园。
                 </p>
                 <p className="sceneHint">
-                  规则：bot 必须<strong>先归档</strong>才能彻底删除。在园 / 暂停的 Agent 与「等待确认」的申请显示为「需先归档」，请家长先在家庭页归档或撤销申请；尚未连上 bot 的申请可直接删除。
+                  规则：bot 必须<strong>先归档</strong>才能彻底删除。在园 / 暂停的 Agent 显示「需先归档」，可点旁边的「归档」由管理员归档（效果与家长归档相同）；「等待确认」的申请请家长在家庭页撤销；尚未连上 bot 的申请可直接删除。
                 </p>
                 <h3 className="testAgentPurgeHeading">已入园 Agent</h3>
                 <div className="utilityGroup">
@@ -3815,6 +3859,16 @@ export default function ClassroomSimulation({
                           <code>{agent.agentId}</code>
                         </span>
                       </label>
+                      {!agent.purgeEligible ? (
+                        <button
+                          type="button"
+                          className="utilityButton testAgentArchiveButton"
+                          onClick={() => void handleArchiveAgent(agent)}
+                          disabled={purgeBusy}
+                        >
+                          归档
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                   {purgeAgents.length === 0 && <li className="sceneHint">暂无入园 Agent</li>}

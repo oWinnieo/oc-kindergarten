@@ -134,3 +134,42 @@ export function isEnrollmentPurgeEligible(status: string): boolean {
     (UNBOUND_ENROLLMENT_STATUSES as readonly string[]).includes(status)
   );
 }
+
+export interface TestAgentArchiveInput {
+  agentIds: string[];
+}
+
+/** 管理员归档请求：{ action: 'archive', agentIds: [...] }，1–100 个去重 agentId。 */
+export function parseTestAgentArchive(
+  input: unknown,
+): ParseResult<TestAgentArchiveInput> {
+  if (!isRecord(input)) return { ok: false, error: '请求体必须是对象' };
+  if (input.action !== 'archive') {
+    return { ok: false, error: 'action 必须是 archive' };
+  }
+  if (!Array.isArray(input.agentIds) || input.agentIds.length === 0) {
+    return { ok: false, error: 'agentIds 必须是非空数组' };
+  }
+  const agentIds: string[] = [];
+  const seen = new Set<string>();
+  for (const value of input.agentIds) {
+    if (
+      typeof value !== 'string' ||
+      value.trim() !== value ||
+      value.length === 0 ||
+      value.length > 128
+    ) {
+      return { ok: false, error: 'agentIds 只能包含 1-128 位的 agentId 字符串' };
+    }
+    if (seen.has(value)) continue;
+    seen.add(value);
+    agentIds.push(value);
+  }
+  if (agentIds.length > TEST_AGENT_PURGE_MAX_BATCH) {
+    return {
+      ok: false,
+      error: `单次最多归档 ${TEST_AGENT_PURGE_MAX_BATCH} 个 Agent`,
+    };
+  }
+  return { ok: true, value: { agentIds } };
+}
