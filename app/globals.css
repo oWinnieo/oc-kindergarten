@@ -4552,3 +4552,8 @@ button:focus-visible {
   border-color: #b3261e;
   color: #b3261e;
 }
+
+.testAgentPurgeHeading {
+  margin: 12px 0 4px;
+  font-size: 0.9rem;
+}

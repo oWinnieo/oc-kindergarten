@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, notInArray, or } from 'drizzle-orm';
 
 import { getDatabaseClient } from './db/client';
 import {
@@ -15,6 +15,7 @@ import {
 } from './db/schema';
 import { dispatchPendingOutbox } from './durable-agent-store';
 import {
+  IDENTITY_IN_USE_ENROLLMENT_STATUSES,
   UNFINISHED_ENROLLMENT_STATUSES,
   uniqueRuntimeIdentities,
   type RuntimeIdentity,
@@ -29,12 +30,35 @@ export interface PurgeableAgentSummary {
   providers: string[];
   parentUserId: string | null;
   parentDisplayName: string | null;
+  parentEmail: string | null;
   enrollmentStatus: string | null;
   bindingStatuses: string[];
   presence: string | null;
   state: string | null;
   archived: boolean;
   createdAt: string;
+}
+
+/** 没有 Agent 档案的入园申请（未配对、待确认、撤销后归档等）。 */
+export interface PurgeableEnrollmentSummary {
+  enrollmentId: string;
+  status: string;
+  provider: string | null;
+  nativeAgentId: string | null;
+  draftDisplayName: string | null;
+  parentUserId: string;
+  parentDisplayName: string | null;
+  parentEmail: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EnrollmentPurgeResult {
+  removedEnrollmentIds: string[];
+  /** 已不存在，或已有 Agent 档案（需在 Agent 列表中清理）的申请。 */
+  skippedEnrollmentIds: string[];
+  removedBindings: number;
+  removedCredentials: number;
 }
 
 export interface TestAgentPurgeResult {
@@ -57,6 +81,7 @@ export async function listPurgeableAgents(): Promise<PurgeableAgentSummary[]> {
       archivedAt: agentProfiles.archivedAt,
       createdAt: agentProfiles.createdAt,
       parentDisplayName: parentUsers.displayName,
+      parentEmail: parentUsers.email,
       enrollmentStatus: agentEnrollments.status,
       enrollmentProvider: agentEnrollments.provider,
       presence: agentLatestStates.presenceAction,
@@ -107,6 +132,7 @@ export async function listPurgeableAgents(): Promise<PurgeableAgentSummary[]> {
       providers: Array.from(providers).sort(),
       parentUserId: profile.ownerId,
       parentDisplayName: profile.parentDisplayName ?? null,
+      parentEmail: profile.parentEmail ?? null,
       enrollmentStatus: profile.enrollmentStatus ?? null,
       bindingStatuses: agentBindings.map((binding) => binding.status),
       presence: profile.presence ?? null,
@@ -303,4 +329,173 @@ export async function purgeTestAgents(
   }
   const { profiles: _profiles, ...summary } = result;
   return summary;
+}
+
+function draftDisplayName(draft: unknown): string | null {
+  if (typeof draft !== 'object' || draft === null) return null;
+  const record = draft as Record<string, unknown>;
+  const name = record.displayName ?? record.name;
+  return typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : null;
+}
+
+/** 列出所有没有 Agent 档案的入园申请，供管理员彻底删除。 */
+export async function listPurgeableEnrollments(): Promise<PurgeableEnrollmentSummary[]> {
+  const { database } = getDatabaseClient();
+  const rows = await database
+    .select({
+      enrollmentId: agentEnrollments.id,
+      status: agentEnrollments.status,
+      provider: agentEnrollments.provider,
+      nativeAgentId: agentEnrollments.nativeAgentId,
+      draftProfile: agentEnrollments.draftProfile,
+      parentUserId: agentEnrollments.parentUserId,
+      parentDisplayName: parentUsers.displayName,
+      parentEmail: parentUsers.email,
+      createdAt: agentEnrollments.createdAt,
+      updatedAt: agentEnrollments.updatedAt,
+    })
+    .from(agentEnrollments)
+    .leftJoin(parentUsers, eq(parentUsers.id, agentEnrollments.parentUserId))
+    .leftJoin(agentProfiles, eq(agentProfiles.enrollmentId, agentEnrollments.id))
+    .where(isNull(agentProfiles.agentId))
+    .orderBy(agentEnrollments.parentUserId, agentEnrollments.createdAt);
+  return rows.map((row) => ({
+    enrollmentId: row.enrollmentId,
+    status: row.status,
+    provider: row.provider,
+    nativeAgentId: row.nativeAgentId,
+    draftDisplayName: draftDisplayName(row.draftProfile),
+    parentUserId: row.parentUserId,
+    parentDisplayName: row.parentDisplayName ?? null,
+    parentEmail: row.parentEmail ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }));
+}
+
+/**
+ * 彻底删除没有 Agent 档案的入园申请。
+ * 同一运行时身份下未认领（agent_id 为空）的绑定及其凭证一并删除；
+ * 若该身份仍被其他未删除的有效申请使用（待确认 / 在园 / 暂停），则保留绑定。
+ * 有档案的申请会被跳过，需通过 purgeTestAgents 清理。不删除 parent_users。
+ */
+export async function purgeEnrollmentRecords(
+  requestedEnrollmentIds: readonly string[],
+): Promise<EnrollmentPurgeResult> {
+  if (requestedEnrollmentIds.length === 0) {
+    return {
+      removedEnrollmentIds: [],
+      skippedEnrollmentIds: [],
+      removedBindings: 0,
+      removedCredentials: 0,
+    };
+  }
+  const { database } = getDatabaseClient();
+  return database.transaction(async (transaction) => {
+    const candidates = await transaction
+      .select({
+        id: agentEnrollments.id,
+        provider: agentEnrollments.provider,
+        runtimeInstanceId: agentEnrollments.runtimeInstanceId,
+        nativeAgentId: agentEnrollments.nativeAgentId,
+      })
+      .from(agentEnrollments)
+      .where(inArray(agentEnrollments.id, [...requestedEnrollmentIds]))
+      .for('update');
+    const withProfile =
+      candidates.length === 0
+        ? []
+        : await transaction
+            .select({ enrollmentId: agentProfiles.enrollmentId })
+            .from(agentProfiles)
+            .where(
+              inArray(
+                agentProfiles.enrollmentId,
+                candidates.map((row) => row.id),
+              ),
+            );
+    const profiled = new Set(withProfile.map((row) => row.enrollmentId));
+    const targets = candidates.filter((row) => !profiled.has(row.id));
+    const targetIds = targets.map((row) => row.id);
+    const removedSet = new Set(targetIds);
+    const skippedEnrollmentIds = requestedEnrollmentIds.filter(
+      (id) => !removedSet.has(id),
+    );
+    if (targetIds.length === 0) {
+      return {
+        removedEnrollmentIds: [],
+        skippedEnrollmentIds,
+        removedBindings: 0,
+        removedCredentials: 0,
+      };
+    }
+
+    const identities = uniqueRuntimeIdentities(
+      targets.filter(
+        (row): row is typeof row & RuntimeIdentity =>
+          row.provider !== null &&
+          row.runtimeInstanceId !== null &&
+          row.nativeAgentId !== null,
+      ).map((row) => ({
+        provider: row.provider,
+        runtimeInstanceId: row.runtimeInstanceId,
+        nativeAgentId: row.nativeAgentId,
+      })),
+    );
+
+    const bindingIds: string[] = [];
+    for (const identity of identities) {
+      const stillInUse = await transaction
+        .select({ id: agentEnrollments.id })
+        .from(agentEnrollments)
+        .where(
+          and(
+            eq(agentEnrollments.provider, identity.provider),
+            eq(agentEnrollments.runtimeInstanceId, identity.runtimeInstanceId),
+            eq(agentEnrollments.nativeAgentId, identity.nativeAgentId),
+            inArray(agentEnrollments.status, [...IDENTITY_IN_USE_ENROLLMENT_STATUSES]),
+            notInArray(agentEnrollments.id, targetIds),
+          ),
+        )
+        .limit(1);
+      if (stillInUse.length > 0) continue;
+      const orphans = await transaction
+        .select({ id: providerAgentBindings.id })
+        .from(providerAgentBindings)
+        .where(
+          and(
+            isNull(providerAgentBindings.agentId),
+            eq(providerAgentBindings.provider, identity.provider),
+            eq(providerAgentBindings.runtimeInstanceId, identity.runtimeInstanceId),
+            eq(providerAgentBindings.nativeAgentId, identity.nativeAgentId),
+          ),
+        );
+      bindingIds.push(...orphans.map((row) => row.id));
+    }
+
+    const removedCredentials =
+      bindingIds.length === 0
+        ? []
+        : await transaction
+            .delete(runtimeCredentials)
+            .where(inArray(runtimeCredentials.bindingId, bindingIds))
+            .returning({ id: runtimeCredentials.id });
+    const removedBindings =
+      bindingIds.length === 0
+        ? []
+        : await transaction
+            .delete(providerAgentBindings)
+            .where(inArray(providerAgentBindings.id, bindingIds))
+            .returning({ id: providerAgentBindings.id });
+    await transaction
+      .delete(agentEnrollments)
+      .where(inArray(agentEnrollments.id, targetIds));
+
+    return {
+      removedEnrollmentIds: targetIds,
+      skippedEnrollmentIds,
+      removedBindings: removedBindings.length,
+      removedCredentials: removedCredentials.length,
+    };
+  });
 }

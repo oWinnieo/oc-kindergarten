@@ -2,7 +2,12 @@ import { NextResponse } from 'next/server';
 
 import { authorizeAdminRequest } from '@/lib/admin-session';
 import { hasSameOrigin } from '@/lib/owner-mutation-security';
-import { listPurgeableAgents, purgeTestAgents } from '@/lib/test-agent-purge';
+import {
+  listPurgeableAgents,
+  listPurgeableEnrollments,
+  purgeEnrollmentRecords,
+  purgeTestAgents,
+} from '@/lib/test-agent-purge';
 import {
   isTestAgentPurgeEnabled,
   parseTestAgentPurge,
@@ -39,7 +44,11 @@ export async function GET(request: Request) {
   const denied = guard(request);
   if (denied) return denied;
   return NextResponse.json(
-    { ok: true, agents: await listPurgeableAgents() },
+    {
+      ok: true,
+      agents: await listPurgeableAgents(),
+      enrollments: await listPurgeableEnrollments(),
+    },
     { headers: { 'Cache-Control': 'no-store' } },
   );
 }
@@ -64,5 +73,8 @@ export async function DELETE(request: Request) {
     );
   }
   const result = await purgeTestAgents(parsed.value.agentIds);
-  return NextResponse.json({ ok: true, result });
+  const enrollmentResult = await purgeEnrollmentRecords(
+    parsed.value.enrollmentIds,
+  );
+  return NextResponse.json({ ok: true, result, enrollmentResult });
 }

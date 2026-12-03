@@ -220,10 +220,36 @@ interface PurgeableAgentView {
   source: string;
   providers: string[];
   parentDisplayName: string | null;
+  parentEmail: string | null;
   enrollmentStatus: string | null;
   presence: string | null;
   state: string | null;
   archived: boolean;
+}
+
+interface PurgeableEnrollmentView {
+  enrollmentId: string;
+  status: string;
+  provider: string | null;
+  nativeAgentId: string | null;
+  draftDisplayName: string | null;
+  parentDisplayName: string | null;
+  parentEmail: string | null;
+  updatedAt: string;
+}
+
+const PURGE_ENROLLMENT_STATUS_LABELS: Record<string, string> = {
+  draft: '待生成配对码',
+  awaiting_pairing: '等待配对',
+  pending_parent_confirmation: '等待确认',
+  active: '在园（无档案）',
+  suspended: '已暂停（无档案）',
+  archived: '已归档',
+};
+
+function purgeOwnerLabel(name: string | null, email: string | null): string {
+  if (name && email) return `${name}（${email}）`;
+  return name ?? email ?? '未知家长';
 }
 
 function isAdminOnlyTestAgent(agentId: string): boolean {
@@ -1016,6 +1042,8 @@ export default function ClassroomSimulation({
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
   const [purgeAgents, setPurgeAgents] = useState<PurgeableAgentView[]>([]);
   const [purgeSelected, setPurgeSelected] = useState<Set<string>>(() => new Set());
+  const [purgeEnrollments, setPurgeEnrollments] = useState<PurgeableEnrollmentView[]>([]);
+  const [purgeEnrollmentSelected, setPurgeEnrollmentSelected] = useState<Set<string>>(() => new Set());
   const [purgeConfirmText, setPurgeConfirmText] = useState('');
   const [purgeBusy, setPurgeBusy] = useState(false);
   const [purgeEnabled, setPurgeEnabled] = useState<boolean | null>(null);
@@ -2732,18 +2760,26 @@ export default function ClassroomSimulation({
       if (response.status === 404) {
         setPurgeEnabled(false);
         setPurgeAgents([]);
+        setPurgeEnrollments([]);
         return;
       }
       const payload = (await response.json()) as {
         agents?: PurgeableAgentView[];
+        enrollments?: PurgeableEnrollmentView[];
         error?: string;
       };
       if (!response.ok || !payload.agents) {
         throw new Error(payload.error ?? '加载入园 Agent 列表失败');
       }
       const agents = payload.agents;
+      const enrollments = payload.enrollments ?? [];
       setPurgeEnabled(true);
       setPurgeAgents(agents);
+      setPurgeEnrollments(enrollments);
+      setPurgeEnrollmentSelected((current) => {
+        const available = new Set(enrollments.map((item) => item.enrollmentId));
+        return new Set(Array.from(current).filter((id) => available.has(id)));
+      });
       setPurgeSelected((current) => {
         const available = new Set(agents.map((agent) => agent.agentId));
         return new Set(Array.from(current).filter((agentId) => available.has(agentId)));
@@ -2775,10 +2811,29 @@ export default function ClassroomSimulation({
     );
   }, [purgeAgents]);
 
+  const togglePurgeEnrollment = useCallback((enrollmentId: string) => {
+    setPurgeEnrollmentSelected((current) => {
+      const next = new Set(current);
+      if (next.has(enrollmentId)) next.delete(enrollmentId);
+      else next.add(enrollmentId);
+      return next;
+    });
+  }, []);
+
+  const togglePurgeEnrollmentSelectAll = useCallback(() => {
+    setPurgeEnrollmentSelected((current) =>
+      current.size === purgeEnrollments.length && purgeEnrollments.length > 0
+        ? new Set()
+        : new Set(purgeEnrollments.map((item) => item.enrollmentId)),
+    );
+  }, [purgeEnrollments]);
+
+  const purgeSelectionCount = purgeSelected.size + purgeEnrollmentSelected.size;
+
   const handlePurgeTestAgents = useCallback(async () => {
     if (
       purgeBusy ||
-      purgeSelected.size === 0 ||
+      purgeSelected.size + purgeEnrollmentSelected.size === 0 ||
       purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION
     ) {
       return;
@@ -2792,23 +2847,34 @@ export default function ClassroomSimulation({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           agentIds: Array.from(purgeSelected),
+          enrollmentIds: Array.from(purgeEnrollmentSelected),
           confirm: purgeConfirmText,
         }),
       });
       const payload = (await response.json()) as {
         error?: string;
         result?: { removedAgentIds: string[]; missingAgentIds: string[] };
+        enrollmentResult?: {
+          removedEnrollmentIds: string[];
+          skippedEnrollmentIds: string[];
+        };
       };
-      if (!response.ok || !payload.result) {
-        throw new Error(payload.error ?? '删除测试 Agent 失败');
+      if (!response.ok || !payload.result || !payload.enrollmentResult) {
+        throw new Error(payload.error ?? '彻底删除失败');
       }
       const { removedAgentIds, missingAgentIds } = payload.result;
+      const { removedEnrollmentIds, skippedEnrollmentIds } = payload.enrollmentResult;
+      const parts = [
+        `已删除 ${removedAgentIds.length} 个 Agent、${removedEnrollmentIds.length} 条申请`,
+        ...(missingAgentIds.length + skippedEnrollmentIds.length > 0
+          ? [`${missingAgentIds.length + skippedEnrollmentIds.length} 条已不存在或已有档案被跳过`]
+          : []),
+      ];
       setPurgeStatus(
-        `已删除 ${removedAgentIds.length} 个 Agent${
-          missingAgentIds.length > 0 ? `，${missingAgentIds.length} 个已不存在` : ''
-        }。对应 OpenClaw/Hermes 需先 unpair，再用新配对码重新入园。`,
+        `${parts.join('，')}。对应 OpenClaw/Hermes 需先 unpair，再用新配对码重新入园。`,
       );
       setPurgeSelected(new Set());
+      setPurgeEnrollmentSelected(new Set());
       setPurgeConfirmText('');
       await loadPurgeableAgents();
     } catch (error) {
@@ -2816,7 +2882,7 @@ export default function ClassroomSimulation({
     } finally {
       setPurgeBusy(false);
     }
-  }, [loadPurgeableAgents, purgeBusy, purgeConfirmText, purgeSelected]);
+  }, [loadPurgeableAgents, purgeBusy, purgeConfirmText, purgeEnrollmentSelected, purgeSelected]);
 
   const publishAdminAction = useCallback(
     async (agentId: string, state: AgentTaskState) => {
@@ -3689,8 +3755,9 @@ export default function ClassroomSimulation({
             ) : (
               <>
                 <p className="sceneHint">
-                  彻底删除所选 Agent 的档案、事件、绑定、凭证与入园申请，不删除家长账号。删除后 OpenClaw/Hermes 端需先 unpair 再用新配对码重新入园。
+                  彻底删除所选 Agent 的档案、事件、绑定、凭证与入园申请，以及没有档案的未完成 / 已撤销申请，不删除家长账号。删除后 OpenClaw/Hermes 端需先 unpair 再用新配对码重新入园。
                 </p>
+                <h3 className="testAgentPurgeHeading">已入园 Agent</h3>
                 <div className="utilityGroup">
                   <button type="button" className="utilityButton" onClick={togglePurgeSelectAll} disabled={purgeBusy || purgeAgents.length === 0}>
                     {purgeSelected.size === purgeAgents.length && purgeAgents.length > 0 ? '取消全选' : '全选'}
@@ -3711,7 +3778,7 @@ export default function ClassroomSimulation({
                           <strong>{agent.displayName}</strong>
                           <small>
                             {agent.providers.length > 0 ? agent.providers.join('/') : agent.source}
-                            {' · '}家长：{agent.parentDisplayName ?? '—'}
+                            {' · '}家长：{purgeOwnerLabel(agent.parentDisplayName, agent.parentEmail)}
                             {' · '}{agent.enrollmentStatus ?? agent.source}
                             {agent.archived ? ' · 已归档' : ''}
                             {agent.state ? ` · ${agent.state}` : ''}
@@ -3722,6 +3789,38 @@ export default function ClassroomSimulation({
                     </li>
                   ))}
                   {purgeAgents.length === 0 && <li className="sceneHint">暂无入园 Agent</li>}
+                </ul>
+                <h3 className="testAgentPurgeHeading">未确认的申请（无档案）</h3>
+                <div className="utilityGroup">
+                  <button type="button" className="utilityButton" onClick={togglePurgeEnrollmentSelectAll} disabled={purgeBusy || purgeEnrollments.length === 0}>
+                    {purgeEnrollmentSelected.size === purgeEnrollments.length && purgeEnrollments.length > 0 ? '取消全选' : '全选'}
+                  </button>
+                  <span>已选 {purgeEnrollmentSelected.size} / {purgeEnrollments.length}</span>
+                </div>
+                <ul className="testAgentPurgeList" aria-label="未确认的入园申请列表">
+                  {purgeEnrollments.map((item) => (
+                    <li key={item.enrollmentId}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={purgeEnrollmentSelected.has(item.enrollmentId)}
+                          onChange={() => togglePurgeEnrollment(item.enrollmentId)}
+                          disabled={purgeBusy}
+                        />
+                        <span>
+                          <strong>{item.draftDisplayName ?? item.nativeAgentId ?? '新的 Agent'}</strong>
+                          <small>
+                            {item.provider ?? '未选择 provider'}
+                            {' · '}家长：{purgeOwnerLabel(item.parentDisplayName, item.parentEmail)}
+                            {' · '}{PURGE_ENROLLMENT_STATUS_LABELS[item.status] ?? item.status}
+                            {' · '}{new Date(item.updatedAt).toLocaleDateString('zh-CN')}
+                          </small>
+                          <code>{item.enrollmentId}</code>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                  {purgeEnrollments.length === 0 && <li className="sceneHint">暂无未确认的申请</li>}
                 </ul>
                 <label className="testAgentPurgeConfirm">
                   <span>输入「{TEST_AGENT_PURGE_CONFIRMATION}」以确认</span>
@@ -3737,9 +3836,9 @@ export default function ClassroomSimulation({
                   type="button"
                   className="utilityButton testAgentPurgeButton"
                   onClick={() => void handlePurgeTestAgents()}
-                  disabled={purgeBusy || purgeSelected.size === 0 || purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION}
+                  disabled={purgeBusy || purgeSelectionCount === 0 || purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION}
                 >
-                  {purgeBusy ? '删除中…' : `删除所选 ${purgeSelected.size} 个 Agent`}
+                  {purgeBusy ? '删除中…' : `彻底删除所选 ${purgeSelectionCount} 条记录`}
                 </button>
               </>
             )}

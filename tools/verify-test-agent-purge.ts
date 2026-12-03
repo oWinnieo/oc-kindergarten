@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
+  IDENTITY_IN_USE_ENROLLMENT_STATUSES,
   TEST_AGENT_PURGE_CONFIRMATION,
   TEST_AGENT_PURGE_MAX_BATCH,
   UNFINISHED_ENROLLMENT_STATUSES,
@@ -52,6 +53,45 @@ const deduped = parseTestAgentPurge({
 });
 assert.ok(deduped.ok);
 assert.deepEqual(deduped.value.agentIds, ['agent-a', 'agent-b']);
+assert.deepEqual(deduped.value.enrollmentIds, []);
+
+// 无档案申请：UUID 校验、大小写归一去重，可与 agentIds 组合，总量受批量上限约束。
+const enrollmentA = '0b6f4c1e-8d2a-4c39-9a51-7f3e2d1c0b9a';
+const enrollmentOnly = parseTestAgentPurge({
+  enrollmentIds: [enrollmentA, enrollmentA.toUpperCase()],
+  confirm,
+});
+assert.ok(enrollmentOnly.ok);
+assert.deepEqual(enrollmentOnly.value.agentIds, []);
+assert.deepEqual(enrollmentOnly.value.enrollmentIds, [enrollmentA]);
+assert.equal(
+  parseTestAgentPurge({ agentIds: [], enrollmentIds: [], confirm }).ok,
+  false,
+);
+assert.equal(
+  parseTestAgentPurge({ enrollmentIds: ['not-a-uuid'], confirm }).ok,
+  false,
+);
+assert.equal(
+  parseTestAgentPurge({ enrollmentIds: enrollmentA, confirm }).ok,
+  false,
+);
+assert.equal(
+  parseTestAgentPurge({ enrollmentIds: [enrollmentA] }).ok,
+  false,
+);
+assert.equal(
+  parseTestAgentPurge({
+    agentIds: Array.from({ length: 100 }, (_, index) => `agent-${index}`),
+    enrollmentIds: [enrollmentA],
+    confirm,
+  }).ok,
+  false,
+);
+assert.deepEqual(
+  [...IDENTITY_IN_USE_ENROLLMENT_STATUSES],
+  ['pending_parent_confirmation', 'active', 'suspended'],
+);
 
 const maxBatch = Array.from(
   { length: TEST_AGENT_PURGE_MAX_BATCH },
@@ -86,10 +126,24 @@ const purgeSource = readFileSync(
   join(process.cwd(), 'lib/test-agent-purge.ts'),
   'utf8',
 );
-const deleteOrder = Array.from(purgeSource.matchAll(/\.delete\((\w+)\)/g)).map(
-  (match) => match[1],
+const deleteOrderOf = (source: string) =>
+  Array.from(source.matchAll(/\.delete\((\w+)\)/g)).map((match) => match[1]);
+const enrollmentPurgeStart = purgeSource.indexOf(
+  'export async function purgeEnrollmentRecords',
 );
-assert.deepEqual(deleteOrder, [
+assert.ok(enrollmentPurgeStart > 0);
+const agentPurgeSource = purgeSource.slice(0, enrollmentPurgeStart);
+const enrollmentPurgeSource = purgeSource.slice(enrollmentPurgeStart);
+assert.deepEqual(deleteOrderOf(enrollmentPurgeSource), [
+  'runtimeCredentials',
+  'providerAgentBindings',
+  'agentEnrollments',
+]);
+// 无档案申请清理：只动未认领绑定，且有其他有效申请占用该身份时保留。
+assert.match(enrollmentPurgeSource, /isNull\(providerAgentBindings\.agentId\)/);
+assert.match(enrollmentPurgeSource, /IDENTITY_IN_USE_ENROLLMENT_STATUSES/);
+assert.match(enrollmentPurgeSource, /notInArray\(agentEnrollments\.id, targetIds\)/);
+assert.deepEqual(deleteOrderOf(agentPurgeSource), [
   'agentActionCommands',
   'agentEventCursors',
   'agentLatestStates',
