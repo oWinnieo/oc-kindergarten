@@ -157,15 +157,15 @@ export const AGENT_PROVIDER_CATALOG: Record<
   },
   mcp: {
     provider: 'mcp',
-    label: 'MCP / 云端 Agent',
+    label: '其他 AI 应用',
     minimumVersion: 'Streamable HTTP MCP (2025-03-26)',
-    identityLabel: 'MCP 连接标识',
+    identityLabel: '连接编号',
     needsNativeAgentId: false,
     installCommand: '',
     statusCommand: '',
     doctorCommand: '',
     restartCopy:
-      '无需安装本地插件或重启服务；把远程 MCP 地址与 Bearer 凭证填入 Grok Bot、WorkBuddy、豆包工作台、千问智能体或 Claude 等客户端连接器即可。',
+      '不用装任何东西：把连接地址和连接密钥填进 AI 应用的「连接器」设置就行。',
   },
 };
 

@@ -478,7 +478,7 @@ export async function issueAgentPairingCode(
     throw new AgentEnrollmentError(
       existing ? 'invalid_state' : 'not_found',
       existing?.provider === 'mcp'
-        ? 'MCP / 云端 Agent 请直接生成 MCP 接入凭证，无需一次性配对码'
+        ? '「其他 AI 应用」不需要入园消息，请直接点「准备连接信息」'
         : existing
           ? '当前入园申请不能生成新的配对码'
           : 'Agent 入园申请不存在',
@@ -1181,7 +1181,7 @@ export async function issueMcpConnection(
     if (enrollment.provider !== 'mcp') {
       throw new AgentEnrollmentError(
         'invalid_state',
-        '只有 MCP / 云端 Agent 入园申请才能签发 MCP 连接凭证',
+        '只有「其他 AI 应用」的入园申请才能生成连接密钥',
       );
     }
     if (enrollment.status === 'archived') {

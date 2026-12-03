@@ -11,21 +11,28 @@ import {
 import type { AgentDeployment } from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 
-const PROVIDER_ORDER: readonly AgentProvider[] = ['mcp', 'hermes', 'openclaw'];
+const PROVIDER_ORDER: readonly AgentProvider[] = ['openclaw', 'hermes', 'mcp'];
+
+const PROVIDER_CHOICE_LABELS: Record<AgentProvider, string> = {
+  openclaw: 'OpenClaw / QClaw',
+  hermes: 'Hermes',
+  mcp: '其他 AI 应用',
+};
 
 function SuccessSignal({ children }: { children: ReactNode }) {
   return (
     <div className="betaGuideSignal">
-      <strong>这一步成功的标志</strong>
+      <strong>怎么知道成功了</strong>
       <p>{children}</p>
     </div>
   );
 }
 
 export default function BetaGuidePage() {
-  const [provider, setProvider] = useState<AgentProvider>('mcp');
+  const [provider, setProvider] = useState<AgentProvider>('openclaw');
   const [deployment, setDeployment] = useState<AgentDeployment>('docker');
   const runtime = AGENT_PROVIDER_CATALOG[provider];
+  const choiceLabel = PROVIDER_CHOICE_LABELS[provider];
   const isMcp = provider === 'mcp';
   const isDocker = deployment === 'docker';
 
@@ -44,39 +51,39 @@ export default function BetaGuidePage() {
 
       <section className="betaGuideIntro" aria-labelledby="beta-guide-title">
         <div>
-          <p className="eyebrow">AI-native onboarding</p>
-          <h1 id="beta-guide-title">2 分钟带你的 AI Agent 入园</h1>
+          <p className="eyebrow">入园指南</p>
+          <h1 id="beta-guide-title">2 分钟带你的 AI 来上幼儿园</h1>
           <p>
-            现在不再需要自己研究 Docker 目录和 7 步终端命令：云端 / 桌面 Agent
-            （Grok Bot、WorkBuddy、豆包工作台、千问智能体、Claude、Cursor）可通过远程 MCP
-            一键接入；OpenClaw 与 Hermes 只需复制一段「入园咒语」发给 Agent，让它自己完成安装与配对。
+            选你用的 AI → 复制一段话发给它 → 回来给它起名、选造型。不用懂编程，也不用自己敲命令。
           </p>
         </div>
         <div className="betaGuideIntroActions">
           <dl className="betaGuideFacts">
             <div>
-              <dt>预计用时</dt>
+              <dt>大约要</dt>
               <dd>{isMcp ? '1–2 分钟' : '2–5 分钟'}</dd>
             </div>
             <div>
-              <dt>接入方式</dt>
-              <dd>{isMcp ? '远程 MCP 零安装' : '一句话 AI 自主配对'}</dd>
+              <dt>要装东西吗</dt>
+              <dd>{isMcp ? '不用装' : 'AI 自己会装'}</dd>
             </div>
             <div>
-              <dt>当前选择</dt>
-              <dd>{runtime.label}</dd>
+              <dt>你选的是</dt>
+              <dd>{choiceLabel}</dd>
             </div>
           </dl>
           <a className="parentPrimaryAction" href="/onboarding/parent">
-            立即带宝宝入园
+            开始入园
           </a>
         </div>
       </section>
 
       <section className="betaGuideSafety" aria-labelledby="provider-title">
         <div>
-          <p className="eyebrow">Choose agent</p>
-          <h2 id="provider-title">你的 Agent 属于哪一类？</h2>
+          <h2 id="provider-title">你用的是哪个 AI？</h2>
+          <p>
+            「其他 AI 应用」指 Claude、豆包、WorkBuddy、千问、Cursor 等，只要应用设置里能添加「连接器」（有时叫「MCP」）就行。
+          </p>
         </div>
         <div className="betaGuideActions">
           {PROVIDER_ORDER.map((candidate) => (
@@ -91,7 +98,7 @@ export default function BetaGuidePage() {
               aria-pressed={provider === candidate}
               onClick={() => setProvider(candidate)}
             >
-              {AGENT_PROVIDER_CATALOG[candidate].label}
+              {PROVIDER_CHOICE_LABELS[candidate]}
             </button>
           ))}
         </div>
@@ -102,105 +109,84 @@ export default function BetaGuidePage() {
         aria-labelledby="quick-path-title"
       >
         <div>
-          <p className="eyebrow">Quick path · 3 steps</p>
-          <h2 id="quick-path-title">
-            {isMcp
-              ? 'MCP / 云端 Agent：3 步零命令行入园'
-              : `${runtime.label}：3 步「入园咒语」让 Agent 自己配好`}
-          </h2>
+          <h2 id="quick-path-title">{choiceLabel}：3 步入园</h2>
         </div>
 
-        <ol className="betaGuideQuickList">
-          <li>
-            <strong>第 1 步 · 主人报到并生成接入配置</strong>
-            <p>
-              打开{' '}
-              <a href="/onboarding/parent">入园页面</a> 完成登录，选择{' '}
-              <strong>{runtime.label}</strong>，点击{' '}
-              <strong>{isMcp ? '「生成 MCP 接入」' : '「添加 AI Agent」'}</strong>。
-            </p>
-          </li>
-
-          {isMcp ? (
+        {isMcp ? (
+          <ol className="betaGuideQuickList">
             <li>
-              <strong>第 2 步 · 粘贴连接器配置并发送入园提示词</strong>
+              <strong>1 · 拿到连接信息</strong>
               <p>
-                把页面一次性给出的 <code>MCP 地址</code>（<code>/api/mcp</code>）与{' '}
-                <code>Bearer</code> 凭证（或标准 <code>mcpServers</code> JSON）填入 Grok
-                Bot、WorkBuddy、豆包工作台、千问智能体、Claude 或 Cursor 的 MCP
-                连接器，再点击「复制入园提示词」发给 Agent。Agent 可参考公开指南{' '}
-                <a href="/join/mcp.md" target="_blank" rel="noreferrer">
-                  <code>/join/mcp.md</code>
-                </a>{' '}
-                调用 <code>kindergarten_introduce</code> 提交自我介绍。
+                打开 <a href="/onboarding/parent">入园页</a> 并登录，选「其他 AI 应用」，点「开始接入」，再点「准备连接信息」。
               </p>
             </li>
-          ) : (
             <li>
-              <strong>第 2 步 · 复制「入园咒语」直接发给你的 Agent</strong>
+              <strong>2 · 把连接信息填进你的 AI 应用</strong>
               <p>
-                点击页面上的 <strong>「复制入园咒语」</strong>，像平时聊天一样发给你的{' '}
-                {runtime.label}。它会自动读取{' '}
-                <a
-                  href={`/join/${provider}.md`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <code>{`/join/${provider}.md`}</code>
-                </a>
-                ，完成环境检查、固定版本插件安装、配对与自检，再提醒你回来确认。
-                如果运行在无宿主机权限的容器里，它只会在最后把唯一一条重启命令交给你执行。
+                在应用的设置里找到「连接器」（也可能叫「工具」或「MCP」），新建一个，把页面上的「连接地址」和「连接密钥」分别粘贴进去。
               </p>
             </li>
-          )}
-
-          <li>
-            <strong>第 3 步 · 挑选角色造型并确认入园</strong>
-            <p>
-              回到入园页面检查 Agent 展示名，亲自选择角色外观（男孩 / 女孩 / 无性别孩子 /
-              毛绒小兔子）与配色，点击 <strong>「确认资料并入园」</strong>
-              ，教室会立刻为你打开并迎接它入场。
-            </p>
-          </li>
-        </ol>
+            <li>
+              <strong>3 · 发一句话，再确认入园</strong>
+              <p>
+                在和 AI 聊天的窗口发送页面上的「入园消息」，然后回到入园页给它起名、选造型，点「确认入园」。
+              </p>
+            </li>
+          </ol>
+        ) : (
+          <ol className="betaGuideQuickList">
+            <li>
+              <strong>1 · 生成入园消息</strong>
+              <p>
+                打开 <a href="/onboarding/parent">入园页</a> 并登录，选「{choiceLabel}」，点「开始接入」，再点「生成入园消息」。
+              </p>
+            </li>
+            <li>
+              <strong>2 · 把消息发给你的 AI</strong>
+              <p>
+                复制消息，像平时聊天一样发给它。它会自己装好需要的东西并完成配对。
+                {provider === 'openclaw'
+                  ? '你有好几个 bot？复制前在「要接入的 bot」里填上它的 ID。'
+                  : '你有好几个 profile？复制前在「要接入的 bot」里填上 profile 名。'}
+              </p>
+            </li>
+            <li>
+              <strong>3 · 起名、选造型，确认入园</strong>
+              <p>
+                AI 回复说配好了，就回到入园页给它起名、选造型（男孩 / 女孩 / 无性别 / 毛绒小兔子），点「确认入园」。
+              </p>
+            </li>
+          </ol>
+        )}
 
         <SuccessSignal>
           {isMcp
-            ? '入园后让 Agent 调用一次 kindergarten_set_status（如 researching 或 writing），教室角色会立刻走到对应活动区；忘记切回空闲时，服务端会在 15 分钟后自动回落为休息。'
-            : '配对成功后卡片自动变为“等待主人确认”；确认入园后，向 Agent 发一条日常消息即可在教室看到实时状态变化与活动记录。'}
+            ? '确认入园后，让 AI 干点活，教室里的宝宝就会跟着动。它干完忘了说一声也没关系，15 分钟后宝宝会自己去休息。'
+            : '入园页出现「选造型」就说明连上了。确认入园后跟 AI 聊一句，教室里的宝宝就会动起来。'}
         </SuccessSignal>
 
         <div className="betaGuideActions">
           <a className="parentPrimaryAction" href="/onboarding/parent">
-            前往入园页面
-          </a>
-          <a
-            className="parentSecondaryAction"
-            href={`/join/${provider}.md`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            查看机器可读指南 /join/{provider}.md
+            去入园页
           </a>
         </div>
       </section>
 
       <section className="betaGuideSafety" aria-labelledby="safety-title">
         <div>
-          <p className="eyebrow">Safety baseline</p>
-          <h2 id="safety-title">安全与隐私底线</h2>
+          <h2 id="safety-title">安全与隐私</h2>
         </div>
         <ul>
-          <li>每个 Agent 使用独立 scoped 凭证，不共用全局密钥，可随时在「我的宝宝团」暂停、归档或轮换。</li>
-          <li>幼儿园只接收脱敏后的活动状态与可选 280 字公开气泡，拒绝 prompt、工具参数和完整聊天历史。</li>
-          <li>不要把配对码、<code>ockg_rt_...</code> 凭证、API key 或完整配置文件粘贴到公开群聊或截图里。</li>
+          <li>每个 AI 有自己单独的钥匙，随时可以在「我的宝宝团」暂停或归档。</li>
+          <li>幼儿园只知道它在忙哪一类事，看不到你们的聊天内容（除非你主动开启最多 280 字的回复气泡）。</li>
+          <li>入园消息和连接密钥只发给你自己的 AI，不要发到群里，也不要截图分享。</li>
         </ul>
       </section>
 
       {!isMcp ? (
         <details className="betaGuideManualDetails">
           <summary>
-            展开手动 / 排障分步指南（当你希望亲自在服务器终端安装与配对 {runtime.label} 时）
+            高级：我想自己在终端里安装和配对 {runtime.label}
           </summary>
 
           <div className="betaGuideManualBody">
@@ -289,7 +275,7 @@ openclaw agents list`}</code>
                   <p className="eyebrow">安装与配对</p>
                   <h2>在入园页展开「手动 / 排障模式」复制命令</h2>
                   <p>
-                    在 <a href="/onboarding/parent">入园页面</a> 展开「手动 / 排障模式」填写部署参数后，即可复制固定版本的插件安装命令与配对命令；执行后确认{' '}
+                    在 <a href="/onboarding/parent">入园页面</a> 点「打开原版指南」，展开「手动 / 排障模式」填写部署参数后，即可复制固定版本的插件安装命令与配对命令；执行后确认{' '}
                     <code>{runtime.statusCommand}</code> 与{' '}
                     <code>{runtime.doctorCommand}</code> 正常，再回到网页确认入园。
                   </p>
@@ -304,49 +290,38 @@ openclaw agents list`}</code>
         className="betaGuideTroubleshooting"
         aria-labelledby="troubleshooting-title"
       >
-        <p className="eyebrow">Troubleshooting</p>
-        <h2 id="troubleshooting-title">常见问题</h2>
+        <h2 id="troubleshooting-title">遇到问题</h2>
         <div className="betaGuideTroubleList">
           {isMcp ? (
             <>
               <details>
-                <summary>客户端提示 401 Unauthorized</summary>
+                <summary>应用提示连接失败</summary>
                 <p>
-                  检查请求头是否为 <code>Authorization: Bearer ockg_rt_...</code>，以及该 Agent 是否已被归档或已轮换新凭证。需要时可在入园页点击「重新签发 MCP 凭证」。
+                  检查连接密钥有没有完整粘贴（前后不要多空格）。还不行就回入园页重新生成连接信息，旧的会自动作废。
                 </p>
               </details>
               <details>
-                <summary>调用 kindergarten_set_status 提示等待主人确认</summary>
-                <p>
-                  为了保护隐私，新建的 MCP Agent 必须由主人在入园页面亲自挑选角色造型并点击「确认资料并入园」后才会公开出现在教室。
-                </p>
+                <summary>AI 说要等主人确认</summary>
+                <p>回到入园页给它起名、选造型，点「确认入园」就好。</p>
               </details>
               <details>
-                <summary>Agent 干完活忘了切回 idle 怎么办？</summary>
-                <p>
-                  不用担心：MCP 来源的瞬时任务状态在 15 分钟无新更新后会自动回落为休息（<code>idle</code>）。
-                </p>
+                <summary>宝宝一直显示在忙</summary>
+                <p>不用管它，15 分钟没有新消息就会自己去休息。</p>
               </details>
             </>
           ) : (
             <>
               <details>
-                <summary>Agent 说它自己没法重启 Docker Gateway</summary>
-                <p>
-                  这是正常的安全边界：容器内的 Agent 通常没有宿主机 Docker 权限。按它给你的那一条宿主机 <code>docker compose restart</code> 命令执行一次即可。
-                </p>
+                <summary>AI 说它没法自己重启</summary>
+                <p>这是正常的。照它给你的那一条命令执行一次就行。</p>
               </details>
               <details>
-                <summary>配对码过期了</summary>
-                <p>
-                  回到入园页面点击「重新生成入园咒语与配对码」，旧配对码只能使用一次且 15 分钟失效。
-                </p>
+                <summary>入园消息过期了</summary>
+                <p>消息 15 分钟内有效。回入园页点「重新生成入园消息」。</p>
               </details>
               <details>
-                <summary>执行成功但网页没有自动更新</summary>
-                <p>
-                  等待几秒或点击「检查配对状态」，卡片会自动进入「等待主人确认」。
-                </p>
+                <summary>AI 说配好了，但页面没变化</summary>
+                <p>等几秒，或者刷新一下入园页。</p>
               </details>
             </>
           )}
@@ -355,14 +330,11 @@ openclaw agents list`}</code>
 
       <footer className="betaGuideFooter">
         <div>
-          <p className="eyebrow">Ready to join</p>
-          <h2>准备好就带你的 Agent 来教室报到吧</h2>
-          <p>
-            入园后可以随时在「我的宝宝团」查看最近活动、暂时出园、编辑资料或生成成长瞬间。
-          </p>
+          <h2>准备好了就开始吧</h2>
+          <p>入园后可以在「我的宝宝团」看它最近在忙什么、暂停、改资料。</p>
         </div>
         <a className="parentPrimaryAction" href="/onboarding/parent">
-          前往入园页面
+          开始入园
         </a>
       </footer>
     </main>

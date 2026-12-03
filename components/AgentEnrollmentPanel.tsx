@@ -108,9 +108,9 @@ interface RuntimeCommandFormState {
 const PROVIDER_ORDER: readonly AgentProvider[] = ['mcp', 'hermes', 'openclaw'];
 
 const PROVIDER_SUBTITLES: Record<AgentProvider, string> = {
-  mcp: 'Grok Bot、WorkBuddy、豆包、千问、Claude、Cursor 等（免装插件）',
-  hermes: '全自动实时同步，支持一句咒语自配',
-  openclaw: '含 QClaw 等兼容客户端，支持一句咒语自配',
+  mcp: 'Claude、豆包、WorkBuddy、千问、Cursor 等，不用装东西',
+  hermes: '发一段话给它，它自己装好',
+  openclaw: '含 QClaw，发一段话给它，它自己装好',
 };
 
 const BEGINNER_PROVIDER_ORDER: readonly AgentProvider[] = ['openclaw', 'hermes', 'mcp'];
@@ -118,7 +118,7 @@ const BEGINNER_PROVIDER_ORDER: readonly AgentProvider[] = ['openclaw', 'hermes',
 const BEGINNER_PROVIDER_LABELS: Record<AgentProvider, string> = {
   openclaw: 'OpenClaw / QClaw',
   hermes: 'Hermes',
-  mcp: '其他 AI（应用支持 MCP）',
+  mcp: '其他 AI 应用（Claude、豆包、WorkBuddy 等）',
 };
 
 const DEFAULT_COMMAND_FORMS: Record<CliProvider, RuntimeCommandFormState> = {
@@ -402,7 +402,7 @@ export default function AgentEnrollmentPanel({
       isRotation &&
       !window.confirm(beginner
         ? '原来的连接密钥会失效。如果已经填到 AI 应用里，需要换成新的。要重新生成吗？'
-        : '重新签发 MCP 凭证后，旧凭证会立即失效。确定继续吗？')
+        : '重新生成后，旧的连接密钥会立即失效。确定继续吗？')
     ) {
       return;
     }
@@ -415,7 +415,7 @@ export default function AgentEnrollmentPanel({
         }),
       );
       if (!body.enrollment || !body.connection) {
-        throw new Error('服务器没有返回完整的 MCP 连接凭证');
+        throw new Error('服务器没有返回完整的连接密钥');
       }
       setMcpSecrets((current) => ({
         ...current,
@@ -435,11 +435,11 @@ export default function AgentEnrollmentPanel({
         beginner
           ? '连接信息准备好了。请按下方顺序填写。'
           : isRotation
-            ? '已签发新的 MCP 连接凭证（旧凭证已失效）。明文只在本次页面展示，请立即复制保存。'
-            : '已生成专属 MCP 接入配置。把连接信息填入客户端并发送提示词，或直接在下方挑选外观确认入园。',
+            ? '已生成新的连接密钥，旧的已失效。密钥只显示这一次，请马上复制。'
+            : '连接信息已生成。填进 AI 应用后发送入园消息，或者直接在下方起名、选造型确认入园。',
       );
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '生成 MCP 接入失败');
+      setNotice(error instanceof Error ? error.message : '生成连接信息失败');
     } finally {
       setBusyId(null);
     }
@@ -472,7 +472,7 @@ export default function AgentEnrollmentPanel({
   };
 
   const deleteEnrollment = async (enrollment: AgentEnrollment) => {
-    if (!window.confirm('确定删除这条 AI Agent 入园申请吗？')) return;
+    if (!window.confirm('确定删除这条入园申请吗？')) return;
     setBusyId(enrollment.id);
     setNotice('');
     try {
@@ -507,7 +507,7 @@ export default function AgentEnrollmentPanel({
         delete next[enrollment.id];
         return next;
       });
-      setNotice('AI Agent 入园申请已删除。');
+      setNotice('入园申请已删除。');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '删除入园申请失败');
     } finally {
@@ -518,7 +518,7 @@ export default function AgentEnrollmentPanel({
   const archivePendingEnrollment = async (enrollment: AgentEnrollment) => {
     if (
       !window.confirm(
-        '确定撤销这条待确认的入园申请吗？已签发的凭证会立即失效。',
+        '确定撤销这条待确认的入园申请吗？它的连接会立即失效。',
       )
     ) {
       return;
@@ -539,7 +539,7 @@ export default function AgentEnrollmentPanel({
         delete next[enrollment.id];
         return next;
       });
-      setNotice('已撤销待确认的入园申请，相关凭证已失效。');
+      setNotice('已撤销这条入园申请，它的连接已失效。');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '撤销入园申请失败');
     } finally {
@@ -657,7 +657,7 @@ export default function AgentEnrollmentPanel({
         ),
       );
       const agentId = body.enrollment.agent?.agentId;
-      showNotice('Agent 已确认入园，正在带它从入口进入教室。');
+      showNotice('已确认入园，正在带它从门口走进教室。');
       if (agentId) {
         window.location.assign(welcomeAgentHref(agentId));
       }
@@ -721,10 +721,10 @@ export default function AgentEnrollmentPanel({
     const readiness = enrollment.readiness;
     if (!readiness) return null;
     const steps = [
-      { key: 'credential', label: '① 凭证已签发', done: readiness.credentialIssued },
-      { key: 'connected', label: '② Agent 已连通', done: readiness.agentConnected },
-      { key: 'confirmed', label: '③ 主人已确认', done: readiness.ownerConfirmed },
-      { key: 'live', label: '④ 收到首条状态', done: readiness.liveEventReceived },
+      { key: 'credential', label: '① 已生成', done: readiness.credentialIssued },
+      { key: 'connected', label: '② AI 已连上', done: readiness.agentConnected },
+      { key: 'confirmed', label: '③ 你已确认', done: readiness.ownerConfirmed },
+      { key: 'live', label: '④ 宝宝动起来了', done: readiness.liveEventReceived },
     ];
     return (
       <div className="agentReadinessTrack" aria-label="入园实时进度灯">
@@ -765,22 +765,22 @@ export default function AgentEnrollmentPanel({
       <div className="agentPairingBox agentPromptBox">
         <div>
           <span className="agentPluginStep">一次性显示 · 刷新页面后不再明文返回</span>
-          <h4>把远程 MCP 配置填入客户端，再发一句入园提示词</h4>
+          <h4>把连接信息填进 AI 应用，再发一句入园消息</h4>
         </div>
         <div className="agentMcpGrid">
           <div className="agentMcpField">
-            <span>MCP 地址（Streamable HTTP）</span>
+            <span>连接地址（连接方式选 Streamable HTTP）</span>
             <code className="agentPairingCommand">{endpointUrl}</code>
             <button
               className="parentSecondaryAction"
               type="button"
-              onClick={() => void copyText(endpointUrl, 'MCP 地址已复制。')}
+              onClick={() => void copyText(endpointUrl, '连接地址已复制。')}
             >
-              复制 MCP 地址
+              复制连接地址
             </button>
           </div>
           <div className="agentMcpField">
-            <span>Authorization Bearer 凭证（仅本次可见）</span>
+            <span>连接密钥（只显示这一次；认证方式选 Bearer）</span>
             <code className="agentPairingCommand">{`Bearer ${secret.token}`}</code>
             <button
               className="parentSecondaryAction"
@@ -788,7 +788,7 @@ export default function AgentEnrollmentPanel({
               onClick={() =>
                 void copyText(
                   secret.token,
-                  'MCP Bearer Token 已复制，请勿公开分享。',
+                  '连接密钥已复制，请勿分享。',
                 )
               }
             >
@@ -797,14 +797,14 @@ export default function AgentEnrollmentPanel({
           </div>
         </div>
         <details className="agentManualDetails">
-          <summary>查看标准 mcpServers JSON 配置（支持 JSON 导入的客户端可直接粘贴）</summary>
+          <summary>高级：应用支持粘贴 JSON 配置时用这个</summary>
           <code className="agentPairingCommand">{configJson}</code>
           <div className="agentPairingActions">
             <button
               className="parentSecondaryAction"
               type="button"
               onClick={() =>
-                void copyText(configJson, 'mcpServers JSON 配置已复制。')
+                void copyText(configJson, 'JSON 配置已复制。')
               }
             >
               复制 JSON 配置
@@ -812,7 +812,7 @@ export default function AgentEnrollmentPanel({
           </div>
         </details>
         <div className="agentMcpField">
-          <span>发给你的 Agent 的入园与打卡提示词</span>
+          <span>发给你的 AI 的入园消息</span>
           <pre className="agentPromptPreview">{mcpPrompt}</pre>
           <div className="agentPairingActions">
             <button
@@ -821,7 +821,7 @@ export default function AgentEnrollmentPanel({
               onClick={() =>
                 void copyText(
                   mcpPrompt,
-                  'MCP 入园提示词已复制，直接发给你的 Agent 即可。',
+                  '入园消息已复制，直接发给你的 AI。',
                 )
               }
             >
@@ -832,7 +832,7 @@ export default function AgentEnrollmentPanel({
               type="button"
               onClick={() => void loadEnrollments(false, enrollmentId)}
             >
-              刷新 Agent 自我介绍草稿
+              刷新 AI 的自我介绍
             </button>
           </div>
         </div>
@@ -907,11 +907,11 @@ export default function AgentEnrollmentPanel({
           {providerCatalog.label} · {providerCatalog.identityLabel}：
           <strong>{enrollment.nativeAgentId}</strong>。
           {provider === 'mcp'
-            ? '可等 Agent 调用 kindergarten_introduce 自动填入草稿，也可以现在直接填写并确认入园。'
+            ? '可以等 AI 自我介绍后自动填好，也可以现在直接填写并确认入园。'
             : '请检查并决定哪些资料公开。'}
         </p>}
         <label>
-          <span>{beginner ? '在教室里叫什么名字？' : 'Agent 展示名'}</span>
+          <span>{beginner ? '在教室里叫什么名字？' : '在教室里的名字'}</span>
           <input
             required
             maxLength={48}
@@ -936,7 +936,7 @@ export default function AgentEnrollmentPanel({
           <legend>{beginner ? '选一个你喜欢的造型' : '由主人选择角色外观'}</legend>
           {enrollment.draftProfile?.characterVariant ? (
             <p>
-              Agent 建议：
+              AI 建议：
               {VARIANT_LABELS[enrollment.draftProfile.characterVariant]}
               。建议不会自动选中。
             </p>
@@ -1183,7 +1183,7 @@ export default function AgentEnrollmentPanel({
       <div className="parentCardHeading">
         <div>
           <p className="eyebrow">Agent enrollment</p>
-          <h2>带一个 AI Agent 入园</h2>
+          <h2>带一个 AI 入园</h2>
         </div>
         <button
           className="parentPrimaryAction"
@@ -1194,17 +1194,16 @@ export default function AgentEnrollmentPanel({
           {busyId === 'new'
             ? '生成中…'
             : newProvider === 'mcp'
-              ? '生成 MCP 接入'
-              : '添加 AI Agent'}
+              ? '准备连接信息'
+              : '添加 AI'}
         </button>
       </div>
       <p className="parentIntro">
-        无需懂服务器部署：选择你的 Agent 类型，点右上角按钮生成专属接入配置或「入园咒语」，发给
-        Agent 后再回来挑选角色外观即可。未确认前不会公开出现在教室。
+        选你用的 AI，点右上角按钮，把生成的内容交给它，再回来起名、选造型。你确认之前，它不会出现在教室里。
       </p>
 
       <fieldset className="agentVariantField">
-        <legend>你使用哪种 Agent？</legend>
+        <legend>你用的是哪个 AI？</legend>
         <div className="agentProviderCards">
           {PROVIDER_ORDER.map((provider) => (
             <label
@@ -1234,16 +1233,14 @@ export default function AgentEnrollmentPanel({
       {newProvider === 'mcp' ? (
         <div className="agentPairingBox agentPluginSetup">
           <div>
-            <span className="agentPluginStep">零安装 · 约 1 分钟</span>
-            <h3>MCP / 云端 Agent 一键接入</h3>
+            <span className="agentPluginStep">不用装东西 · 约 1 分钟</span>
+            <h3>其他 AI 应用：填好连接就能入园</h3>
           </div>
           <p>
-            {providerDetails.restartCopy} 点击上方「生成 MCP
-            接入」后，页面会一次性给出远程 MCP 地址、专属 Bearer 凭证与入园提示词；Agent
-            接入后可调用 <code>kindergarten_introduce</code> 递交自我介绍，也可直接由你确认入园。
+            点上方「准备连接信息」，把页面给出的连接地址和连接密钥填进 AI 应用的「连接器」设置，再把入园消息发给它。
           </p>
           <p>
-            面向 Agent 的公开指南：
+            给 AI 看的详细步骤：
             <a
               href={buildJoinGuideUrl('mcp', origin)}
               target="_blank"
@@ -1257,12 +1254,12 @@ export default function AgentEnrollmentPanel({
         <>
           <div className="agentPairingBox agentPluginSetup">
             <div>
-              <span className="agentPluginStep">推荐 · AI 自主入园（约 2 分钟）</span>
-              <h3>一句话让 {providerDetails.label} 自己完成安装与配对</h3>
+              <span className="agentPluginStep">推荐 · 约 2 分钟</span>
+              <h3>发一段话，让 {providerDetails.label} 自己配好</h3>
             </div>
             <p>
-              点击上方「添加 AI Agent」生成一次性配对码与「入园咒语」，直接复制发给你的{' '}
-              {providerDetails.label}。它会自动阅读{' '}
+              点上方「添加 AI」生成入园消息，复制发给你的{' '}
+              {providerDetails.label}。它会按{' '}
               <a
                 href={buildJoinGuideUrl(newProvider, origin)}
                 target="_blank"
@@ -1270,7 +1267,7 @@ export default function AgentEnrollmentPanel({
               >
                 <code>{`/join/${newProvider}.md`}</code>
               </a>
-              ，完成固定版本（{providerDetails.minimumVersion}）插件安装、配对与自检。
+              里的步骤自己装好插件、完成配对。
             </p>
           </div>
 
@@ -1448,13 +1445,13 @@ export default function AgentEnrollmentPanel({
         </>
       )}
 
-      {loading ? <p className="parentStatus">正在读取你的 Agent…</p> : null}
+      {loading ? <p className="parentStatus">正在读取你的 AI…</p> : null}
       {!loading && enrollments.length === 0 ? (
         <div className="agentEmptyState">
           <span aria-hidden="true">🤖</span>
           <p>
-            还没有 Agent 入园申请。点击上方“
-            {newProvider === 'mcp' ? '生成 MCP 接入' : '添加 AI Agent'}”即可开始。
+            还没有入园申请。点上方“
+            {newProvider === 'mcp' ? '准备连接信息' : '添加 AI'}”开始。
           </p>
         </div>
       ) : null}
@@ -1562,7 +1559,7 @@ export default function AgentEnrollmentPanel({
                     disabled={busyId !== null}
                     onClick={() => void issueMcpSecret(enrollment.id, false)}
                   >
-                    生成 MCP 接入凭证
+                    准备连接信息
                   </button>
                 ) : (
                   <button
@@ -1715,7 +1712,7 @@ export default function AgentEnrollmentPanel({
               enrollment.status === 'pending_parent_confirmation' ? (
                 <div className="agentPairingBox">
                   <p>
-                    MCP 凭证只在签发当次展示，刷新后不回显明文。如果还没复制到客户端，可以重新签发（旧凭证会立即失效），或直接先在下方确认入园。
+                    连接密钥只显示一次，刷新后就看不到了。还没复制的话可以重新生成（旧的会失效），或者先在下方确认入园。
                   </p>
                   <div className="agentPairingActions">
                     <button
@@ -1724,14 +1721,14 @@ export default function AgentEnrollmentPanel({
                       disabled={busyId !== null}
                       onClick={() => void issueMcpSecret(enrollment.id, true)}
                     >
-                      重新签发 MCP 凭证
+                      重新生成连接密钥
                     </button>
                     <button
                       className="parentSecondaryAction"
                       type="button"
                       onClick={() => void loadEnrollments(false, enrollment.id)}
                     >
-                      刷新 Agent 自我介绍草稿
+                      刷新 AI 的自我介绍
                     </button>
                   </div>
                 </div>
@@ -1757,8 +1754,8 @@ export default function AgentEnrollmentPanel({
                     </p>
                     <p>
                       {provider === 'mcp'
-                        ? 'Agent 已在园；每次调用 kindergarten_set_status 或 kindergarten_say 都会实时同步到教室。'
-                        : 'Agent 已在园；打开教室会直接恢复它的当前状态。'}
+                        ? '已在园。AI 每次报告自己在忙什么，教室里的宝宝都会跟着动。'
+                        : '已在园。打开教室就能看到它现在在做什么。'}
                     </p>
                     {provider === 'mcp' ? (
                       <div className="agentPairingActions">
@@ -1768,7 +1765,7 @@ export default function AgentEnrollmentPanel({
                           disabled={busyId !== null}
                           onClick={() => void issueMcpSecret(enrollment.id, true)}
                         >
-                          轮换 MCP 凭证
+                          更换连接密钥
                         </button>
                       </div>
                     ) : null}

@@ -134,22 +134,22 @@ export function computeEnrollmentReadiness(input: {
     nextStep = '已暂停入园，可在“我的宝宝团”中随时恢复。';
   } else if (!credentialIssued) {
     nextStep = isMcp
-      ? '点击生成 MCP 接入配置与凭证。'
-      : '生成一次性配对码与入园咒语。';
+      ? '点「准备连接信息」。'
+      : '点「生成入园消息」。';
   } else if (!agentConnected) {
     nextStep = isMcp
-      ? '把 MCP 地址与 Bearer 凭证填入客户端连接器，并发送入园提示词等待 Agent 连通。'
-      : '把入园咒语发给你的 Agent，等待它完成配对并点亮此项。';
+      ? '把连接地址和密钥填进 AI 应用的连接器，再发送入园消息。'
+      : '把入园消息发给你的 AI，等它回复配好了。';
   } else if (!ownerConfirmed) {
     nextStep = isMcp && !draftSubmitted
-      ? 'Agent 已连通！可等它调用 kindergarten_introduce 递交自我介绍，或现在直接挑选外观确认入园。'
-      : 'Agent 已连上并提交资料草稿，请亲自选择角色外观并点击“确认入园”。';
+      ? 'AI 已连上！可以等它自我介绍，也可以现在就起名、选造型，点「确认入园」。'
+      : 'AI 已连上，请给它起名、选造型，点「确认入园」。';
   } else if (!liveEventReceived) {
     nextStep = isMcp
-      ? '已确认入园！让 Agent 调用一次 kindergarten_set_status（如 writing 后回 idle）即可点亮最后一步验收。'
-      : '已确认入园！给 Agent 发一条日常消息，收到首条状态后即完成全部验收。';
+      ? '已确认入园！让 AI 干点活，教室里的宝宝动起来就全部完成了。'
+      : '已确认入园！跟 AI 聊一句，教室里的宝宝动起来就全部完成了。';
   } else {
-    nextStep = '全部 4 步入园验收已完成，Agent 已在教室实时同步！';
+    nextStep = '全部完成！宝宝已经在教室里了。';
   }
 
   return {
