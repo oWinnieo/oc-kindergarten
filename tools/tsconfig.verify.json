@@ -26,6 +26,7 @@
     "./verify-capacity-stress.ts",
     "./verify-scene-agent-selection.ts",
     "./verify-classroom-3d-sim.ts",
-    "./verify-classroom-avatar-control.ts"
+    "./verify-classroom-avatar-control.ts",
+    "./verify-test-agent-purge.ts"
   ]
 }

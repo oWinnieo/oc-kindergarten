@@ -154,6 +154,11 @@ event；恢复后保留原 binding，下一条 provider event 会自动重新入
 3 Agent 预检，再跑 20 Agent，并在结束后确认 profile、latest state、event、cursor、outbox、
 binding 和 command 计数全部归零。
 
+受控开发服务器还可设置 `OC_KINDERGARTEN_ENABLE_TEST_AGENT_PURGE=1`，在管理员面板「清理测试 Agent」
+区块勾选入园 Agent 并输入「确认删除」后彻底删除（`/api/admin/test-agents`）。删除覆盖档案、事件、
+状态、绑定、运行时凭证与入园申请，不删除家长账号；被清理的 OpenClaw / Hermes 需先 unpair 再用新配对码
+重新入园。生产环境必须保持该开关为 `0`。
+
 ## Repository Layout
 
 - `app/`：Web 应用。

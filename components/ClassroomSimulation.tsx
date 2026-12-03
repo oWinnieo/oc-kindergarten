@@ -212,6 +212,20 @@ const ADMIN_ONLY_TEST_AGENT_IDS = new Set([
   'agent-spark',
 ]);
 
+const TEST_AGENT_PURGE_CONFIRMATION = '确认删除';
+
+interface PurgeableAgentView {
+  agentId: string;
+  displayName: string;
+  source: string;
+  providers: string[];
+  parentDisplayName: string | null;
+  enrollmentStatus: string | null;
+  presence: string | null;
+  state: string | null;
+  archived: boolean;
+}
+
 function isAdminOnlyTestAgent(agentId: string): boolean {
   return ADMIN_ONLY_TEST_AGENT_IDS.has(agentId);
 }
@@ -1000,6 +1014,13 @@ export default function ClassroomSimulation({
   const [adminToken, setAdminToken] = useState('');
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const [purgeAgents, setPurgeAgents] = useState<PurgeableAgentView[]>([]);
+  const [purgeSelected, setPurgeSelected] = useState<Set<string>>(() => new Set());
+  const [purgeConfirmText, setPurgeConfirmText] = useState('');
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const [purgeEnabled, setPurgeEnabled] = useState<boolean | null>(null);
+  const [purgeStatus, setPurgeStatus] = useState<string | null>(null);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
   const ownedAgentIdSet = useMemo(
     () => new Set(initialOwnedAgentIds),
     [initialOwnedAgentIds],
@@ -2704,6 +2725,99 @@ export default function ClassroomSimulation({
     setAdminToken('');
   };
 
+  const loadPurgeableAgents = useCallback(async () => {
+    setPurgeError(null);
+    try {
+      const response = await fetch('/api/admin/test-agents', { cache: 'no-store' });
+      if (response.status === 404) {
+        setPurgeEnabled(false);
+        setPurgeAgents([]);
+        return;
+      }
+      const payload = (await response.json()) as {
+        agents?: PurgeableAgentView[];
+        error?: string;
+      };
+      if (!response.ok || !payload.agents) {
+        throw new Error(payload.error ?? '加载入园 Agent 列表失败');
+      }
+      const agents = payload.agents;
+      setPurgeEnabled(true);
+      setPurgeAgents(agents);
+      setPurgeSelected((current) => {
+        const available = new Set(agents.map((agent) => agent.agentId));
+        return new Set(Array.from(current).filter((agentId) => available.has(agentId)));
+      });
+    } catch (error) {
+      setPurgeError(error instanceof Error ? error.message : '加载入园 Agent 列表失败');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin || !adminPanelOpen) return;
+    void loadPurgeableAgents();
+  }, [adminPanelOpen, isAdmin, loadPurgeableAgents]);
+
+  const togglePurgeAgent = useCallback((agentId: string) => {
+    setPurgeSelected((current) => {
+      const next = new Set(current);
+      if (next.has(agentId)) next.delete(agentId);
+      else next.add(agentId);
+      return next;
+    });
+  }, []);
+
+  const togglePurgeSelectAll = useCallback(() => {
+    setPurgeSelected((current) =>
+      current.size === purgeAgents.length && purgeAgents.length > 0
+        ? new Set()
+        : new Set(purgeAgents.map((agent) => agent.agentId)),
+    );
+  }, [purgeAgents]);
+
+  const handlePurgeTestAgents = useCallback(async () => {
+    if (
+      purgeBusy ||
+      purgeSelected.size === 0 ||
+      purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION
+    ) {
+      return;
+    }
+    setPurgeBusy(true);
+    setPurgeError(null);
+    setPurgeStatus(null);
+    try {
+      const response = await fetch('/api/admin/test-agents', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agentIds: Array.from(purgeSelected),
+          confirm: purgeConfirmText,
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        result?: { removedAgentIds: string[]; missingAgentIds: string[] };
+      };
+      if (!response.ok || !payload.result) {
+        throw new Error(payload.error ?? '删除测试 Agent 失败');
+      }
+      const { removedAgentIds, missingAgentIds } = payload.result;
+      setPurgeStatus(
+        `已删除 ${removedAgentIds.length} 个 Agent${
+          missingAgentIds.length > 0 ? `，${missingAgentIds.length} 个已不存在` : ''
+        }。对应 OpenClaw/Hermes 需先 unpair，再用新配对码重新入园。`,
+      );
+      setPurgeSelected(new Set());
+      setPurgeConfirmText('');
+      await loadPurgeableAgents();
+    } catch (error) {
+      setPurgeError(error instanceof Error ? error.message : '删除测试 Agent 失败');
+    } finally {
+      setPurgeBusy(false);
+    }
+  }, [loadPurgeableAgents, purgeBusy, purgeConfirmText, purgeSelected]);
+
   const publishAdminAction = useCallback(
     async (agentId: string, state: AgentTaskState) => {
       const response = await fetch(
@@ -3561,6 +3675,76 @@ export default function ClassroomSimulation({
                 );
               })}
             </div>
+          </section>
+
+          <section className="debugPanelSection testAgentPurge" aria-labelledby="test-agent-purge-title">
+            <div className="debugSectionTitle">
+              <h2 id="test-agent-purge-title">清理测试 Agent</h2>
+              <button type="button" className="utilityButton" onClick={() => void loadPurgeableAgents()} disabled={purgeBusy}>
+                刷新
+              </button>
+            </div>
+            {purgeEnabled === false ? (
+              <p className="sceneHint">当前环境未启用（需设置 OC_KINDERGARTEN_ENABLE_TEST_AGENT_PURGE=1，仅限 dev）。</p>
+            ) : (
+              <>
+                <p className="sceneHint">
+                  彻底删除所选 Agent 的档案、事件、绑定、凭证与入园申请，不删除家长账号。删除后 OpenClaw/Hermes 端需先 unpair 再用新配对码重新入园。
+                </p>
+                <div className="utilityGroup">
+                  <button type="button" className="utilityButton" onClick={togglePurgeSelectAll} disabled={purgeBusy || purgeAgents.length === 0}>
+                    {purgeSelected.size === purgeAgents.length && purgeAgents.length > 0 ? '取消全选' : '全选'}
+                  </button>
+                  <span>已选 {purgeSelected.size} / {purgeAgents.length}</span>
+                </div>
+                <ul className="testAgentPurgeList" aria-label="入园 Agent 列表">
+                  {purgeAgents.map((agent) => (
+                    <li key={agent.agentId}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={purgeSelected.has(agent.agentId)}
+                          onChange={() => togglePurgeAgent(agent.agentId)}
+                          disabled={purgeBusy}
+                        />
+                        <span>
+                          <strong>{agent.displayName}</strong>
+                          <small>
+                            {agent.providers.length > 0 ? agent.providers.join('/') : agent.source}
+                            {' · '}家长：{agent.parentDisplayName ?? '—'}
+                            {' · '}{agent.enrollmentStatus ?? agent.source}
+                            {agent.archived ? ' · 已归档' : ''}
+                            {agent.state ? ` · ${agent.state}` : ''}
+                          </small>
+                          <code>{agent.agentId}</code>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                  {purgeAgents.length === 0 && <li className="sceneHint">暂无入园 Agent</li>}
+                </ul>
+                <label className="testAgentPurgeConfirm">
+                  <span>输入「{TEST_AGENT_PURGE_CONFIRMATION}」以确认</span>
+                  <input
+                    type="text"
+                    value={purgeConfirmText}
+                    onChange={(event) => setPurgeConfirmText(event.target.value)}
+                    placeholder={TEST_AGENT_PURGE_CONFIRMATION}
+                    disabled={purgeBusy}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="utilityButton testAgentPurgeButton"
+                  onClick={() => void handlePurgeTestAgents()}
+                  disabled={purgeBusy || purgeSelected.size === 0 || purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION}
+                >
+                  {purgeBusy ? '删除中…' : `删除所选 ${purgeSelected.size} 个 Agent`}
+                </button>
+              </>
+            )}
+            {purgeStatus && <p className="sceneActionStatus" role="status">{purgeStatus}</p>}
+            {purgeError && <p className="routeError" role="alert">{purgeError}</p>}
           </section>
 
           <section className="debugPanelSection" aria-labelledby="runtime-flow-title">

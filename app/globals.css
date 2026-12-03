@@ -4501,3 +4501,54 @@ button:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* 管理员面板：清理测试 Agent */
+.testAgentPurgeList {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.testAgentPurgeList label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.testAgentPurgeList label > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.testAgentPurgeList small,
+.testAgentPurgeList code {
+  overflow-wrap: anywhere;
+  opacity: 0.75;
+}
+
+.testAgentPurgeConfirm {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.testAgentPurgeConfirm input {
+  padding: 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.testAgentPurgeButton:not(:disabled) {
+  border-color: #b3261e;
+  color: #b3261e;
+}
