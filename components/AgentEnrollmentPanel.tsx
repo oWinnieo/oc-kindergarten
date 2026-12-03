@@ -13,6 +13,7 @@ import {
   buildMcpEndpointUrl,
   buildMcpServerConfigJson,
   buildOnboardingPrompt,
+  normalizeTargetBotId,
   buildPluginInstallCommand,
   buildRuntimeInspectionCommand,
   buildRuntimePairingCommand,
@@ -1119,7 +1120,29 @@ export default function AgentEnrollmentPanel({
                 ) : pairing && !enrollment.pairingExpired && provider ? (
                   <>
                     <p>打开你平时和这个 AI 聊天的窗口。复制下面的消息，粘贴进去并发送，然后等它回复。</p>
-                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
+                    {provider === 'openclaw' || provider === 'hermes' ? (
+                      <label className="parentFullField">
+                        <span>要接入的 bot（选填）</span>
+                        <input
+                          value={nativeAgentIds[enrollment.id] ?? ''}
+                          placeholder={provider === 'openclaw' ? '例如 main 或 longbao' : '例如 default 或 longbao'}
+                          maxLength={64}
+                          onChange={(event) =>
+                            setNativeAgentIds((current) => ({
+                              ...current,
+                              [enrollment.id]: event.target.value,
+                            }))
+                          }
+                        />
+                        <small>
+                          {provider === 'openclaw'
+                            ? <>你有多个 bot 时填写：<code>openclaw agents list</code> 的 ID 列（不是展示名）。填了会写进下面的消息，AI 就只会配对这个 bot。</>
+                            : <>你有多个 profile 时填写：<code>hermes profile list</code> 里的 profile 名。填了会写进下面的消息，AI 就只会配对这个 profile。</>}
+                          {(nativeAgentIds[enrollment.id] ?? '').trim() && !normalizeTargetBotId(nativeAgentIds[enrollment.id]) ? ' 格式不对：只能用字母、数字和 . _ : -，不会写进消息。' : ''}
+                        </small>
+                      </label>
+                    ) : null}
+                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id], targetBotId: nativeAgentIds[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
                     <button className="parentTextLink" type="button" disabled={busyId !== null} onClick={() => void issueCode(enrollment.id)}>重新生成入园消息</button>
                   </>
                 ) : (
@@ -1478,6 +1501,7 @@ export default function AgentEnrollmentPanel({
                   endpoint: origin,
                   pairingCode: secret.code,
                   shareReplies: shareReplies[enrollment.id] ?? false,
+                  targetBotId: nativeAgentId,
                 })
               : '';
           const activation = activationDrafts[enrollment.id];

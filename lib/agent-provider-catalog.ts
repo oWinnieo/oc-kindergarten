@@ -213,11 +213,38 @@ export function buildMcpServerConfigJson(options: {
   );
 }
 
+/**
+ * 主人选填的目标 bot（OpenClaw Agent ID / Hermes profile）。
+ * 只接受 ID 风格的字符，非法或为空时返回 null，提示词退回由 Agent 自行识别。
+ */
+export function normalizeTargetBotId(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed || trimmed.length > 64) return null;
+  return /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(trimmed) ? trimmed : null;
+}
+
+function targetBotLine(provider: AgentProvider, targetBotId: string | null): string[] {
+  if (!targetBotId) return [];
+  if (provider === 'openclaw') {
+    return [
+      `【指定目标 Agent】主人指定接入 ID 为「${targetBotId}」的 Agent：配对时必须使用 --agent ${targetBotId}，不要配对其他 Agent；若 openclaw agents list 中没有这个 ID，请先停下来问我。`,
+    ];
+  }
+  if (provider === 'hermes') {
+    return [
+      `【指定目标 profile】主人指定接入名为「${targetBotId}」的 Hermes profile：请在这个 profile（对应的 HERMES_HOME）下执行配对，不要配对到其他 profile；若 hermes profile list 中没有它，请先停下来问我。`,
+    ];
+  }
+  return [];
+}
+
 export function buildOnboardingPrompt(options: {
   provider: AgentProvider;
   endpoint: string;
   pairingCode?: string;
   shareReplies?: boolean;
+  /** 选填：多 bot 时指定要接入的 OpenClaw Agent ID / Hermes profile。 */
+  targetBotId?: string;
 }): string {
   const guideUrl = buildJoinGuideUrl(options.provider, options.endpoint);
   if (options.provider === 'mcp') {
@@ -238,6 +265,7 @@ export function buildOnboardingPrompt(options: {
   return [
     `请帮我把你接入 OC Kindergarten 幼儿园（详细步骤见 ${guideUrl}），过程可按当前环境灵活处理，但最终必须达成以下 5 条统一终态目标：`,
     `一次性配对码：${code}（15 分钟内有效）${shareReplyNote}｜幼儿园地址：${normalizedOrigin(options.endpoint)}`,
+    ...targetBotLine(options.provider, normalizeTargetBotId(options.targetBotId)),
     '【目标 1 · 连通与安装】安装指南指定的固定版本官方插件，确保 status / doctor 检查无阻塞错误。',
     '【目标 2 · 完成配对】使用上方一次性配对码完成配对，使网页端进入「等待主人确认」。',
     '【目标 3 · 先汇报再重启】先向我汇报配对成功并提醒我去网页选造型点“确认入园”；若当前会话运行在 Gateway 内不要自杀式同步重启，若受容器权限限制无法重启请直接给我唯一一条精准重启命令。',

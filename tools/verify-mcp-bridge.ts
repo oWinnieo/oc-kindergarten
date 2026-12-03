@@ -12,6 +12,7 @@ import {
   buildMcpEndpointUrl,
   buildMcpServerConfigJson,
   buildOnboardingPrompt,
+  normalizeTargetBotId,
 } from '../lib/agent-provider-catalog';
 import {
   MCP_TRANSIENT_AGENT_STATE_MAX_AGE_MS,
@@ -83,6 +84,43 @@ async function main() {
   assert.equal(hermesPrompt.includes('/join/hermes.md'), true);
   assert.equal(hermesPrompt.includes('ABCDE-12345-ABCDE-12345'), true);
   assert.equal(hermesPrompt.includes('--share-replies'), true);
+  assert.equal(hermesPrompt.includes('指定目标'), false);
+
+  // 多 bot：选填目标 bot 写入提示词；非法值被忽略。
+  const openclawTargeted = buildOnboardingPrompt({
+    provider: 'openclaw',
+    endpoint: 'https://kindergarten.example',
+    pairingCode: 'ABCDE-12345-ABCDE-12345',
+    targetBotId: ' longbao ',
+  });
+  assert.equal(openclawTargeted.includes('--agent longbao'), true);
+  assert.equal(openclawTargeted.includes('「longbao」'), true);
+  const hermesTargeted = buildOnboardingPrompt({
+    provider: 'hermes',
+    endpoint: 'https://kindergarten.example',
+    pairingCode: 'ABCDE-12345-ABCDE-12345',
+    targetBotId: 'longbao',
+  });
+  assert.equal(hermesTargeted.includes('Hermes profile'), true);
+  assert.equal(hermesTargeted.includes('「longbao」'), true);
+  const openclawUnsafe = buildOnboardingPrompt({
+    provider: 'openclaw',
+    endpoint: 'https://kindergarten.example',
+    pairingCode: 'ABCDE-12345-ABCDE-12345',
+    targetBotId: 'x; rm -rf /',
+  });
+  assert.equal(openclawUnsafe.includes('指定目标'), false);
+  assert.equal(normalizeTargetBotId('龙宝'), null);
+  assert.equal(normalizeTargetBotId('a'.repeat(65)), null);
+  assert.equal(normalizeTargetBotId('design.v2'), 'design.v2');
+  assert.equal(
+    buildOnboardingPrompt({
+      provider: 'mcp',
+      endpoint: 'https://kindergarten.example',
+      targetBotId: 'longbao',
+    }).includes('指定目标'),
+    false,
+  );
 
   const mcpPrompt = buildOnboardingPrompt({
     provider: 'mcp',

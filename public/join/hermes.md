@@ -26,6 +26,7 @@
    printf 'HERMES_HOME=%s\n' "${HERMES_HOME:-$HOME/.hermes}"
    hermes profile list
    ```
+   如果主人的入园消息里有「指定目标 profile」，必须在该 profile（对应的 `HERMES_HOME`）下完成后续安装与配对；列表中没有它时先停下来询问主人。
 2. 确认插件目录尚未存在冲突安装：
    ```bash
    HERMES_PROFILE_HOME="${HERMES_HOME:-$HOME/.hermes}"
