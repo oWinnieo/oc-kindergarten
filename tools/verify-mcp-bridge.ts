@@ -11,6 +11,7 @@ import {
   buildJoinGuideUrl,
   buildMcpEndpointUrl,
   buildMcpServerConfigJson,
+  buildBatchLeaveInstructions,
   buildLeaveInstructions,
   buildOnboardingPrompt,
   normalizeTargetBotId,
@@ -151,6 +152,54 @@ async function main() {
     assert.equal(hermesLeave.prompt.includes('「hermes-profile-7f3a」'), true);
     assert.equal(hermesLeave.prompt.includes('/leave/hermes.md'), true);
   }
+  // 合并离园消息：同设备多 bot 一次清理；去重、过滤非法身份；少于 2 个或 MCP 返回 null。
+  const openclawBatch = buildBatchLeaveInstructions({
+    provider: 'openclaw',
+    endpoint: 'https://kindergarten.example',
+    entries: [
+      { nativeAgentId: 'main', agentName: '龙宝' },
+      { nativeAgentId: 'fullstack', agentName: '全干小可爱' },
+      { nativeAgentId: 'frontend', agentName: '萌萌小前端' },
+      { nativeAgentId: 'fullstack', agentName: '重复' },
+      { nativeAgentId: 'bad id', agentName: '非法' },
+    ],
+  });
+  assert.ok(openclawBatch);
+  assert.deepEqual(
+    openclawBatch.included.map((item) => item.nativeAgentId),
+    ['main', 'fullstack', 'frontend'],
+  );
+  for (const id of ['main', 'fullstack', 'frontend']) {
+    assert.equal(openclawBatch.prompt.includes(`unpair --agent ${id}`), true);
+  }
+  assert.equal(openclawBatch.prompt.includes('bad id'), false);
+  assert.equal(openclawBatch.prompt.split('openclaw kindergarten apply').length, 2);
+  assert.equal(openclawBatch.prompt.includes('另一台设备'), true);
+  const hermesBatch = buildBatchLeaveInstructions({
+    provider: 'hermes',
+    endpoint: 'https://kindergarten.example',
+    entries: [{ nativeAgentId: 'h-1' }, { nativeAgentId: 'h-2' }],
+  });
+  assert.ok(hermesBatch);
+  assert.equal(hermesBatch.prompt.includes('h-1、h-2'), true);
+  assert.equal(hermesBatch.prompt.includes('hermes kindergarten unpair'), true);
+  assert.equal(
+    buildBatchLeaveInstructions({
+      provider: 'openclaw',
+      endpoint: 'https://kindergarten.example',
+      entries: [{ nativeAgentId: 'main' }, { nativeAgentId: 'bad id' }],
+    }),
+    null,
+  );
+  assert.equal(
+    buildBatchLeaveInstructions({
+      provider: 'mcp',
+      endpoint: 'https://kindergarten.example',
+      entries: [{ nativeAgentId: 'mcp-1' }, { nativeAgentId: 'mcp-2' }],
+    }),
+    null,
+  );
+
   const mcpLeave = buildLeaveInstructions({
     provider: 'mcp',
     endpoint: 'https://kindergarten.example',

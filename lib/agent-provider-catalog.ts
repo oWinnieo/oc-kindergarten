@@ -260,6 +260,74 @@ export function buildLeaveInstructions(options: {
   };
 }
 
+export interface BatchLeaveEntry {
+  nativeAgentId?: string;
+  agentName?: string;
+}
+
+export interface BatchLeaveInstructions {
+  prompt: string;
+  /** 写进消息的条目（身份合法）。身份不合法的条目需逐条处理。 */
+  included: { nativeAgentId: string; agentName: string | null }[];
+}
+
+/**
+ * 同一台设备（同一 provider + runtimeInstanceId）上多个已离园 bot 的合并离园消息。
+ * 只支持本机插件型 provider；身份不合法的条目不写入。少于 2 个合法条目时返回 null。
+ */
+export function buildBatchLeaveInstructions(options: {
+  provider: AgentProvider;
+  endpoint: string;
+  entries: readonly BatchLeaveEntry[];
+}): BatchLeaveInstructions | null {
+  if (options.provider !== 'openclaw' && options.provider !== 'hermes') return null;
+  const seen = new Set<string>();
+  const included: BatchLeaveInstructions['included'] = [];
+  for (const entry of options.entries) {
+    const identity = normalizeLeaveIdentity(entry.nativeAgentId);
+    if (!identity || seen.has(identity)) continue;
+    seen.add(identity);
+    included.push({
+      nativeAgentId: identity,
+      agentName: entry.agentName?.trim().slice(0, 40) || null,
+    });
+  }
+  if (included.length < 2) return null;
+
+  const guideUrl = buildLeaveGuideUrl(options.provider, options.endpoint);
+  const listing = included
+    .map((item) => (item.agentName ? `「${item.agentName}」(${item.nativeAgentId})` : item.nativeAgentId))
+    .join('、');
+  const ids = included.map((item) => item.nativeAgentId).join('、');
+  const intro = `我已经在 OC Kindergarten 把这 ${included.length} 个 Agent 离园了：${listing}。请帮我清理你本机保存的幼儿园配对（详细步骤见 ${guideUrl}，无法联网读取也不影响执行）。服务器上的旧凭据已经失效，这只是整理本机配置。`;
+  const safety = '【安全红线】不要输出任何 token、ockg_rt_... 凭据或配置文件全文。';
+
+  if (options.provider === 'openclaw') {
+    return {
+      included,
+      prompt: [
+        intro,
+        `【1 · 确认】先运行 openclaw kindergarten status，看 ${ids} 这些 ID 是否还在；不在本机的跳过，并告诉我是哪些（它们可能在我另一台设备上）。`,
+        '【2 · 清理】对仍在的 ID 逐个运行：',
+        ...included.map((item) => `openclaw kindergarten unpair --agent ${item.nativeAgentId}`),
+        '【3 · 复查】再运行一次 status，确认它们都显示为 missing；不要动列表以外的 Agent，不要卸载插件。',
+        '【4 · 先汇报再应用】先把结果告诉我，再运行一次 openclaw kindergarten apply；若当前会话运行在这个 Gateway 内不要在回复前重启，无法重启就把这条命令告诉我。',
+        safety,
+      ].join('\n'),
+    };
+  }
+  return {
+    included,
+    prompt: [
+      intro,
+      `【1 · 找到 profile】用 hermes profile list 列出 profile，逐个运行 hermes kindergarten status，找出幼儿园身份（nativeAgentId）为 ${ids} 的 profile；找不到的跳过，并告诉我是哪些（它们可能在我另一台设备上）。`,
+      '【2 · 清理】分别在每个找到的 profile（对应的 HERMES_HOME）下运行 hermes kindergarten unpair，再用 status 确认；不要动其他 profile，不要删除插件目录。',
+      '【3 · 先汇报再重启】先把结果告诉我，再为清理过的 profile 执行 hermes gateway restart；若当前会话运行在这个 Gateway 内不要在回复前重启，无法重启就把命令告诉我。',
+      safety,
+    ].join('\n'),
+  };
+}
+
 export function buildMcpEndpointUrl(endpoint: string): string {
   return `${normalizedOrigin(endpoint)}/api/mcp`;
 }

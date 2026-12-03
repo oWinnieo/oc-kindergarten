@@ -17,6 +17,7 @@ import type {
   AgentCharacterVariant,
 } from '@/lib/agent-registry-contract';
 import {
+  buildBatchLeaveInstructions,
   buildLeaveInstructions,
   providerLabel,
 } from '@/lib/agent-provider-catalog';
@@ -1033,6 +1034,70 @@ export default function FamilyDashboard() {
       {groups.archived.length > 0 ? (
         <details className="familyArchive">
           <summary>已归档 ({groups.archived.length})</summary>
+          {pageOrigin ? (() => {
+            const deviceGroups = new Map<string, { provider: AgentProvider; items: Enrollment[] }>();
+            for (const item of groups.archived) {
+              if (item.provider !== 'openclaw' && item.provider !== 'hermes') continue;
+              const key = `${item.provider}\u0000${item.runtimeInstanceId ?? ''}`;
+              const group = deviceGroups.get(key) ?? { provider: item.provider, items: [] };
+              group.items.push(item);
+              deviceGroups.set(key, group);
+            }
+            const batches = Array.from(deviceGroups.entries())
+              .map(([key, group]) => ({
+                key,
+                provider: group.provider,
+                batch: buildBatchLeaveInstructions({
+                  provider: group.provider,
+                  endpoint: pageOrigin,
+                  entries: group.items.map((item) => ({
+                    nativeAgentId: item.nativeAgentId,
+                    agentName: item.agent?.displayName,
+                  })),
+                }),
+              }))
+              .filter(
+                (entry): entry is typeof entry & { batch: NonNullable<typeof entry.batch> } =>
+                  entry.batch !== null,
+              );
+            if (batches.length === 0) return null;
+            const deviceCount = (provider: AgentProvider) =>
+              batches.filter((entry) => entry.provider === provider).length;
+            return (
+              <div className="familyLeaveBatch">
+                {batches.map((entry) => {
+                  const copyKey = `batch:${entry.key}`;
+                  const names = entry.batch.included
+                    .map((item) => item.agentName ?? item.nativeAgentId)
+                    .join('、');
+                  return (
+                    <details className="familyLeaveDetails" key={entry.key}>
+                      <summary>
+                        一次清理全部：{providerLabel(entry.provider)}（{entry.batch.included.length} 个
+                        {deviceCount(entry.provider) > 1 ? `，同一台设备上的：${names}` : ''}）
+                      </summary>
+                      <p>
+                        把下面这段消息发给这台设备上的<strong>任意一个 {providerLabel(entry.provider)} bot</strong>，它会一次清理：{names}。其他 bot 不受影响。
+                      </p>
+                      {deviceCount(entry.provider) > 1 ? (
+                        <p className="familyLeaveHint">你有不止一台设备在用 {providerLabel(entry.provider)}，每台设备各有一段消息，请分别发给那台设备上的 bot。</p>
+                      ) : null}
+                      <p className="familyLeaveHint">
+                        不清理也是安全的：幼儿园这边的旧凭证已经失效。下面每条记录也可以单独清理。
+                      </p>
+                      <textarea className="familyLeaveMessage" readOnly rows={8} value={entry.batch.prompt} />
+                      <button
+                        type="button"
+                        onClick={() => void copyLeaveMessage(copyKey, entry.batch.prompt)}
+                      >
+                        {copiedLeaveId === copyKey ? '已复制' : '复制合并离园消息'}
+                      </button>
+                    </details>
+                  );
+                })}
+              </div>
+            );
+          })() : null}
           <ul>
             {groups.archived.map((enrollment) => (
               <li key={enrollment.id}>
