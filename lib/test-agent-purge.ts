@@ -16,7 +16,9 @@ import {
 import { dispatchPendingOutbox } from './durable-agent-store';
 import {
   IDENTITY_IN_USE_ENROLLMENT_STATUSES,
-  UNFINISHED_ENROLLMENT_STATUSES,
+  UNBOUND_ENROLLMENT_STATUSES,
+  isAgentPurgeEligible,
+  isEnrollmentPurgeEligible,
   uniqueRuntimeIdentities,
   type RuntimeIdentity,
 } from './test-agent-purge-contract';
@@ -36,6 +38,8 @@ export interface PurgeableAgentSummary {
   presence: string | null;
   state: string | null;
   archived: boolean;
+  /** 已按「先归档后删除」规则允许彻底删除。 */
+  purgeEligible: boolean;
   createdAt: string;
 }
 
@@ -49,12 +53,15 @@ export interface PurgeableEnrollmentSummary {
   parentUserId: string;
   parentDisplayName: string | null;
   parentEmail: string | null;
+  purgeEligible: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface EnrollmentPurgeResult {
   removedEnrollmentIds: string[];
+  /** 已连上过 bot 但尚未归档、按规则拒绝删除的申请。 */
+  notArchivedEnrollmentIds: string[];
   /** 已不存在，或已有 Agent 档案（需在 Agent 列表中清理）的申请。 */
   skippedEnrollmentIds: string[];
   removedBindings: number;
@@ -64,6 +71,8 @@ export interface EnrollmentPurgeResult {
 export interface TestAgentPurgeResult {
   removedAgentIds: string[];
   missingAgentIds: string[];
+  /** 尚未归档、按规则拒绝删除的 Agent。 */
+  notArchivedAgentIds: string[];
   removedBindings: number;
   removedCredentials: number;
   removedEnrollments: number;
@@ -138,6 +147,10 @@ export async function listPurgeableAgents(): Promise<PurgeableAgentSummary[]> {
       presence: profile.presence ?? null,
       state: profile.state ?? null,
       archived: profile.archivedAt !== null,
+      purgeEligible: isAgentPurgeEligible({
+        archived: profile.archivedAt !== null,
+        enrollmentStatus: profile.enrollmentStatus ?? null,
+      }),
       createdAt: profile.createdAt.toISOString(),
     };
   });
@@ -156,6 +169,7 @@ export async function purgeTestAgents(
   const empty: TestAgentPurgeResult = {
     removedAgentIds: [],
     missingAgentIds: [...requestedAgentIds],
+    notArchivedAgentIds: [],
     removedBindings: 0,
     removedCredentials: 0,
     removedEnrollments: 0,
@@ -164,18 +178,48 @@ export async function purgeTestAgents(
 
   const now = new Date();
   const result = await database.transaction(async (transaction) => {
-    const profiles = await transaction
+    const lockedProfiles = await transaction
       .select({
         agentId: agentProfiles.agentId,
         revision: agentProfiles.revision,
         enrollmentId: agentProfiles.enrollmentId,
+        archivedAt: agentProfiles.archivedAt,
       })
       .from(agentProfiles)
       .where(inArray(agentProfiles.agentId, [...requestedAgentIds]))
       .for('update');
-    if (profiles.length === 0) return { ...empty, profiles };
+    const found = new Set(lockedProfiles.map((profile) => profile.agentId));
+    const missingAgentIds = requestedAgentIds.filter((id) => !found.has(id));
+    const lockedEnrollmentIds = lockedProfiles
+      .map((profile) => profile.enrollmentId)
+      .filter((id): id is string => id !== null);
+    const enrollmentStatusById = new Map(
+      (lockedEnrollmentIds.length === 0
+        ? []
+        : await transaction
+            .select({ id: agentEnrollments.id, status: agentEnrollments.status })
+            .from(agentEnrollments)
+            .where(inArray(agentEnrollments.id, lockedEnrollmentIds))
+            .for('update')
+      ).map((row) => [row.id, row.status]),
+    );
+    // 规则：bot 必须先归档才能彻底删除（服务端强制，前端仅同步展示）。
+    const profiles = lockedProfiles.filter((profile) =>
+      isAgentPurgeEligible({
+        archived: profile.archivedAt !== null,
+        enrollmentStatus: profile.enrollmentId
+          ? enrollmentStatusById.get(profile.enrollmentId) ?? null
+          : null,
+      }),
+    );
+    const eligible = new Set(profiles.map((profile) => profile.agentId));
+    const notArchivedAgentIds = lockedProfiles
+      .map((profile) => profile.agentId)
+      .filter((id) => !eligible.has(id));
+    if (profiles.length === 0) {
+      return { ...empty, missingAgentIds, notArchivedAgentIds, profiles };
+    }
     const agentIds = profiles.map((profile) => profile.agentId);
-    const found = new Set(agentIds);
 
     const agentBindings = await transaction
       .select({
@@ -213,9 +257,10 @@ export async function purgeTestAgents(
     ]);
     const identityMatch = (
       table: typeof providerAgentBindings | typeof agentEnrollments,
+      list: readonly RuntimeIdentity[] = identities,
     ) =>
       or(
-        ...identities.map((identity) =>
+        ...list.map((identity) =>
           and(
             eq(table.provider, identity.provider),
             eq(table.runtimeInstanceId, identity.runtimeInstanceId),
@@ -224,15 +269,38 @@ export async function purgeTestAgents(
         ),
       );
 
-    // 同一运行时身份下尚未认领（agent_id 为空）的残留绑定，一并清掉以便重新配对。
+    // 同一运行时身份下尚未认领（agent_id 为空）的残留绑定，一并清掉以便重新配对；
+    // 若该身份仍被其他未归档的有效申请（如正在重新配对、等待确认）占用，则保留。
+    const freeIdentities: RuntimeIdentity[] = [];
+    for (const identity of identities) {
+      const stillInUse = await transaction
+        .select({ id: agentEnrollments.id })
+        .from(agentEnrollments)
+        .where(
+          and(
+            eq(agentEnrollments.provider, identity.provider),
+            eq(agentEnrollments.runtimeInstanceId, identity.runtimeInstanceId),
+            eq(agentEnrollments.nativeAgentId, identity.nativeAgentId),
+            inArray(agentEnrollments.status, [...IDENTITY_IN_USE_ENROLLMENT_STATUSES]),
+            ...(linkedEnrollmentIds.length > 0
+              ? [notInArray(agentEnrollments.id, linkedEnrollmentIds)]
+              : []),
+          ),
+        )
+        .limit(1);
+      if (stillInUse.length === 0) freeIdentities.push(identity);
+    }
     const orphanBindings =
-      identities.length === 0
+      freeIdentities.length === 0
         ? []
         : await transaction
             .select({ id: providerAgentBindings.id })
             .from(providerAgentBindings)
             .where(
-              and(isNull(providerAgentBindings.agentId), identityMatch(providerAgentBindings)),
+              and(
+                isNull(providerAgentBindings.agentId),
+                identityMatch(providerAgentBindings, freeIdentities),
+              ),
             );
     const bindingIds = [
       ...agentBindings.map((binding) => binding.id),
@@ -279,7 +347,7 @@ export async function purgeTestAgents(
       ...(identities.length > 0
         ? [
             and(
-              inArray(agentEnrollments.status, [...UNFINISHED_ENROLLMENT_STATUSES]),
+              inArray(agentEnrollments.status, [...UNBOUND_ENROLLMENT_STATUSES]),
               identityMatch(agentEnrollments),
             ),
           ]
@@ -309,7 +377,8 @@ export async function purgeTestAgents(
     return {
       profiles,
       removedAgentIds: agentIds,
-      missingAgentIds: requestedAgentIds.filter((id) => !found.has(id)),
+      missingAgentIds,
+      notArchivedAgentIds,
       removedBindings: removedBindings.length,
       removedCredentials: removedCredentials.length,
       removedEnrollments: removedEnrollments.length,
@@ -368,6 +437,7 @@ export async function listPurgeableEnrollments(): Promise<PurgeableEnrollmentSum
     parentUserId: row.parentUserId,
     parentDisplayName: row.parentDisplayName ?? null,
     parentEmail: row.parentEmail ?? null,
+    purgeEligible: isEnrollmentPurgeEligible(row.status),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }));
@@ -386,6 +456,7 @@ export async function purgeEnrollmentRecords(
     return {
       removedEnrollmentIds: [],
       skippedEnrollmentIds: [],
+      notArchivedEnrollmentIds: [],
       removedBindings: 0,
       removedCredentials: 0,
     };
@@ -395,6 +466,7 @@ export async function purgeEnrollmentRecords(
     const candidates = await transaction
       .select({
         id: agentEnrollments.id,
+        status: agentEnrollments.status,
         provider: agentEnrollments.provider,
         runtimeInstanceId: agentEnrollments.runtimeInstanceId,
         nativeAgentId: agentEnrollments.nativeAgentId,
@@ -415,16 +487,24 @@ export async function purgeEnrollmentRecords(
               ),
             );
     const profiled = new Set(withProfile.map((row) => row.enrollmentId));
-    const targets = candidates.filter((row) => !profiled.has(row.id));
+    // 规则：已连上过 bot 的申请必须先归档（撤销）才能彻底删除。
+    const notArchivedEnrollmentIds = candidates
+      .filter((row) => !profiled.has(row.id) && !isEnrollmentPurgeEligible(row.status))
+      .map((row) => row.id);
+    const targets = candidates.filter(
+      (row) => !profiled.has(row.id) && isEnrollmentPurgeEligible(row.status),
+    );
     const targetIds = targets.map((row) => row.id);
     const removedSet = new Set(targetIds);
+    const blocked = new Set(notArchivedEnrollmentIds);
     const skippedEnrollmentIds = requestedEnrollmentIds.filter(
-      (id) => !removedSet.has(id),
+      (id) => !removedSet.has(id) && !blocked.has(id),
     );
     if (targetIds.length === 0) {
       return {
         removedEnrollmentIds: [],
         skippedEnrollmentIds,
+        notArchivedEnrollmentIds,
         removedBindings: 0,
         removedCredentials: 0,
       };
@@ -494,6 +574,7 @@ export async function purgeEnrollmentRecords(
     return {
       removedEnrollmentIds: targetIds,
       skippedEnrollmentIds,
+      notArchivedEnrollmentIds,
       removedBindings: removedBindings.length,
       removedCredentials: removedCredentials.length,
     };

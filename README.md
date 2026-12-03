@@ -157,7 +157,8 @@ binding 和 command 计数全部归零。
 受控开发服务器还可设置 `OC_KINDERGARTEN_ENABLE_TEST_AGENT_PURGE=1`，在管理员面板「清理测试 Agent」
 区块勾选入园 Agent 或没有档案的未确认 / 已撤销申请（均标明所属家长），输入「确认删除」后彻底删除
 （`/api/admin/test-agents`）。删除覆盖档案、事件、状态、绑定、运行时凭证与入园申请，不删除家长账号；被清理的 OpenClaw / Hermes 需先 unpair 再用新配对码
-重新入园。生产环境必须保持该开关为 `0`。
+重新入园。生产环境必须保持该开关为 `0`。bot 必须先归档才能彻底删除：在园 / 暂停的 Agent 与「等待确认」的申请会被服务端拒绝，
+需家长先在家庭页归档或撤销申请；尚未连上 bot 的申请可直接删除。
 
 ## Repository Layout
 

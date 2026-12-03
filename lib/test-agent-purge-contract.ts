@@ -2,13 +2,6 @@ export const TEST_AGENT_PURGE_CONFIRMATION = '确认删除';
 export const TEST_AGENT_PURGE_MAX_BATCH = 100;
 export const TEST_AGENT_PURGE_ENV = 'OC_KINDERGARTEN_ENABLE_TEST_AGENT_PURGE';
 
-/** 尚未完成的入园申请状态；清理时同一运行时身份下的这些申请一并删除。 */
-export const UNFINISHED_ENROLLMENT_STATUSES = [
-  'draft',
-  'awaiting_pairing',
-  'pending_parent_confirmation',
-] as const;
-
 export interface TestAgentPurgeInput {
   agentIds: string[];
   enrollmentIds: string[];
@@ -114,4 +107,30 @@ export function uniqueRuntimeIdentities(
     byKey.set(runtimeIdentityKey(identity), identity);
   }
   return Array.from(byKey.values());
+}
+
+/** 尚未绑定任何 bot 的申请状态：没有 bot 可归档，允许直接彻底删除。 */
+export const UNBOUND_ENROLLMENT_STATUSES = ['draft', 'awaiting_pairing'] as const;
+
+export const PURGE_REQUIRES_ARCHIVE_MESSAGE =
+  '必须先归档才能彻底删除：请家长在家庭页归档该 Agent（或撤销申请）后再清理';
+
+/**
+ * 有档案的 Agent 是否允许彻底删除：档案必须已归档；
+ * 若关联入园申请，申请也必须处于 archived。
+ */
+export function isAgentPurgeEligible(input: {
+  archived: boolean;
+  enrollmentStatus: string | null;
+}): boolean {
+  if (!input.archived) return false;
+  return input.enrollmentStatus === null || input.enrollmentStatus === 'archived';
+}
+
+/** 无档案的入园申请是否允许彻底删除：已归档，或尚未绑定任何 bot。 */
+export function isEnrollmentPurgeEligible(status: string): boolean {
+  return (
+    status === 'archived' ||
+    (UNBOUND_ENROLLMENT_STATUSES as readonly string[]).includes(status)
+  );
 }

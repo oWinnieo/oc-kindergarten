@@ -225,6 +225,7 @@ interface PurgeableAgentView {
   presence: string | null;
   state: string | null;
   archived: boolean;
+  purgeEligible: boolean;
 }
 
 interface PurgeableEnrollmentView {
@@ -235,6 +236,7 @@ interface PurgeableEnrollmentView {
   draftDisplayName: string | null;
   parentDisplayName: string | null;
   parentEmail: string | null;
+  purgeEligible: boolean;
   updatedAt: string;
 }
 
@@ -2777,11 +2779,15 @@ export default function ClassroomSimulation({
       setPurgeAgents(agents);
       setPurgeEnrollments(enrollments);
       setPurgeEnrollmentSelected((current) => {
-        const available = new Set(enrollments.map((item) => item.enrollmentId));
+        const available = new Set(
+          enrollments.filter((item) => item.purgeEligible).map((item) => item.enrollmentId),
+        );
         return new Set(Array.from(current).filter((id) => available.has(id)));
       });
       setPurgeSelected((current) => {
-        const available = new Set(agents.map((agent) => agent.agentId));
+        const available = new Set(
+          agents.filter((agent) => agent.purgeEligible).map((agent) => agent.agentId),
+        );
         return new Set(Array.from(current).filter((agentId) => available.has(agentId)));
       });
     } catch (error) {
@@ -2803,13 +2809,22 @@ export default function ClassroomSimulation({
     });
   }, []);
 
+  const purgeEligibleAgents = useMemo(
+    () => purgeAgents.filter((agent) => agent.purgeEligible),
+    [purgeAgents],
+  );
+  const purgeEligibleEnrollments = useMemo(
+    () => purgeEnrollments.filter((item) => item.purgeEligible),
+    [purgeEnrollments],
+  );
+
   const togglePurgeSelectAll = useCallback(() => {
     setPurgeSelected((current) =>
-      current.size === purgeAgents.length && purgeAgents.length > 0
+      current.size === purgeEligibleAgents.length && purgeEligibleAgents.length > 0
         ? new Set()
-        : new Set(purgeAgents.map((agent) => agent.agentId)),
+        : new Set(purgeEligibleAgents.map((agent) => agent.agentId)),
     );
-  }, [purgeAgents]);
+  }, [purgeEligibleAgents]);
 
   const togglePurgeEnrollment = useCallback((enrollmentId: string) => {
     setPurgeEnrollmentSelected((current) => {
@@ -2822,11 +2837,11 @@ export default function ClassroomSimulation({
 
   const togglePurgeEnrollmentSelectAll = useCallback(() => {
     setPurgeEnrollmentSelected((current) =>
-      current.size === purgeEnrollments.length && purgeEnrollments.length > 0
+      current.size === purgeEligibleEnrollments.length && purgeEligibleEnrollments.length > 0
         ? new Set()
-        : new Set(purgeEnrollments.map((item) => item.enrollmentId)),
+        : new Set(purgeEligibleEnrollments.map((item) => item.enrollmentId)),
     );
-  }, [purgeEnrollments]);
+  }, [purgeEligibleEnrollments]);
 
   const purgeSelectionCount = purgeSelected.size + purgeEnrollmentSelected.size;
 
@@ -2853,19 +2868,27 @@ export default function ClassroomSimulation({
       });
       const payload = (await response.json()) as {
         error?: string;
-        result?: { removedAgentIds: string[]; missingAgentIds: string[] };
+        result?: {
+          removedAgentIds: string[];
+          missingAgentIds: string[];
+          notArchivedAgentIds: string[];
+        };
         enrollmentResult?: {
           removedEnrollmentIds: string[];
           skippedEnrollmentIds: string[];
+          notArchivedEnrollmentIds: string[];
         };
       };
       if (!response.ok || !payload.result || !payload.enrollmentResult) {
         throw new Error(payload.error ?? '彻底删除失败');
       }
-      const { removedAgentIds, missingAgentIds } = payload.result;
-      const { removedEnrollmentIds, skippedEnrollmentIds } = payload.enrollmentResult;
+      const { removedAgentIds, missingAgentIds, notArchivedAgentIds } = payload.result;
+      const { removedEnrollmentIds, skippedEnrollmentIds, notArchivedEnrollmentIds } =
+        payload.enrollmentResult;
+      const notArchivedCount = notArchivedAgentIds.length + notArchivedEnrollmentIds.length;
       const parts = [
         `已删除 ${removedAgentIds.length} 个 Agent、${removedEnrollmentIds.length} 条申请`,
+        ...(notArchivedCount > 0 ? [`${notArchivedCount} 条未归档，已拒绝删除`] : []),
         ...(missingAgentIds.length + skippedEnrollmentIds.length > 0
           ? [`${missingAgentIds.length + skippedEnrollmentIds.length} 条已不存在或已有档案被跳过`]
           : []),
@@ -3757,12 +3780,15 @@ export default function ClassroomSimulation({
                 <p className="sceneHint">
                   彻底删除所选 Agent 的档案、事件、绑定、凭证与入园申请，以及没有档案的未完成 / 已撤销申请，不删除家长账号。删除后 OpenClaw/Hermes 端需先 unpair 再用新配对码重新入园。
                 </p>
+                <p className="sceneHint">
+                  规则：bot 必须<strong>先归档</strong>才能彻底删除。在园 / 暂停的 Agent 与「等待确认」的申请显示为「需先归档」，请家长先在家庭页归档或撤销申请；尚未连上 bot 的申请可直接删除。
+                </p>
                 <h3 className="testAgentPurgeHeading">已入园 Agent</h3>
                 <div className="utilityGroup">
-                  <button type="button" className="utilityButton" onClick={togglePurgeSelectAll} disabled={purgeBusy || purgeAgents.length === 0}>
-                    {purgeSelected.size === purgeAgents.length && purgeAgents.length > 0 ? '取消全选' : '全选'}
+                  <button type="button" className="utilityButton" onClick={togglePurgeSelectAll} disabled={purgeBusy || purgeEligibleAgents.length === 0}>
+                    {purgeSelected.size === purgeEligibleAgents.length && purgeEligibleAgents.length > 0 ? '取消全选' : '全选可删除'}
                   </button>
-                  <span>已选 {purgeSelected.size} / {purgeAgents.length}</span>
+                  <span>已选 {purgeSelected.size} / 可删除 {purgeEligibleAgents.length}（共 {purgeAgents.length}）</span>
                 </div>
                 <ul className="testAgentPurgeList" aria-label="入园 Agent 列表">
                   {purgeAgents.map((agent) => (
@@ -3772,10 +3798,13 @@ export default function ClassroomSimulation({
                           type="checkbox"
                           checked={purgeSelected.has(agent.agentId)}
                           onChange={() => togglePurgeAgent(agent.agentId)}
-                          disabled={purgeBusy}
+                          disabled={purgeBusy || !agent.purgeEligible}
                         />
                         <span>
-                          <strong>{agent.displayName}</strong>
+                          <strong>
+                            {agent.displayName}
+                            {!agent.purgeEligible ? <em className="testAgentPurgeBlocked">需先归档</em> : null}
+                          </strong>
                           <small>
                             {agent.providers.length > 0 ? agent.providers.join('/') : agent.source}
                             {' · '}家长：{purgeOwnerLabel(agent.parentDisplayName, agent.parentEmail)}
@@ -3792,10 +3821,10 @@ export default function ClassroomSimulation({
                 </ul>
                 <h3 className="testAgentPurgeHeading">未确认的申请（无档案）</h3>
                 <div className="utilityGroup">
-                  <button type="button" className="utilityButton" onClick={togglePurgeEnrollmentSelectAll} disabled={purgeBusy || purgeEnrollments.length === 0}>
-                    {purgeEnrollmentSelected.size === purgeEnrollments.length && purgeEnrollments.length > 0 ? '取消全选' : '全选'}
+                  <button type="button" className="utilityButton" onClick={togglePurgeEnrollmentSelectAll} disabled={purgeBusy || purgeEligibleEnrollments.length === 0}>
+                    {purgeEnrollmentSelected.size === purgeEligibleEnrollments.length && purgeEligibleEnrollments.length > 0 ? '取消全选' : '全选可删除'}
                   </button>
-                  <span>已选 {purgeEnrollmentSelected.size} / {purgeEnrollments.length}</span>
+                  <span>已选 {purgeEnrollmentSelected.size} / 可删除 {purgeEligibleEnrollments.length}（共 {purgeEnrollments.length}）</span>
                 </div>
                 <ul className="testAgentPurgeList" aria-label="未确认的入园申请列表">
                   {purgeEnrollments.map((item) => (
@@ -3805,10 +3834,13 @@ export default function ClassroomSimulation({
                           type="checkbox"
                           checked={purgeEnrollmentSelected.has(item.enrollmentId)}
                           onChange={() => togglePurgeEnrollment(item.enrollmentId)}
-                          disabled={purgeBusy}
+                          disabled={purgeBusy || !item.purgeEligible}
                         />
                         <span>
-                          <strong>{item.draftDisplayName ?? item.nativeAgentId ?? '新的 Agent'}</strong>
+                          <strong>
+                            {item.draftDisplayName ?? item.nativeAgentId ?? '新的 Agent'}
+                            {!item.purgeEligible ? <em className="testAgentPurgeBlocked">需先归档</em> : null}
+                          </strong>
                           <small>
                             {item.provider ?? '未选择 provider'}
                             {' · '}家长：{purgeOwnerLabel(item.parentDisplayName, item.parentEmail)}

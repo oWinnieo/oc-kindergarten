@@ -6,7 +6,9 @@ import {
   IDENTITY_IN_USE_ENROLLMENT_STATUSES,
   TEST_AGENT_PURGE_CONFIRMATION,
   TEST_AGENT_PURGE_MAX_BATCH,
-  UNFINISHED_ENROLLMENT_STATUSES,
+  UNBOUND_ENROLLMENT_STATUSES,
+  isAgentPurgeEligible,
+  isEnrollmentPurgeEligible,
   isTestAgentPurgeEnabled,
   parseTestAgentPurge,
   uniqueRuntimeIdentities,
@@ -103,11 +105,21 @@ assert.equal(
   false,
 );
 
-// 只清理未完成申请；已完成/归档的申请仅通过 profile.enrollmentId 精确删除。
-assert.deepEqual(
-  [...UNFINISHED_ENROLLMENT_STATUSES],
-  ['draft', 'awaiting_pairing', 'pending_parent_confirmation'],
-);
+// 规则：bot 必须先归档才能彻底删除。
+assert.equal(isAgentPurgeEligible({ archived: true, enrollmentStatus: 'archived' }), true);
+assert.equal(isAgentPurgeEligible({ archived: true, enrollmentStatus: null }), true);
+assert.equal(isAgentPurgeEligible({ archived: false, enrollmentStatus: 'active' }), false);
+assert.equal(isAgentPurgeEligible({ archived: false, enrollmentStatus: null }), false);
+assert.equal(isAgentPurgeEligible({ archived: false, enrollmentStatus: 'archived' }), false);
+assert.equal(isAgentPurgeEligible({ archived: true, enrollmentStatus: 'suspended' }), false);
+assert.equal(isEnrollmentPurgeEligible('archived'), true);
+assert.equal(isEnrollmentPurgeEligible('draft'), true);
+assert.equal(isEnrollmentPurgeEligible('awaiting_pairing'), true);
+assert.equal(isEnrollmentPurgeEligible('pending_parent_confirmation'), false);
+assert.equal(isEnrollmentPurgeEligible('active'), false);
+assert.equal(isEnrollmentPurgeEligible('suspended'), false);
+// 删除 Agent 时只顺带删除尚未绑定 bot 的同身份申请。
+assert.deepEqual([...UNBOUND_ENROLLMENT_STATUSES], ['draft', 'awaiting_pairing']);
 
 assert.deepEqual(
   uniqueRuntimeIdentities([
@@ -143,6 +155,12 @@ assert.deepEqual(deleteOrderOf(enrollmentPurgeSource), [
 assert.match(enrollmentPurgeSource, /isNull\(providerAgentBindings\.agentId\)/);
 assert.match(enrollmentPurgeSource, /IDENTITY_IN_USE_ENROLLMENT_STATUSES/);
 assert.match(enrollmentPurgeSource, /notInArray\(agentEnrollments\.id, targetIds\)/);
+// 服务端强制「先归档后删除」，且顺带清理孤儿绑定时保护仍被占用的身份。
+assert.match(agentPurgeSource, /isAgentPurgeEligible\(/);
+assert.match(agentPurgeSource, /notArchivedAgentIds/);
+assert.match(agentPurgeSource, /UNBOUND_ENROLLMENT_STATUSES/);
+assert.match(agentPurgeSource, /freeIdentities/);
+assert.match(enrollmentPurgeSource, /isEnrollmentPurgeEligible\(row\.status\)/);
 assert.deepEqual(deleteOrderOf(agentPurgeSource), [
   'agentActionCommands',
   'agentEventCursors',

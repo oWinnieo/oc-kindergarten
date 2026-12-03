@@ -4599,3 +4599,14 @@ button:focus-visible {
   border: 1px dashed rgba(0, 0, 0, 0.2);
   border-radius: 8px;
 }
+
+.testAgentPurgeBlocked {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(179, 38, 30, 0.1);
+  color: #b3261e;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: normal;
+}
