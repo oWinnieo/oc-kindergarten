@@ -4557,3 +4557,38 @@ button:focus-visible {
   margin: 12px 0 4px;
   font-size: 0.9rem;
 }
+
+/* 家庭页：离园（清理本机配对） */
+.familyLeaveDetails {
+  margin-top: 8px;
+}
+
+.familyLeaveDetails summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.familyLeaveDetails p {
+  margin: 6px 0;
+}
+
+.familyLeaveHint {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.familyLeaveMessage {
+  width: 100%;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+.familyLeaveSteps {
+  margin: 6px 0;
+  padding-left: 1.2em;
+}

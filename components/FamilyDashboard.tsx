@@ -16,7 +16,10 @@ import type {
   AgentAppearancePreset,
   AgentCharacterVariant,
 } from '@/lib/agent-registry-contract';
-import { providerLabel } from '@/lib/agent-provider-catalog';
+import {
+  buildLeaveInstructions,
+  providerLabel,
+} from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import {
   PARENT_LANGUAGE_OPTIONS,
@@ -162,6 +165,25 @@ export default function FamilyDashboard() {
   const [state, setState] = useState<DashboardState>({ kind: 'loading' });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pageOrigin, setPageOrigin] = useState('');
+  const [copiedLeaveId, setCopiedLeaveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPageOrigin(window.location.origin);
+  }, []);
+
+  const copyLeaveMessage = async (enrollmentId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedLeaveId(enrollmentId);
+      window.setTimeout(
+        () => setCopiedLeaveId((current) => (current === enrollmentId ? null : current)),
+        2000,
+      );
+    } catch {
+      setNotice('无法自动复制，请手动选中离园消息复制。');
+    }
+  };
   const [lastActions, setLastActions] = useState<Record<string, AgentAction>>({});
   const [activityRefreshes, setActivityRefreshes] = useState<
     Record<string, number>
@@ -373,8 +395,8 @@ export default function FamilyDashboard() {
             : action === 'restore'
               ? 'Agent 已恢复到暂停状态，请确认后再恢复入园。'
               : enrollment.agent
-                ? 'Agent 已归档，可从已归档列表恢复。'
-                : '入园申请已撤销。',
+                ? 'Agent 已归档，可从已归档列表恢复。如需清理你电脑上的配对，可在已归档列表里点「清理本机配对」。'
+                : '入园申请已撤销。如需清理你电脑上的配对，可在已归档列表里点「清理本机配对」。',
       );
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '无法更新 Agent 状态');
@@ -1056,6 +1078,45 @@ export default function FamilyDashboard() {
                     />
                   </>
                 ) : null}
+                {enrollment.provider && pageOrigin ? (() => {
+                  const leave = buildLeaveInstructions({
+                    provider: enrollment.provider,
+                    endpoint: pageOrigin,
+                    nativeAgentId: enrollment.nativeAgentId,
+                    agentName: enrollment.agent?.displayName,
+                  });
+                  return (
+                    <details className="familyLeaveDetails">
+                      <summary>清理本机配对（可选）</summary>
+                      {leave.kind === 'agent' ? (
+                        <>
+                          <p>
+                            把下面这段离园消息发给<strong>当初帮你入园的那个 AI</strong>
+                            {enrollment.nativeAgentId ? <>（{providerLabel(enrollment.provider)} · <code>{enrollment.nativeAgentId}</code>）</> : null}
+                            ，它会只清理这一个 bot 的本机配对，不影响你的其他 bot。
+                          </p>
+                          <p className="familyLeaveHint">
+                            不清理也是安全的：幼儿园这边的旧凭证已经失效。以后要重新入园，直接点「开始接入」即可。
+                          </p>
+                          <textarea className="familyLeaveMessage" readOnly rows={6} value={leave.prompt} />
+                          <button
+                            type="button"
+                            onClick={() => void copyLeaveMessage(enrollment.id, leave.prompt)}
+                          >
+                            {copiedLeaveId === enrollment.id ? '已复制' : '复制离园消息'}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <ul className="familyLeaveSteps">
+                            {leave.steps.map((step) => <li key={step}>{step}</li>)}
+                          </ul>
+                          <a href={leave.guideUrl} target="_blank" rel="noreferrer">查看完整离园指南</a>
+                        </>
+                      )}
+                    </details>
+                  );
+                })() : null}
               </li>
             ))}
           </ul>

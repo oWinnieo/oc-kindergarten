@@ -188,6 +188,78 @@ export function buildJoinGuideUrl(
   return `${normalizedOrigin(endpoint)}/join/${provider}.md`;
 }
 
+export function buildLeaveGuideUrl(
+  provider: AgentProvider,
+  endpoint: string,
+): string {
+  return `${normalizedOrigin(endpoint)}/leave/${provider}.md`;
+}
+
+export type LeaveInstructions =
+  | { kind: 'agent'; prompt: string }
+  | { kind: 'manual'; steps: string[]; guideUrl: string };
+
+function normalizeLeaveIdentity(value: string | undefined): string | null {
+  const trimmed = value?.trim() ?? '';
+  if (!trimmed || trimmed.length > 128) return null;
+  return /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(trimmed) ? trimmed : null;
+}
+
+/**
+ * 离园（清理本机配对）说明。OpenClaw / Hermes 生成交给原 Agent 执行的消息；
+ * MCP 类应用无本机插件，返回给主人看的手动步骤。服务器记录删除后旧凭据已失效，
+ * 因此本机清理是可选的整洁操作，不是安全必需。
+ */
+export function buildLeaveInstructions(options: {
+  provider: AgentProvider;
+  endpoint: string;
+  nativeAgentId?: string;
+  agentName?: string;
+}): LeaveInstructions {
+  const guideUrl = buildLeaveGuideUrl(options.provider, options.endpoint);
+  if (options.provider === 'mcp') {
+    return {
+      kind: 'manual',
+      guideUrl,
+      steps: [
+        '这个 AI 是通过应用里的「连接器」入园的，电脑上没有安装插件。',
+        '幼儿园记录归档或删除后，连接密钥已经作废，不做任何操作也是安全的。',
+        '想清理干净：打开当初添加连接的 AI 应用 → 设置 → 「工具」「连接器」或「MCP」→ 删除 OC Kindergarten。',
+      ],
+    };
+  }
+  const identity = normalizeLeaveIdentity(options.nativeAgentId);
+  const name = options.agentName?.trim().slice(0, 40);
+  const subject = name ? `「${name}」` : '这个 Agent';
+  const intro = `我已经在 OC Kindergarten 把${subject}离园了。请帮我清理你本机保存的幼儿园配对（详细步骤见 ${guideUrl}，无法联网读取也不影响执行）。服务器上的旧凭据已经失效，这只是整理本机配置。`;
+  if (options.provider === 'openclaw') {
+    return {
+      kind: 'agent',
+      prompt: [
+        intro,
+        identity
+          ? `【目标】只清理 Agent ID 为「${identity}」的配对：先运行 openclaw kindergarten status 确认；本机没有这个 ID 就告诉我“已经是干净的”并结束。`
+          : '【目标】先运行 openclaw kindergarten status，并问我要清理哪一个 Agent ID，不要猜。',
+        `【执行】openclaw kindergarten unpair --agent ${identity ?? '<AGENT_ID>'}，再用 status 确认它显示为 missing；不要动其他 Agent，不要卸载插件。`,
+        '【先汇报再应用】先告诉我清理结果，再执行 openclaw kindergarten apply；若当前会话运行在这个 Gateway 内不要在回复前重启，无法重启就把这条命令告诉我。',
+        '【安全红线】不要输出任何 token、ockg_rt_... 凭据或配置文件全文。',
+      ].join('\n'),
+    };
+  }
+  return {
+    kind: 'agent',
+    prompt: [
+      intro,
+      identity
+        ? `【目标】只清理幼儿园身份（nativeAgentId）为「${identity}」的 Hermes profile：用 hermes profile list 列出 profile，逐个运行 hermes kindergarten status 找到身份一致的那个；都找不到就告诉我“已经是干净的”并结束。`
+        : '【目标】用 hermes profile list 列出 profile，并问我要清理哪一个，不要猜。',
+      '【执行】在目标 profile（对应的 HERMES_HOME）下运行 hermes kindergarten unpair，再用 status 确认；不要动其他 profile，不要删除插件目录。',
+      '【先汇报再重启】先告诉我清理结果，再执行 hermes gateway restart；若当前会话运行在这个 Gateway 内不要在回复前重启，无法重启就把这条命令告诉我。',
+      '【安全红线】不要输出任何 token、ockg_rt_... 凭据或配置文件全文。',
+    ].join('\n'),
+  };
+}
+
 export function buildMcpEndpointUrl(endpoint: string): string {
   return `${normalizedOrigin(endpoint)}/api/mcp`;
 }

@@ -11,6 +11,7 @@ import {
   buildJoinGuideUrl,
   buildMcpEndpointUrl,
   buildMcpServerConfigJson,
+  buildLeaveInstructions,
   buildOnboardingPrompt,
   normalizeTargetBotId,
 } from '../lib/agent-provider-catalog';
@@ -113,6 +114,53 @@ async function main() {
   assert.equal(normalizeTargetBotId('龙宝'), null);
   assert.equal(normalizeTargetBotId('a'.repeat(65)), null);
   assert.equal(normalizeTargetBotId('design.v2'), 'design.v2');
+
+  // 离园消息：OpenClaw / Hermes 交给原 Agent，只清理指定身份；MCP 给主人手动步骤。
+  const openclawLeave = buildLeaveInstructions({
+    provider: 'openclaw',
+    endpoint: 'https://kindergarten.example/',
+    nativeAgentId: 'fullstack',
+    agentName: '全干小可爱',
+  });
+  assert.equal(openclawLeave.kind, 'agent');
+  if (openclawLeave.kind === 'agent') {
+    assert.equal(openclawLeave.prompt.includes('https://kindergarten.example/leave/openclaw.md'), true);
+    assert.equal(openclawLeave.prompt.includes('unpair --agent fullstack'), true);
+    assert.equal(openclawLeave.prompt.includes('openclaw kindergarten apply'), true);
+    assert.equal(openclawLeave.prompt.includes('全干小可爱'), true);
+    assert.equal(openclawLeave.prompt.includes('不要卸载插件'), true);
+  }
+  const openclawLeaveUnknown = buildLeaveInstructions({
+    provider: 'openclaw',
+    endpoint: 'https://kindergarten.example',
+    nativeAgentId: 'bad id; rm',
+  });
+  assert.equal(openclawLeaveUnknown.kind, 'agent');
+  if (openclawLeaveUnknown.kind === 'agent') {
+    assert.equal(openclawLeaveUnknown.prompt.includes('rm'), false);
+    assert.equal(openclawLeaveUnknown.prompt.includes('不要猜'), true);
+  }
+  const hermesLeave = buildLeaveInstructions({
+    provider: 'hermes',
+    endpoint: 'https://kindergarten.example',
+    nativeAgentId: 'hermes-profile-7f3a',
+  });
+  assert.equal(hermesLeave.kind, 'agent');
+  if (hermesLeave.kind === 'agent') {
+    assert.equal(hermesLeave.prompt.includes('hermes kindergarten unpair'), true);
+    assert.equal(hermesLeave.prompt.includes('「hermes-profile-7f3a」'), true);
+    assert.equal(hermesLeave.prompt.includes('/leave/hermes.md'), true);
+  }
+  const mcpLeave = buildLeaveInstructions({
+    provider: 'mcp',
+    endpoint: 'https://kindergarten.example',
+    nativeAgentId: 'mcp-70d4b24a',
+  });
+  assert.equal(mcpLeave.kind, 'manual');
+  if (mcpLeave.kind === 'manual') {
+    assert.equal(mcpLeave.guideUrl, 'https://kindergarten.example/leave/mcp.md');
+    assert.equal(mcpLeave.steps.some((step) => step.includes('连接器')), true);
+  }
   assert.equal(
     buildOnboardingPrompt({
       provider: 'mcp',

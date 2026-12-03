@@ -71,3 +71,7 @@ hermes kindergarten doctor
    - 如果当前会话正运行在常驻 Gateway 中，**不要直接同步执行 `hermes gateway restart` 切断当前回复**。
    - 如果你在 Docker 容器内部且没有宿主机 `docker compose` 权限，请明确把宿主机重启命令（例如 `docker compose restart gateway`）给主人执行一次。
    - 如果你在宿主机且确认主人同意自动重启，可在回复主人后提示重启，或让主人执行 `hermes gateway restart`。
+
+## 以后要离园？
+
+主人在幼儿园家庭页归档或删除 Agent 后，可在「已归档」列表点「清理本机配对」复制离园消息发给你，步骤见 [离园指南](/leave/hermes.md)。服务器端旧凭据此时已失效，本机清理只是可选的整理。
