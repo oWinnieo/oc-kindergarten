@@ -16,7 +16,7 @@
 ## 1. 安全红线（开始前必读）
 
 - **严禁**在回复或日志中输出任何 token、`ockg_rt_...` 凭证、配置文件全文或私有密钥。
-- **只允许**安装下方固定 tag（`v0.5.0-beta.4`）的官方内测插件仓库。
+- **只允许**安装下方固定 tag（`v0.5.0-beta.5`）的官方内测插件仓库；**不要**把已安装的插件降级到更旧的版本。
 - **不要**在回复主人前直接杀掉或重启正在承载当前会话的 Gateway（见第 5 步「安全重启约定」）。
 
 ## 2. 识别当前 Agent ID
@@ -34,13 +34,20 @@ openclaw agents list
 ## 3. 安装固定版本插件（首次需要）
 
 ```bash
-openclaw plugins install 'git:https://github.com/oWinnieo/oc-kindergarten-openclaw-plugin.git#v0.5.0-beta.4' --force
+openclaw plugins install 'git:https://github.com/oWinnieo/oc-kindergarten-openclaw-plugin.git#v0.5.0-beta.5' --force
 openclaw plugins enable oc-kindergarten-bridge
 openclaw config set 'plugins.entries["oc-kindergarten-bridge"].hooks.allowConversationAccess' true --strict-json
 openclaw config set 'plugins.entries["oc-kindergarten-bridge"].config.shareAssistantMessages' true --strict-json
 ```
 
-如果检测到插件已经安装在正确版本且已启用，可跳过重复安装直接进入第 4 步。
+如果检测到插件已经是 `v0.5.0-beta.5` 且已启用，可跳过重复安装直接进入第 4 步。
+
+**从旧版（beta.2–beta.4）升级时**：执行上面的安装命令后运行 `openclaw kindergarten status --json`。
+如果某个已入园 Agent 显示 `migration_required`，从该 Agent 已确认的入园记录取得原来的运行实例 ID，
+只写入该 Agent 的配置键
+`plugins.entries["oc-kindergarten-bridge"].config.credentialRuntimeInstanceIds["openclaw:<AGENT_ID>"]`，
+再执行 `openclaw kindergarten apply`；拿不到原来的 ID 时，请主人在网页生成新的入园消息后重新配对。
+不要因为版本不同就卸载或降级插件。
 
 ## 4. 使用一次性配对码完成配对
 

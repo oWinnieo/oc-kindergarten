@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { computeEnrollmentReadiness } from '../lib/agent-enrollment-contract';
 import {
@@ -17,6 +18,7 @@ import {
   ONBOARDING_RESUME_LINE,
   ONBOARDING_RESUME_LINE_MCP,
   normalizeTargetBotId,
+  OPENCLAW_PLUGIN_VERSION,
 } from '../lib/agent-provider-catalog';
 import {
   MCP_TRANSIENT_AGENT_STATE_MAX_AGE_MS,
@@ -104,6 +106,22 @@ async function main() {
     targetBotId: ' longbao ',
   });
   assert.equal(openclawTargeted.includes('--agent longbao'), true);
+  // Pinned OpenClaw plugin tag: prompt, install command and public guide must all agree,
+  // and the prompt must tell the agent not to downgrade an already newer install
+  assert.equal(openclawTargeted.includes(OPENCLAW_PLUGIN_VERSION), true);
+  assert.equal(openclawTargeted.includes('不要降级'), true);
+  const openclawGuide = readFileSync('public/join/openclaw.md', 'utf8');
+  const guideTags = Array.from(
+    openclawGuide.matchAll(/v\d+\.\d+\.\d+-beta\.\d+/g),
+    (m) => m[0],
+  );
+  assert.ok(guideTags.length >= 2, 'guide pins the plugin tag');
+  for (const tag of guideTags) assert.equal(tag, OPENCLAW_PLUGIN_VERSION, 'guide tag matches catalog');
+  assert.equal(openclawGuide.includes('migration_required'), true, 'guide explains beta.5 migration');
+  const openclawCatalog = AGENT_PROVIDER_CATALOG.openclaw;
+  assert.ok(openclawCatalog?.installCommand.includes(`#${OPENCLAW_PLUGIN_VERSION}'`));
+  const hermesNoPin = buildOnboardingPrompt({ provider: 'hermes', endpoint: 'https://kindergarten.example' });
+  assert.equal(hermesNoPin.includes(OPENCLAW_PLUGIN_VERSION), false, 'OpenClaw tag is not shown to Hermes');
   assert.equal(openclawTargeted.includes('「longbao」'), true);
   const hermesTargeted = buildOnboardingPrompt({
     provider: 'hermes',

@@ -1,6 +1,7 @@
 import type { AgentProvider } from './provider-binding-contract';
 
-const OPENCLAW_PLUGIN_VERSION = 'v0.5.0-beta.4';
+/** Pinned OpenClaw bridge plugin tag. Keep in sync with public/join/openclaw.md. */
+export const OPENCLAW_PLUGIN_VERSION = 'v0.5.0-beta.5';
 export const HERMES_PLUGIN_VERSION = 'v0.1.0-beta.1';
 export const HERMES_PLUGIN_COMMIT =
   '9e32d7619c5b9b331704c725ff43ef5bebd8a0e6';
@@ -414,7 +415,9 @@ export function buildOnboardingPrompt(options: {
     `一次性配对码：${code}（15 分钟内有效）${shareReplyNote}｜幼儿园地址：${normalizedOrigin(options.endpoint)}`,
     ...targetBotLine(options.provider, normalizeTargetBotId(options.targetBotId)),
     ONBOARDING_RESUME_LINE,
-    '【目标 1 · 连通与安装】安装指南指定的固定版本官方插件，确保 status / doctor 检查无阻塞错误。',
+    options.provider === 'openclaw'
+      ? `【目标 1 · 连通与安装】使用固定版本 ${OPENCLAW_PLUGIN_VERSION} 的官方插件（已是该版本就跳过安装；旧版按指南升级，不要降级），确保 status / doctor 检查无阻塞错误。`
+      : '【目标 1 · 连通与安装】安装指南指定的固定版本官方插件，确保 status / doctor 检查无阻塞错误。',
     '【目标 2 · 完成配对】使用上方一次性配对码完成配对，使网页端进入「等待主人确认」。',
     '【目标 3 · 先汇报再重启】先向我汇报配对成功并提醒我去网页选造型点“确认入园”；若当前会话运行在 Gateway 内不要自杀式同步重启，若受容器权限限制无法重启请直接给我唯一一条精准重启命令。',
     '【目标 4 · 闭环验收】等我确认入园后，配合我发一条消息验证教室状态进入活动并回到 idle。',
