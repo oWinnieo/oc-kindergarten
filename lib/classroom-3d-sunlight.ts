@@ -26,10 +26,18 @@ export interface SunlightPreset {
   elevationDeg: number;
 }
 
+/**
+ * Outdoor scenery phase shown through the classroom windows.
+ * "night" is used whenever the lighting theme is a night theme, in both auto and
+ * custom mode, so the windows always show a night landscape at night.
+ */
+export type ClassroomSkyPhase = 'day' | 'dusk' | 'night';
+
 export interface ResolvedClassroomLighting {
   mode: ClassroomSunlightMode;
   hourBucket: number;
   periodLabel: string;
+  skyPhase: ClassroomSkyPhase;
   directionLabel: string;
   effectiveIntensity: number;
   effectiveAzimuthDeg: number;
@@ -209,6 +217,21 @@ export function isAutoIndoorLightsHour(hour: number): boolean {
   const h = ((Math.floor(hour) % 24) + 24) % 24;
   // Auto-on from sunset/evening through night and early morning (17:00..07:59)
   return h >= 17 || h <= 7;
+}
+
+/** Auto mode: 19:00..04:59 are night themes, 05:00 / 17:00 / 18:00 are dusk-dawn. */
+export function autoSkyPhaseForHour(hour: number): ClassroomSkyPhase {
+  const h = ((Math.floor(hour) % 24) + 24) % 24;
+  if (h >= 19 || h <= 4) return 'night';
+  if (h === 5 || h === 17 || h === 18) return 'dusk';
+  return 'day';
+}
+
+/** Custom mode: dim sunlight is the night theme; low sun angle is dusk. */
+export function customSkyPhase(intensity: number, elevationDeg: number): ClassroomSkyPhase {
+  if (intensity <= 0.85) return 'night';
+  if (elevationDeg <= 24) return 'dusk';
+  return 'day';
 }
 
 function computePhysicalSunPower(sliderIntensity: number, elevationDeg: number): number {
@@ -489,6 +512,7 @@ export function resolveClassroomLighting(
       mode: 'auto',
       hourBucket,
       periodLabel: profile.periodLabel,
+      skyPhase: autoSkyPhaseForHour(hourBucket),
       directionLabel: describeAzimuthDirection(profile.azimuthDeg),
       effectiveIntensity: Math.round(profile.intensity * 100) / 100,
       effectiveAzimuthDeg: profile.azimuthDeg,
@@ -575,6 +599,7 @@ export function resolveClassroomLighting(
   return {
     mode: 'custom',
     hourBucket,
+    skyPhase: customSkyPhase(intensity, elevationDeg),
     periodLabel: isDim
       ? indoorLightsActive
         ? '自定义夜间暖灯'

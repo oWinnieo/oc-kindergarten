@@ -17,6 +17,7 @@ import {
   SUNLIGHT_PRESETS,
   SUNLIGHT_STORAGE_KEY,
 } from '@/lib/classroom-3d-sunlight';
+import ClassroomSkinPicker from './ClassroomSkinPicker';
 
 interface ClassroomSunlightControlsProps {
   variant?: 'full' | 'compact' | 'drawer';
@@ -547,6 +548,10 @@ export default function ClassroomSunlightControls({
               </div>
             </div>
           )}
+
+          <div className="sunlightSkinRow">
+            <ClassroomSkinPicker showDescription />
+          </div>
 
           <p className="sunlightSyncHint">
             {isDrawer || embeddedInClassroom

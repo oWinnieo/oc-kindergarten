@@ -7,7 +7,7 @@ import {
   CLASSROOM_3D_ROOM,
   type Classroom3DFurnitureSpec,
 } from './classroom-3d-layout';
-import type { ResolvedClassroomLighting } from './classroom-3d-sunlight';
+import type { ClassroomSkyPhase, ResolvedClassroomLighting } from './classroom-3d-sunlight';
 import {
   createBirchWoodPbr,
   createBlueTileWallPbr,
@@ -19,14 +19,60 @@ import {
   createWoodSlatPbr,
 } from './classroom-3d-textures';
 
+/** Axis-aligned outdoor volume (world metres) used by skins for weather effects. */
+export interface Classroom3DOutdoorRegion {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+/** Attachment points that festive skins use to decorate the classroom. */
+export interface Classroom3DSkinAnchors {
+  backWallGroup: THREE.Group;
+  leftWallGroup: THREE.Group;
+  rightWallGroup: THREE.Group;
+  frontWallGroup: THREE.Group;
+  doorLeafPivot: THREE.Group;
+  /** Back (door) wall window opening: x/y extent, inner face z and outer face z */
+  backWindow: { minX: number; maxX: number; minY: number; maxY: number; innerZ: number; outerZ: number };
+  /** Right picture window opening: z/y extent, inner face x and outer face x */
+  rightWindow: { minZ: number; maxZ: number; minY: number; maxY: number; innerX: number; outerX: number };
+  /** Outdoor volumes behind each window (snow etc. lives only here) */
+  outdoorRegions: { back: Classroom3DOutdoorRegion; right: Classroom3DOutdoorRegion };
+  /** Exterior ledges where snow can pile up: centre, length along wall, depth, top y */
+  exteriorLedges: Array<{
+    parent: THREE.Group;
+    x: number;
+    z: number;
+    topY: number;
+    length: number;
+    depth: number;
+    /** 'x' = ledge runs along X (back wall), 'z' = along Z (right wall) */
+    axis: 'x' | 'z';
+  }>;
+}
+
+export const CLASSROOM_3D_BACK_WINDOW = {
+  minX: 2.12,
+  maxX: 3.72,
+  minY: 1.12,
+  maxY: 2.3,
+} as const;
+
 export interface Classroom3DEnvironmentRig {
   root: THREE.Group;
   doorLeafPivot: THREE.Group;
   syncOrbMesh: THREE.Mesh;
   repairLampMesh: THREE.Mesh;
   interactiveMeshes: THREE.Object3D[];
+  skinAnchors: Classroom3DSkinAnchors;
   updateCutaway(cameraPos: THREE.Vector3, forceEnclosed?: boolean): void;
   updateLighting(lighting: ResolvedClassroomLighting): void;
+  /** Swap window scenery to the snowy winter landscape (used by festive skins). */
+  setSnowyScenery(snowy: boolean): void;
   dispose(): void;
 }
 
@@ -341,13 +387,13 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     roughness: 0.95,
     metalness: 0.0,
   });
-  const courtyardMat = new THREE.MeshStandardMaterial({
+  // Window scenery is a painted view: unlit + not tone-mapped so the sky keeps its colours
+  // (a lit material washed the view out to white under strong daylight exposure)
+  const courtyardMat = new THREE.MeshBasicMaterial({
     map: courtyardTex.map,
-    emissiveMap: courtyardTex.map,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.42,
-    roughness: 1.0,
-    metalness: 0.0,
+    color: 0xf4f4f4,
+    toneMapped: false,
+    fog: false,
     side: THREE.FrontSide,
   });
   const sunbeamMat = new THREE.MeshBasicMaterial({
@@ -461,18 +507,21 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     0,
     false,
   );
-  addBox(
-    backWallGroup,
-    rightSegW,
-    upperH,
-    wallThick,
-    plasterWallMat,
-    doorRightX + rightSegW / 2,
-    wainscotH + upperH / 2,
-    backWallCenterZ,
-    0,
-    false,
-  );
+  // Right upper plaster is split around the real back-wall window opening
+  {
+    const bw = CLASSROOM_3D_BACK_WINDOW;
+    const leftPierW = bw.minX - doorRightX;
+    const rightPierW = CLASSROOM_3D_ROOM.floorMaxX - bw.maxX;
+    const openW = bw.maxX - bw.minX;
+    addBox(backWallGroup, leftPierW, upperH, wallThick, plasterWallMat,
+      doorRightX + leftPierW / 2, wainscotH + upperH / 2, backWallCenterZ, 0, false);
+    addBox(backWallGroup, rightPierW, upperH, wallThick, plasterWallMat,
+      bw.maxX + rightPierW / 2, wainscotH + upperH / 2, backWallCenterZ, 0, false);
+    addBox(backWallGroup, openW, bw.minY - wainscotH, wallThick, plasterWallMat,
+      (bw.minX + bw.maxX) / 2, wainscotH + (bw.minY - wainscotH) / 2, backWallCenterZ, 0, false);
+    addBox(backWallGroup, openW, wallH - bw.maxY, wallThick, plasterWallMat,
+      (bw.minX + bw.maxX) / 2, bw.maxY + (wallH - bw.maxY) / 2, backWallCenterZ, 0, false);
+  }
   addBox(
     backWallGroup,
     CLASSROOM_3D_DOOR.width,
@@ -556,20 +605,127 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
   addBox(boardGroup, 0.12, 0.016, 0.018, whiteTrimMat, -0.38, -0.345, 0.045, 0.004, false);
   addBox(boardGroup, 0.1, 0.016, 0.018, yellowMat, -0.22, -0.345, 0.045, 0.004, false);
 
-  // Back-right clerestory window frame
-  const winGroup = new THREE.Group();
-  winGroup.position.set(2.78, 1.76, CLASSROOM_3D_ROOM.backWallZ + 0.02);
-  backWallGroup.add(winGroup);
-  addBox(winGroup, 1.38, 0.8, 0.055, whiteTrimMat, 0, 0, 0, 0.018);
-  addBox(winGroup, 1.22, 0.64, 0.06, windowGlassMat, 0, 0, 0.004, 0.004, false, false);
-  addBox(winGroup, 0.048, 0.68, 0.075, whiteTrimMat, 0, 0, 0.01, 0.005);
-  addBox(winGroup, 1.26, 0.048, 0.075, whiteTrimMat, 0, 0, 0.01, 0.005);
-  addBox(winGroup, 1.46, 0.045, 0.1, birchWoodMat, 0, -0.42, 0.025, 0.01);
+  // Back (door) wall window: a real opening with casing, cross mullions, curtains,
+  // birch sill inside, stone ledge outside and an outdoor scenery box behind it
+  const backWin = CLASSROOM_3D_BACK_WINDOW;
+  const backWinW = backWin.maxX - backWin.minX;
+  const backWinH = backWin.maxY - backWin.minY;
+  const backWinCX = (backWin.minX + backWin.maxX) / 2;
+  const backWinCY = (backWin.minY + backWin.maxY) / 2;
+  const backWallOuterZ = CLASSROOM_3D_ROOM.backWallZ - wallThick;
+  {
+    const casingDepth = wallThick + 0.05;
+    // Jamb casing (head, sides) & interior architrave frame
+    addBox(backWallGroup, backWinW + 0.12, 0.07, casingDepth, whiteTrimMat,
+      backWinCX, backWin.maxY - 0.015, backWallCenterZ, 0.01);
+    addBox(backWallGroup, 0.07, backWinH, casingDepth, whiteTrimMat,
+      backWin.minX + 0.015, backWinCY, backWallCenterZ, 0.01);
+    addBox(backWallGroup, 0.07, backWinH, casingDepth, whiteTrimMat,
+      backWin.maxX - 0.015, backWinCY, backWallCenterZ, 0.01);
+    const archZ = CLASSROOM_3D_ROOM.backWallZ + 0.018;
+    addBox(backWallGroup, backWinW + 0.26, 0.09, 0.03, whiteTrimMat,
+      backWinCX, backWin.maxY + 0.055, archZ, 0.008, false);
+    addBox(backWallGroup, 0.09, backWinH + 0.1, 0.03, whiteTrimMat,
+      backWin.minX - 0.055, backWinCY + 0.02, archZ, 0.008, false);
+    addBox(backWallGroup, 0.09, backWinH + 0.1, 0.03, whiteTrimMat,
+      backWin.maxX + 0.055, backWinCY + 0.02, archZ, 0.008, false);
+    // Cross mullions: one vertical bar + a transom at 62% height (4 panes)
+    addBox(backWallGroup, 0.05, backWinH, 0.06, whiteTrimMat,
+      backWinCX, backWinCY, backWallCenterZ, 0.006);
+    addBox(backWallGroup, backWinW, 0.05, 0.06, whiteTrimMat,
+      backWinCX, backWin.minY + backWinH * 0.62, backWallCenterZ, 0.006);
+    // Clear glass
+    const backGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(backWinW - 0.06, backWinH - 0.06),
+      pictureGlassMat,
+    );
+    backGlass.position.set(backWinCX, backWinCY, backWallCenterZ);
+    backGlass.castShadow = false;
+    backGlass.receiveShadow = false;
+    backWallGroup.add(backGlass);
+    // Interior birch sill with a little potted plant
+    addBox(backWallGroup, backWinW + 0.2, 0.05, 0.2, birchWoodMat,
+      backWinCX, backWin.minY - 0.02, CLASSROOM_3D_ROOM.backWallZ + 0.03, 0.012);
+    addPottedPlant(backWallGroup, backWin.minX + 0.22, backWin.minY + 0.005,
+      CLASSROOM_3D_ROOM.backWallZ + 0.05, terracottaMat, leafGreenMat, 0.62);
+    // Exterior stone ledge (snow piles up here in winter skins)
+    addBox(backWallGroup, backWinW + 0.14, 0.05, 0.14, whiteTrimMat,
+      backWinCX, backWin.minY - 0.03, backWallOuterZ - 0.06, 0.01, false);
+
+    // Curtain rod + soft wavy curtains tied back on both sides
+    const rod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, backWinW + 0.5, 10),
+      birchWoodMat,
+    );
+    rod.rotation.z = Math.PI / 2;
+    rod.position.set(backWinCX, backWin.maxY + 0.16, CLASSROOM_3D_ROOM.backWallZ + 0.09);
+    backWallGroup.add(rod);
+    for (const end of [-1, 1]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), birchWoodMat);
+      knob.position.set(backWinCX + end * (backWinW / 2 + 0.25), backWin.maxY + 0.16,
+        CLASSROOM_3D_ROOM.backWallZ + 0.09);
+      backWallGroup.add(knob);
+    }
+    const curtainMat = new THREE.MeshStandardMaterial({
+      color: 0xf6b5a8,
+      roughness: 0.88,
+      metalness: 0.0,
+      side: THREE.DoubleSide,
+    });
+    const curtainH = backWinH + 0.28;
+    for (const side of [-1, 1]) {
+      const geo = new THREE.PlaneGeometry(0.3, curtainH, 14, 10);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i += 1) {
+        const px = pos.getX(i);
+        const py = pos.getY(i);
+        // Gentle folds + pinch toward the tie-back at 35% height
+        const tie = 1 - Math.exp(-Math.pow((py + curtainH * 0.15) / 0.18, 2)) * 0.45;
+        pos.setX(i, px * tie);
+        pos.setZ(i, Math.sin((px / 0.3) * Math.PI * 4) * 0.018);
+      }
+      geo.computeVertexNormals();
+      const curtain = new THREE.Mesh(geo, curtainMat);
+      const cx = side < 0 ? backWin.minX - 0.07 : backWin.maxX + 0.07;
+      curtain.position.set(cx, backWinCY + 0.02, CLASSROOM_3D_ROOM.backWallZ + 0.07);
+      curtain.castShadow = false;
+      backWallGroup.add(curtain);
+      const tieBack = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14), yellowMat);
+      tieBack.position.set(cx, backWinCY - curtainH * 0.15 + 0.02, CLASSROOM_3D_ROOM.backWallZ + 0.075);
+      backWallGroup.add(tieBack);
+    }
+  }
+
+  // Outdoor scenery box behind the back window (back plane + sky ceiling facing down)
+  const backOutdoorRegion: Classroom3DOutdoorRegion = {
+    minX: backWinCX - 1.8,
+    maxX: backWinCX + 1.8,
+    minY: 0.0,
+    maxY: 2.5,
+    minZ: backWallOuterZ - 0.72,
+    maxZ: backWallOuterZ - 0.04,
+  };
+  const backBackdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(backOutdoorRegion.maxX - backOutdoorRegion.minX, 2.5),
+    courtyardMat,
+  );
+  backBackdrop.position.set(backWinCX, 1.25, backOutdoorRegion.minZ - 0.02);
+  backBackdrop.castShadow = false;
+  backBackdrop.receiveShadow = false;
+  backWallGroup.add(backBackdrop);
+  const outdoorSkyCapMat = new THREE.MeshBasicMaterial({ color: 0x72b8ef, fog: false, toneMapped: false });
+  const backSkyCap = new THREE.Mesh(
+    new THREE.PlaneGeometry(backOutdoorRegion.maxX - backOutdoorRegion.minX, 0.76),
+    outdoorSkyCapMat,
+  );
+  backSkyCap.rotation.x = Math.PI / 2;
+  backSkyCap.position.set(backWinCX, 2.5, backWallOuterZ - 0.38);
+  backWallGroup.add(backSkyCap);
 
   // Two warm indoor wall sconces high on the back wall (visible in Overview & Roam!)
-  for (const sconceX of [-2.48, 2.02]) {
+  for (const [sconceX, sconceY] of [[-2.48, 2.1], [1.7, 1.74]] as const) {
     const bwSconce = new THREE.Group();
-    bwSconce.position.set(sconceX, 2.1, CLASSROOM_3D_ROOM.backWallZ + 0.08);
+    bwSconce.position.set(sconceX, sconceY, CLASSROOM_3D_ROOM.backWallZ + 0.08);
     backWallGroup.add(bwSconce);
     addBox(bwSconce, 0.1, 0.14, 0.03, birchWoodMat, 0, 0, -0.06, 0.008, false);
     const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.08, 8), metalMat);
@@ -1058,6 +1214,15 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     bush.castShadow = false;
     rightWallGroup.add(bush);
   }
+
+  const rightOutdoorRegion: Classroom3DOutdoorRegion = {
+    minX: CLASSROOM_3D_ROOM.floorMaxX + wallThick + 0.04,
+    maxX: CLASSROOM_3D_ROOM.floorMaxX + 1.0,
+    minY: 0.0,
+    maxY: 3.0,
+    minZ: winMinZ - 0.4,
+    maxZ: winMaxZ + 0.4,
+  };
 
   // Soft diagonal sunlit shafts streaming from the right picture window onto the floorboards
   const sunbeamMeshes: THREE.Mesh[] = [];
@@ -1549,7 +1714,40 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     ceilingGroup.visible = insideX && insideZ && underCeiling;
   };
 
+  // Window scenery: phase (day / dusk / night) follows lighting, snowy follows skin
+  const courtyardTexCache = new Map<string, { map: THREE.CanvasTexture; dispose(): void }>();
+  courtyardTexCache.set('day|0', courtyardTex);
+  let sceneryPhase: ClassroomSkyPhase = 'day';
+  let scenerySnowy = false;
+  const skyCapColor: Record<ClassroomSkyPhase, [number, number]> = {
+    day: [0x72b8ef, 0x6fa8dc],
+    dusk: [0x5f78b8, 0x5f78b8],
+    night: [0x0b1633, 0x0b1633],
+  };
+  const applyOutdoorScenery = () => {
+    const key = `${sceneryPhase}|${scenerySnowy ? 1 : 0}`;
+    let tex = courtyardTexCache.get(key);
+    if (!tex) {
+      tex = createOutdoorCourtyardTexture({ phase: sceneryPhase, snowy: scenerySnowy });
+      courtyardTexCache.set(key, tex);
+    }
+    if (courtyardMat.map !== tex.map) {
+      courtyardMat.map = tex.map;
+      courtyardMat.needsUpdate = true;
+    }
+    outdoorSkyCapMat.color.setHex(skyCapColor[sceneryPhase][scenerySnowy ? 1 : 0]);
+  };
+  const setSnowyScenery = (snowy: boolean) => {
+    if (scenerySnowy === snowy) return;
+    scenerySnowy = snowy;
+    applyOutdoorScenery();
+  };
+
   const updateLighting = (lighting: ResolvedClassroomLighting) => {
+    if (lighting.skyPhase !== sceneryPhase) {
+      sceneryPhase = lighting.skyPhase;
+      applyOutdoorScenery();
+    }
     sunbeamMat.opacity = lighting.sunbeamOpacity;
     sunbeamMat.color.setHex(lighting.sunColorHex);
     const beamTilt = -Math.max(0.35, Math.min(1.22, ((90 - lighting.effectiveElevationDeg) * Math.PI) / 180));
@@ -1565,7 +1763,12 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     pendantGlowMat.emissiveIntensity = lighting.pendantEmissiveIntensity;
     pendantGlowMat.color.setHex(lighting.indoorLightsActive ? 0xfff6dd : 0xdce2e8);
     pendantGlowMat.emissive.setHex(lighting.indoorLightsActive ? 0xffc864 : 0x000000);
-    courtyardMat.emissiveIntensity = lighting.courtyardEmissiveIntensity;
+    // Painted scenery already encodes day / dusk / night; only soften it slightly by brightness
+    const viewBrightness =
+      lighting.skyPhase === 'night'
+        ? 1
+        : Math.min(1, 0.78 + lighting.courtyardEmissiveIntensity * 0.3);
+    courtyardMat.color.setScalar(viewBrightness);
     windowGlassMat.emissiveIntensity = Math.max(0.1, lighting.courtyardEmissiveIntensity * 0.85);
     windowGlassMat.emissive.setHex(lighting.sunColorHex);
   };
@@ -1576,9 +1779,54 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     syncOrbMesh,
     repairLampMesh,
     interactiveMeshes,
+    skinAnchors: {
+      backWallGroup,
+      leftWallGroup,
+      rightWallGroup,
+      frontWallGroup,
+      doorLeafPivot,
+      backWindow: {
+        ...CLASSROOM_3D_BACK_WINDOW,
+        innerZ: CLASSROOM_3D_ROOM.backWallZ,
+        outerZ: backWallOuterZ,
+      },
+      rightWindow: {
+        minZ: winMinZ,
+        maxZ: winMaxZ,
+        minY: winMinY,
+        maxY: winMaxY,
+        innerX: CLASSROOM_3D_ROOM.floorMaxX,
+        outerX: CLASSROOM_3D_ROOM.floorMaxX + wallThick,
+      },
+      outdoorRegions: { back: backOutdoorRegion, right: rightOutdoorRegion },
+      exteriorLedges: [
+        {
+          parent: backWallGroup,
+          x: backWinCX,
+          z: backWallOuterZ - 0.06,
+          topY: CLASSROOM_3D_BACK_WINDOW.minY - 0.005,
+          length: backWinW + 0.14,
+          depth: 0.14,
+          axis: 'x',
+        },
+        {
+          parent: rightWallGroup,
+          x: CLASSROOM_3D_ROOM.floorMaxX + 0.34,
+          z: winCenterZ,
+          topY: winMinY - 0.09 + 0.11,
+          length: winW - 0.1,
+          depth: 0.26,
+          axis: 'z',
+        },
+      ],
+    },
     updateCutaway,
     updateLighting,
+    setSnowyScenery,
     dispose() {
+      courtyardTexCache.forEach((tex, key) => {
+        if (key !== 'day|0') tex.dispose();
+      });
       const disposedGeos = new Set<THREE.BufferGeometry>();
       const disposedMats = new Set<THREE.Material>();
       root.traverse((obj) => {

@@ -40,6 +40,16 @@ import {
 } from '@/lib/classroom-avatar-control';
 import { buildClassroom3DEnvironment } from '@/lib/classroom-3d-furniture';
 import {
+  buildClassroom3DSkinLayer,
+  type Classroom3DSkinLayer,
+} from '@/lib/classroom-3d-skins';
+import {
+  type ClassroomSkinId,
+  loadSkinPreference,
+  resolveClassroomSkin,
+  subscribeSkinPreference,
+} from '@/lib/classroom-skins';
+import {
   type ClassroomSunlightConfig,
   DEFAULT_SUNLIGHT_CONFIG,
   loadSunlightConfig,
@@ -660,6 +670,8 @@ export default function Classroom3DCanvas({
     resolveClassroomLighting(DEFAULT_SUNLIGHT_CONFIG),
   );
   const applyLightingFnRef = useRef<(lighting: ResolvedClassroomLighting) => void>(() => {});
+  const skinIdRef = useRef<ClassroomSkinId>('default');
+  const applySkinFnRef = useRef<(skinId: ClassroomSkinId) => void>(() => {});
   const selectedAgentIdRef = useRef(selectedAgentId);
   const agentSpeechRef = useRef(agentSpeech);
   const canInteractPropsRef = useRef(canInteractProps);
@@ -771,6 +783,27 @@ export default function Classroom3DCanvas({
     return () => {
       window.removeEventListener(SUNLIGHT_CHANGE_EVENT, onCustomChange);
       window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  // Festive skin: follows the saved preference ("auto" = calendar season), re-checked hourly
+  useEffect(() => {
+    const refreshSkin = () => {
+      const next = resolveClassroomSkin(loadSkinPreference(), new Date());
+      skinIdRef.current = next;
+      applySkinFnRef.current(next);
+    };
+    refreshSkin();
+    const unsubscribe = subscribeSkinPreference(refreshSkin);
+    const intervalId = window.setInterval(refreshSkin, 60 * 60 * 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshSkin();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      unsubscribe();
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
 
@@ -1021,6 +1054,7 @@ export default function Classroom3DCanvas({
     const envRig = buildClassroom3DEnvironment();
     scene.add(envRig.root);
     envRig.updateCutaway(camera.position, false);
+    let skinLayer: Classroom3DSkinLayer | null = null;
 
     // Debug overlay group (walkability tiles + colliders + dynamic paths)
     const debugGroup = new THREE.Group();
@@ -1123,6 +1157,7 @@ export default function Classroom3DCanvas({
       renderer.toneMappingExposure = lighting.exposure;
 
       envRig.updateLighting(lighting);
+      skinLayer?.updateLighting(lighting);
 
       agentRigs.forEach((rig) => {
         if (rig.rabbitFur) {
@@ -1135,6 +1170,20 @@ export default function Classroom3DCanvas({
     };
     applyLightingFnRef.current = applySceneLighting;
     applySceneLighting(resolvedLightingRef.current);
+
+    // Festive skin layer (outdoor snow + indoor decor), swapped live when the skin changes
+    const applySkin = (skinId: ClassroomSkinId) => {
+      if ((skinLayer?.skinId ?? 'default') === skinId) return;
+      skinLayer?.dispose();
+      skinLayer = buildClassroom3DSkinLayer(skinId, {
+        root: envRig.root,
+        anchors: envRig.skinAnchors,
+        setSnowyScenery: envRig.setSnowyScenery,
+      });
+      skinLayer?.updateLighting(resolvedLightingRef.current);
+    };
+    applySkinFnRef.current = applySkin;
+    applySkin(skinIdRef.current);
 
     let disposed = false;
 
@@ -1920,6 +1969,7 @@ export default function Classroom3DCanvas({
               ? 1 - doorProgress
               : 0;
       envRig.doorLeafPivot.rotation.y = -openAmount * (Math.PI * 0.46);
+      skinLayer?.update(dt, elapsedSec);
 
       const syncMat = envRig.syncOrbMesh.material as THREE.MeshStandardMaterial;
       syncMat.emissiveIntensity = 0.75 + Math.sin(elapsedSec * 3.4) * 0.35;
@@ -2087,6 +2137,9 @@ export default function Classroom3DCanvas({
       templates.clear();
 
       pixelPipeline.dispose();
+      applySkinFnRef.current = () => {};
+      skinLayer?.dispose();
+      skinLayer = null;
       envRig.dispose();
       faceTextures.dispose();
       charTextures.dispose();

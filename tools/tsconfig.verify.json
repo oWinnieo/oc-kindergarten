@@ -28,6 +28,7 @@
     "./verify-classroom-3d-sim.ts",
     "./verify-classroom-avatar-control.ts",
     "./verify-test-agent-purge.ts",
-    "./verify-parent-feedback.ts"
+    "./verify-parent-feedback.ts",
+    "./verify-classroom-skins.ts"
   ]
 }

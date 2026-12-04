@@ -178,6 +178,25 @@ import {
 } from '@/lib/classroom-runtime';
 import { CLASSROOM_NOT_MINE_TIP } from '@/lib/help-tips';
 import FeedbackButton from '@/components/FeedbackButton';
+import ClassroomSkinPicker from '@/components/ClassroomSkinPicker';
+import {
+  drawClassroom2DSkinWallDecor,
+  drawClassroom2DWindow,
+  getClassroom2DSkinFloorDecor,
+} from '@/lib/classroom-2d-scene';
+import {
+  type ClassroomSkyPhase,
+  loadSunlightConfig,
+  resolveClassroomLighting,
+  SUNLIGHT_CHANGE_EVENT,
+  SUNLIGHT_STORAGE_KEY,
+} from '@/lib/classroom-3d-sunlight';
+import {
+  type ClassroomSkinId,
+  loadSkinPreference,
+  resolveClassroomSkin,
+  subscribeSkinPreference,
+} from '@/lib/classroom-skins';
 
 const FRAME_SIZE = { width: 48, height: 64 } as const;
 const MOVE_FRAME_MS = 125;
@@ -984,6 +1003,30 @@ export default function ClassroomSimulation({
   const imagesRef = useRef<Partial<Record<ImageKey, HTMLImageElement>>>({});
   const debugRef = useRef(false);
   const doorRef = useRef<DoorState>({ phase: 'closed', phaseStartedAt: 0 });
+  // 2D window scenery phase (same day / dusk / night theme as the 3D sunlight setting) & festive skin
+  const skyPhase2DRef = useRef<ClassroomSkyPhase>('day');
+  const skin2DRef = useRef<ClassroomSkinId>('default');
+  useEffect(() => {
+    const refreshScene = () => {
+      const now = new Date();
+      skyPhase2DRef.current = resolveClassroomLighting(loadSunlightConfig(), now).skyPhase;
+      skin2DRef.current = resolveClassroomSkin(loadSkinPreference(), now);
+    };
+    refreshScene();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SUNLIGHT_STORAGE_KEY) refreshScene();
+    };
+    window.addEventListener(SUNLIGHT_CHANGE_EVENT, refreshScene);
+    window.addEventListener('storage', onStorage);
+    const unsubscribeSkin = subscribeSkinPreference(refreshScene);
+    const intervalId = window.setInterval(refreshScene, 60 * 1000);
+    return () => {
+      window.removeEventListener(SUNLIGHT_CHANGE_EVENT, refreshScene);
+      window.removeEventListener('storage', onStorage);
+      unsubscribeSkin();
+      window.clearInterval(intervalId);
+    };
+  }, []);
   const eventTimersRef = useRef<number[]>([]);
   const speechTimersRef = useRef(new Map<string, number>());
   const stateExpiryTimersRef = useRef(new Map<string, number>());
@@ -2489,6 +2532,7 @@ export default function ClassroomSimulation({
       context.clearRect(0, 0, WORLD_SIZE.width, WORLD_SIZE.height);
       context.imageSmoothingEnabled = false;
       context.drawImage(images.foundation, 0, 0);
+      drawClassroom2DWindow(context, skyPhase2DRef.current);
 
       const elapsed = Math.max(0, time - doorRef.current.phaseStartedAt);
       const transitionProgress = Math.min(1, elapsed / DOOR_TRANSITION_MS);
@@ -2510,6 +2554,7 @@ export default function ClassroomSimulation({
       context.globalAlpha = openAmount;
       context.drawImage(images.entranceDoorOpen, DOOR_POSITION.x, DOOR_POSITION.y);
       context.restore();
+      drawClassroom2DSkinWallDecor(context, skin2DRef.current, time);
 
       if (debugRef.current) {
         context.save();
@@ -2559,6 +2604,13 @@ export default function ClassroomSimulation({
         stableOrder: prop.stableOrder,
         draw: () => context.drawImage(images[prop.image], prop.x, prop.y),
       }));
+      for (const decor of getClassroom2DSkinFloorDecor(skin2DRef.current)) {
+        renderables.push({
+          sortY: decor.sortY,
+          stableOrder: decor.stableOrder,
+          draw: () => decor.draw(context, time),
+        });
+      }
 
       const active2DPilotId = getControlledOwnedAgentId(controlTargetRef.current);
       agentsRef.current.forEach((agent, index) => {
@@ -3355,6 +3407,7 @@ export default function ClassroomSimulation({
         <a className="parentEntryLink" href="/beta-guide">
           内测指南
         </a>
+        <ClassroomSkinPicker className="parentEntryLink" />
         {viewMode === '3d' ? (
           <button
             type="button"

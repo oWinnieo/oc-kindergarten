@@ -5010,3 +5010,46 @@ button:focus-visible {
   margin: 4px 0 10px;
   font-weight: 700;
 }
+
+/* Classroom festive skin picker (nav pill + family sunlight panel) */
+.classroomSkinPicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.classroomSkinPicker select {
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.classroomSkinPickerHint {
+  flex-basis: 100%;
+  color: #5e7690;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sunlightSkinRow {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(23, 50, 74, 0.1);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .classroomSkinPicker .classroomSkinPickerLabel {
+    display: none;
+  }
+}

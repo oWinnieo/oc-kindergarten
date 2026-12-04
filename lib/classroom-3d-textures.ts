@@ -578,45 +578,119 @@ export function createChalkboardTexture(): {
 /**
  * Sunny outdoor courtyard backdrop visible through the classroom's right picture window.
  */
-export function createOutdoorCourtyardTexture(): {
+export interface OutdoorCourtyardTextureOptions {
+  /** Outdoor scenery phase; night paints a moonlit landscape */
+  phase?: 'day' | 'dusk' | 'night';
+  /** Snowy winter landscape (snow-covered hills, trees and garden wall) */
+  snowy?: boolean;
+}
+
+export function createOutdoorCourtyardTexture(options: OutdoorCourtyardTextureOptions = {}): {
   map: THREE.CanvasTexture;
   dispose(): void;
 } {
+  const phase = options.phase ?? 'day';
+  const snowy = options.snowy === true;
+  const night = phase === 'night';
+  const dusk = phase === 'dusk';
   const w = 512;
   const h = 320;
   const { canvas, ctx } = createOffscreenCanvas(w, h);
   ctx.imageSmoothingEnabled = true;
 
-  // Warm afternoon blue-to-golden sky gradient
+  // Sky gradient: bright blue day, warm peach dusk, deep indigo night
   const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.74);
-  skyGrad.addColorStop(0, '#72b8ef');
-  skyGrad.addColorStop(0.55, '#bde3fb');
-  skyGrad.addColorStop(1, '#fff1cf');
+  if (night) {
+    skyGrad.addColorStop(0, '#0b1633');
+    skyGrad.addColorStop(0.55, '#1c2f5a');
+    skyGrad.addColorStop(1, '#3a4f7e');
+  } else if (dusk) {
+    skyGrad.addColorStop(0, '#5f78b8');
+    skyGrad.addColorStop(0.5, '#e7a6a0');
+    skyGrad.addColorStop(1, '#ffd29a');
+  } else if (snowy) {
+    skyGrad.addColorStop(0, '#6fa8dc');
+    skyGrad.addColorStop(0.55, '#a9cdee');
+    skyGrad.addColorStop(1, '#dbe9f6');
+  } else {
+    skyGrad.addColorStop(0, '#72b8ef');
+    skyGrad.addColorStop(0.55, '#bde3fb');
+    skyGrad.addColorStop(1, '#fff1cf');
+  }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Soft afternoon sun halo
-  const sunGrad = ctx.createRadialGradient(w * 0.72, h * 0.28, 10, w * 0.72, h * 0.28, 130);
-  sunGrad.addColorStop(0, 'rgba(255, 252, 230, 0.96)');
-  sunGrad.addColorStop(0.35, 'rgba(255, 238, 186, 0.45)');
-  sunGrad.addColorStop(1, 'rgba(255, 238, 186, 0)');
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Soft painterly clouds
-  ctx.fillStyle = 'rgba(255, 253, 248, 0.78)';
-  for (const [cx, cy, rx, ry] of [
-    [110, 68, 52, 18],
-    [146, 62, 34, 16],
-    [310, 86, 46, 15],
-  ]) {
+  if (night) {
+    // Twinkling star field (deterministic pseudo-random so the texture is stable)
+    let seed = 7;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let i = 0; i < 90; i += 1) {
+      const sx = rand() * w;
+      const sy = rand() * h * 0.55;
+      const r = rand() < 0.15 ? 1.6 : 0.9;
+      ctx.fillStyle = `rgba(255, 250, 225, ${0.45 + rand() * 0.5})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Soft moon halo + crescent moon
+    const moonX = w * 0.74;
+    const moonY = h * 0.22;
+    const halo = ctx.createRadialGradient(moonX, moonY, 8, moonX, moonY, 90);
+    halo.addColorStop(0, 'rgba(255, 246, 214, 0.55)');
+    halo.addColorStop(1, 'rgba(255, 246, 214, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#fff6d6';
     ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.arc(moonX, moonY, 24, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#1c2f5a';
+    ctx.beginPath();
+    ctx.arc(moonX + 11, moonY - 7, 21, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Soft sun halo (low and warm at dusk)
+    const sunX = w * 0.72;
+    const sunY = dusk ? h * 0.56 : h * 0.28;
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, dusk ? 150 : 130);
+    sunGrad.addColorStop(0, dusk ? 'rgba(255, 214, 150, 0.95)' : 'rgba(255, 252, 230, 0.96)');
+    sunGrad.addColorStop(0.35, dusk ? 'rgba(255, 170, 120, 0.45)' : 'rgba(255, 238, 186, 0.45)');
+    sunGrad.addColorStop(1, 'rgba(255, 238, 186, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Soft painterly clouds
+    ctx.fillStyle = dusk ? 'rgba(255, 214, 200, 0.7)' : 'rgba(255, 253, 248, 0.78)';
+    for (const [cx, cy, rx, ry] of [
+      [110, 68, 52, 18],
+      [146, 62, 34, 16],
+      [310, 86, 46, 15],
+    ]) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // Distant sunlit soft hills
-  ctx.fillStyle = '#9ec7b0';
+  // Palette per phase (snowy swaps greens for snow whites)
+  const farHill = snowy
+    ? night ? '#8fa2c4' : dusk ? '#e9d6dc' : '#dfeaf6'
+    : night ? '#1f3550' : dusk ? '#8f9f8c' : '#9ec7b0';
+  const nearHill = snowy
+    ? night ? '#a9b9d6' : dusk ? '#f4e4e4' : '#f7fbff'
+    : night ? '#24423f' : dusk ? '#7a9e72' : '#7db982';
+  const treeCols = night
+    ? ['#173329', '#1d3b30', '#183429', '#21402f']
+    : ['#66a86e', '#80be7c', '#6ca96f', '#8cc57e'];
+  const wallTop = night ? '#56607a' : '#f3e7d2';
+  const wallEdge = night ? '#454e66' : '#e4d3b6';
+
+  // Distant soft hills
+  ctx.fillStyle = farHill;
   ctx.beginPath();
   ctx.moveTo(0, h * 0.68);
   ctx.quadraticCurveTo(w * 0.28, h * 0.5, w * 0.58, h * 0.65);
@@ -626,8 +700,30 @@ export function createOutdoorCourtyardTexture(): {
   ctx.closePath();
   ctx.fill();
 
-  // Midground garden foliage & cozy courtyard lawn
-  ctx.fillStyle = '#7db982';
+  if (night) {
+    // Cozy lit cottage windows on the distant hills
+    for (const [hx, hy] of [
+      [190, h * 0.6],
+      [236, h * 0.62],
+      [330, h * 0.6],
+    ] as const) {
+      ctx.fillStyle = snowy ? '#6b7896' : '#2f3e58';
+      ctx.fillRect(hx - 12, hy - 10, 24, 16);
+      ctx.fillStyle = snowy ? '#f4f7ff' : '#3a2f45';
+      ctx.beginPath();
+      ctx.moveTo(hx - 15, hy - 9);
+      ctx.lineTo(hx, hy - 20);
+      ctx.lineTo(hx + 15, hy - 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffd27a';
+      ctx.fillRect(hx - 6, hy - 5, 5, 5);
+      ctx.fillRect(hx + 2, hy - 5, 5, 5);
+    }
+  }
+
+  // Midground lawn (or snowfield)
+  ctx.fillStyle = nearHill;
   ctx.beginPath();
   ctx.moveTo(0, h * 0.74);
   ctx.quadraticCurveTo(w * 0.35, h * 0.66, w * 0.72, h * 0.74);
@@ -637,24 +733,70 @@ export function createOutdoorCourtyardTexture(): {
   ctx.closePath();
   ctx.fill();
 
-  // Stylized leafy tree crowns
-  for (const [tx, ty, tr, col] of [
-    [68, h * 0.66, 38, '#66a86e'],
-    [116, h * 0.7, 30, '#80be7c'],
-    [418, h * 0.64, 42, '#6ca96f'],
-    [468, h * 0.69, 32, '#8cc57e'],
-  ] as const) {
-    ctx.fillStyle = col;
+  // Stylized tree crowns (round broadleaf in summer, pines with snow caps when snowy)
+  const trees = [
+    [68, h * 0.66, 38],
+    [116, h * 0.7, 30],
+    [418, h * 0.64, 42],
+    [468, h * 0.69, 32],
+  ] as const;
+  trees.forEach(([tx, ty, tr], i) => {
+    if (snowy) {
+      ctx.fillStyle = night ? '#1c3a33' : '#3f7d5a';
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - tr * 1.3);
+      ctx.lineTo(tx - tr * 0.85, ty + tr * 0.55);
+      ctx.lineTo(tx + tr * 0.85, ty + tr * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = night ? '#c9d5ec' : '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(tx, ty - tr * 1.3);
+      ctx.lineTo(tx - tr * 0.42, ty - tr * 0.45);
+      ctx.quadraticCurveTo(tx, ty - tr * 0.62, tx + tr * 0.42, ty - tr * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(tx - tr * 0.8, ty + tr * 0.45, tr * 1.6, 4);
+    } else {
+      ctx.fillStyle = treeCols[i % treeCols.length];
+      ctx.beginPath();
+      ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
+  // Low courtyard garden wall (snow-capped when snowy)
+  ctx.fillStyle = wallTop;
+  ctx.fillRect(0, h * 0.84, w, h * 0.16);
+  ctx.fillStyle = wallEdge;
+  ctx.fillRect(0, h * 0.84, w, 6);
+  if (snowy) {
+    ctx.fillStyle = night ? '#dfe7f7' : '#ffffff';
     ctx.beginPath();
-    ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+    ctx.moveTo(0, h * 0.84 + 2);
+    for (let x = 0; x <= w; x += 16) {
+      ctx.quadraticCurveTo(x + 8, h * 0.84 - 7, x + 16, h * 0.84 + 2);
+    }
+    ctx.lineTo(w, h * 0.84 + 6);
+    ctx.lineTo(0, h * 0.84 + 6);
+    ctx.closePath();
     ctx.fill();
   }
 
-  // Low courtyard garden wall
-  ctx.fillStyle = '#f3e7d2';
-  ctx.fillRect(0, h * 0.84, w, h * 0.16);
-  ctx.fillStyle = '#e4d3b6';
-  ctx.fillRect(0, h * 0.84, w, 6);
+  if (night) {
+    // Warm garden lamp posts along the wall
+    for (const lx of [150, 380]) {
+      const glow = ctx.createRadialGradient(lx, h * 0.72, 2, lx, h * 0.72, 34);
+      glow.addColorStop(0, 'rgba(255, 220, 140, 0.85)');
+      glow.addColorStop(1, 'rgba(255, 220, 140, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(lx - 40, h * 0.6, 80, 60);
+      ctx.fillStyle = '#2b3347';
+      ctx.fillRect(lx - 2, h * 0.73, 4, h * 0.11);
+      ctx.fillStyle = '#ffe2a0';
+      ctx.fillRect(lx - 5, h * 0.705, 10, 9);
+    }
+  }
 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
