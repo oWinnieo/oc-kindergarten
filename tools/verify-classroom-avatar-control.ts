@@ -245,6 +245,12 @@ assert.deepEqual(
   const route = readFileSync(join(root, 'app', 'api', 'me', 'owned-agents', 'route.ts'), 'utf8');
   assert.ok(route.includes('authenticatedParentUserId') && route.includes('listOwnedActiveAgentIds'));
   assert.ok(route.includes("'no-store'"));
+  // Help tips: tell parents to refresh or contact the teacher where stale ownership can surface.
+  assert.ok(sim.includes('CLASSROOM_NOT_MINE_TIP') && sim.includes('if (!clickedOwned) void refreshOwnedAgentIds();'));
+  const panel = readFileSync(join(root, 'components', 'AgentEnrollmentPanel.tsx'), 'utf8');
+  assert.ok(panel.includes('{STUCK_REFRESH_TIP}') && panel.includes('{OWNERSHIP_REFRESH_TIP}'));
+  const guide = readFileSync(join(root, 'app', 'beta-guide', 'page.tsx'), 'utf8');
+  assert.ok(guide.includes('{OWNERSHIP_REFRESH_TIP}'));
 }
 
 console.log(

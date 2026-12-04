@@ -27,6 +27,7 @@ import type {
 import type { AgentEnrollmentReadiness } from '@/lib/agent-enrollment-contract';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import { welcomeAgentHref } from '@/lib/classroom-welcome';
+import { OWNERSHIP_REFRESH_TIP, STUCK_REFRESH_TIP } from '@/lib/help-tips';
 import styles from './ParentOnboarding.module.css';
 import AgentAppearancePicker, {
   appearancePresetLabelForVariant,
@@ -744,6 +745,7 @@ export default function AgentEnrollmentPanel({
           ))}
         </ol>
         <p className="agentReadinessNext">{readiness.nextStep}</p>
+        <p className="agentHelpTip">💡 {STUCK_REFRESH_TIP}</p>
       </div>
     );
   };
@@ -1757,6 +1759,7 @@ export default function AgentEnrollmentPanel({
                         ? '已在园。AI 每次报告自己在忙什么，教室里的宝宝都会跟着动。'
                         : '已在园。打开教室就能看到它现在在做什么。'}
                     </p>
+                    <p className="agentHelpTip">💡 {OWNERSHIP_REFRESH_TIP}</p>
                     {provider === 'mcp' ? (
                       <div className="agentPairingActions">
                         <button

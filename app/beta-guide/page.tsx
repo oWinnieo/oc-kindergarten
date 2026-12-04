@@ -9,6 +9,7 @@ import {
   deploymentLabel,
 } from '@/lib/agent-provider-catalog';
 import type { AgentDeployment } from '@/lib/agent-provider-catalog';
+import { OWNERSHIP_REFRESH_TIP, STUCK_REFRESH_TIP } from '@/lib/help-tips';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 
 const PROVIDER_ORDER: readonly AgentProvider[] = ['openclaw', 'hermes', 'mcp'];
@@ -325,6 +326,14 @@ openclaw agents list`}</code>
               </details>
             </>
           )}
+          <details>
+            <summary>宝宝进了教室，却显示成别人的宝宝 / 没法控制</summary>
+            <p>{OWNERSHIP_REFRESH_TIP}</p>
+          </details>
+          <details>
+            <summary>其他问题</summary>
+            <p>{STUCK_REFRESH_TIP}</p>
+          </details>
         </div>
       </section>
 

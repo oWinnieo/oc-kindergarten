@@ -4496,6 +4496,13 @@ button:focus-visible {
   line-height: 1.55;
 }
 
+.agentHelpTip {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 @media (max-width: 780px) {
   .agentReadinessLights {
     grid-template-columns: repeat(2, minmax(0, 1fr));

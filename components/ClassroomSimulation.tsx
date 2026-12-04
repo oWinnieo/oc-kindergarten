@@ -176,6 +176,7 @@ import {
   WALKABILITY,
   WORLD_SIZE,
 } from '@/lib/classroom-runtime';
+import { CLASSROOM_NOT_MINE_TIP } from '@/lib/help-tips';
 
 const FRAME_SIZE = { width: 48, height: 64 } as const;
 const MOVE_FRAME_MS = 125;
@@ -3069,7 +3070,9 @@ export default function ClassroomSimulation({
           releaseControlInternal();
           selectedAgentIdRef.current = agentId;
           setSelectedAgentId(agentId);
-          setClassroomNotice(`正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。`);
+          setClassroomNotice(
+            `正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。${CLASSROOM_NOT_MINE_TIP}`,
+          );
         }
       } else {
         if (currentControl.kind === 'visitor' && clickedOwned) {
@@ -3079,14 +3082,27 @@ export default function ClassroomSimulation({
         setSelectedAgentId(agentId);
         if (clickedOwned && currentControl.kind === 'none') {
           setClassroomNotice(`已选中「${clickedAgent.name}」，直接按 W/A/S/D 即可操控。`);
+        } else if (!clickedOwned) {
+          setClassroomNotice(
+            `正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。${CLASSROOM_NOT_MINE_TIP}`,
+          );
         }
       }
+
+      // 归属名单可能过期（宝宝在页面打开后才入园）：点到「他人宝宝」时顺手刷新一次。
+      if (!clickedOwned) void refreshOwnedAgentIds();
 
       if (isAdmin && adminPanelOpen) {
         setSceneActionStatus(`${clickedAgent.name} 已成为场景操作对象`);
       }
     },
-    [adminPanelOpen, handleStartOwnedControl, isAdmin, releaseControlInternal],
+    [
+      adminPanelOpen,
+      handleStartOwnedControl,
+      isAdmin,
+      refreshOwnedAgentIds,
+      releaseControlInternal,
+    ],
   );
 
   const handleTriggerPropAction = useCallback(
