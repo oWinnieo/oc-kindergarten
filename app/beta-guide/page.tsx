@@ -318,7 +318,9 @@ openclaw agents list`}</code>
               </details>
               <details>
                 <summary>入园消息过期了</summary>
-                <p>消息 15 分钟内有效。回入园页点「重新生成入园消息」。</p>
+                <p>
+                  消息 15 分钟内有效。回到入园页第二步：过期后那里会显示「生成入园消息」按钮，点它生成一条新的，再发给 AI。还没过期也想换一条，点消息下方的「重新生成入园消息」。
+                </p>
               </details>
               <details>
                 <summary>AI 说配好了，但页面没变化</summary>

@@ -387,7 +387,7 @@ export default function AgentEnrollmentPanel({
       const provider = body.enrollment.provider ?? 'openclaw';
       setNotice(beginner
         ? '入园消息准备好了。按下面的提示发给你的 AI。'
-        : `已生成一次性入园咒语（15 分钟有效）。直接复制发给你的 ${providerLabel(provider)} 即可自动完成配对。`);
+        : `已生成入园消息（15 分钟有效）。直接复制发给你的 ${providerLabel(provider)} 即可自动完成配对。`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '生成配对码失败');
     } finally {
@@ -1570,7 +1570,7 @@ export default function AgentEnrollmentPanel({
                     disabled={busyId !== null}
                     onClick={() => void issueCode(enrollment.id)}
                   >
-                    生成入园咒语与配对码
+                    生成入园消息
                   </button>
                 )
               ) : null}
@@ -1623,11 +1623,11 @@ export default function AgentEnrollmentPanel({
                           onClick={() =>
                             void copyText(
                               onboardingPrompt,
-                              `入园咒语已复制，直接发给你的 ${providerCatalog.label} 即可。`,
+                              `入园消息已复制，直接发给你的 ${providerCatalog.label} 即可。`,
                             )
                           }
                         >
-                          复制入园咒语
+                          复制入园消息
                         </button>
                         <button
                           className="parentSecondaryAction"
@@ -1698,7 +1698,7 @@ export default function AgentEnrollmentPanel({
                         disabled={busyId !== null}
                         onClick={() => void issueCode(enrollment.id)}
                       >
-                        重新生成入园咒语与配对码
+                        重新生成入园消息
                       </button>
                     </>
                   )}
