@@ -1136,10 +1136,13 @@ export default function AgentEnrollmentPanel({
                   <>
                     <p>打开你平时和这个 AI 聊天的窗口。复制下面的消息，粘贴进去并发送，然后等它回复。</p>
                     {provider === 'openclaw' || provider === 'hermes' ? (
-                      <label className="parentFullField">
-                        <span>要接入的 bot（选填）</span>
+                      <label className={styles.promptField}>
+                        <span className={styles.promptFieldLabel}>要接入的 bot<em>选填</em></span>
                         <input
+                          className={styles.promptFieldInput}
                           value={nativeAgentIds[enrollment.id] ?? ''}
+                          autoComplete="off"
+                          spellCheck={false}
                           placeholder={provider === 'openclaw' ? '例如 main 或 longbao' : '例如 default 或 longbao'}
                           maxLength={64}
                           onChange={(event) =>
@@ -1153,14 +1156,15 @@ export default function AgentEnrollmentPanel({
                           {provider === 'openclaw'
                             ? <>你有多个 bot 时填写：<code>openclaw agents list</code> 的 ID 列（不是展示名）。填了会写进下面的消息，AI 就只会配对这个 bot。</>
                             : <>你有多个 profile 时填写：<code>hermes profile list</code> 里的 profile 名。填了会写进下面的消息，AI 就只会配对这个 profile。</>}
-                          {(nativeAgentIds[enrollment.id] ?? '').trim() && !normalizeTargetBotId(nativeAgentIds[enrollment.id]) ? ' 格式不对：只能用字母、数字和 . _ : -，不会写进消息。' : ''}
+                          {(nativeAgentIds[enrollment.id] ?? '').trim() && !normalizeTargetBotId(nativeAgentIds[enrollment.id]) ? <span className={styles.promptFieldError} role="alert">格式不对：只能用字母、数字和 . _ : -，不会写进消息。</span> : null}
                         </small>
                       </label>
                     ) : null}
                     {provider === 'openclaw' || provider === 'hermes' ? (
-                      <label className="parentFullField">
-                        <span>AI 装在哪台电脑上（选填）</span>
+                      <label className={styles.promptField}>
+                        <span className={styles.promptFieldLabel}>AI 装在哪台电脑上<em>选填</em></span>
                         <input
+                          className={styles.promptFieldInput}
                           value={hostLogins[enrollment.id] ?? ''}
                           placeholder="例如 ssh winnie@winnie.local"
                           maxLength={200}
@@ -1175,7 +1179,7 @@ export default function AgentEnrollmentPanel({
                         />
                         <small>
                           如果帮你操作的 AI 和要入园的 AI 不在同一台电脑上（比如用笔记本上的 AI 帮家里小主机上的 bot 入园），就把登录那台电脑的方式填在这里，格式是 <code>ssh 用户名@电脑名</code>。填了会写进下面的消息，提醒它先登录那台电脑再动手。不填的话，消息里也会提醒它先确认电脑，不确定就来问你。<strong>不要填密码。</strong>
-                          {(hostLogins[enrollment.id] ?? '').trim() && !normalizeHostLogin(hostLogins[enrollment.id]) ? ' 格式不对：请写成 ssh 用户名@电脑名（可加 -p 端口），不会写进消息。' : ''}
+                          {(hostLogins[enrollment.id] ?? '').trim() && !normalizeHostLogin(hostLogins[enrollment.id]) ? <span className={styles.promptFieldError} role="alert">格式不对：请写成 ssh 用户名@电脑名（可加 -p 端口），不会写进消息。</span> : null}
                         </small>
                       </label>
                     ) : null}
