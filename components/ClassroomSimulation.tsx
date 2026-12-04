@@ -174,6 +174,8 @@ import {
   TILE_SIZE,
   tileToAnchor,
   WALKABILITY,
+  isTileWalkable,
+  setDecorBlockedTiles,
   WORLD_SIZE,
 } from '@/lib/classroom-runtime';
 import { CLASSROOM_NOT_MINE_TIP } from '@/lib/help-tips';
@@ -193,6 +195,7 @@ import {
 } from '@/lib/classroom-3d-sunlight';
 import {
   type ClassroomSkinId,
+  getClassroomSkin,
   loadSkinPreference,
   resolveClassroomSkin,
   subscribeSkinPreference,
@@ -461,13 +464,7 @@ function isRoam2DPointWalkable(x: number, y: number): boolean {
     return false;
   }
   const [col, row] = pointToTile({ x, y });
-  return (
-    row >= 0 &&
-    row < WALKABILITY.length &&
-    col >= 0 &&
-    col < WALKABILITY[0].length &&
-    WALKABILITY[row][col] === 1
-  );
+  return isTileWalkable([col, row]);
 }
 
 function snapPointToWalkable2D(x: number, y: number): Point {
@@ -484,7 +481,7 @@ function snapPointToWalkable2D(x: number, y: number): Point {
         const r = startRow + dr;
         const c = startCol + dc;
         if (r < 0 || r > maxRow || c < 0 || c > maxCol) continue;
-        if (WALKABILITY[r][c] !== 1) continue;
+        if (!isTileWalkable([c, r])) continue;
         const anchor = tileToAnchor([c, r]);
         if (!isRoam2DPointWalkable(anchor.x, anchor.y)) continue;
         const dx = anchor.x - x;
@@ -1011,6 +1008,10 @@ export default function ClassroomSimulation({
       const now = new Date();
       skyPhase2DRef.current = resolveClassroomLighting(loadSunlightConfig(), now).skyPhase;
       skin2DRef.current = resolveClassroomSkin(loadSkinPreference(), now);
+      // Solid skin decorations (e.g. the Christmas tree) block 2D walking & pathfinding
+      setDecorBlockedTiles(
+        getClassroomSkin(skin2DRef.current).obstacles.flatMap((o) => o.tiles2D),
+      );
     };
     refreshScene();
     const onStorage = (event: StorageEvent) => {
@@ -2561,7 +2562,7 @@ export default function ClassroomSimulation({
         for (let row = 0; row < WALKABILITY.length; row += 1) {
           for (let column = 0; column < WALKABILITY[row].length; column += 1) {
             context.fillStyle =
-              WALKABILITY[row][column] === 1
+              isTileWalkable([column, row])
                 ? 'rgba(42, 186, 122, 0.10)'
                 : 'rgba(211, 54, 63, 0.09)';
             context.fillRect(column * 32, row * 32, 32, 32);

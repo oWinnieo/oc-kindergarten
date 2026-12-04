@@ -45,6 +45,7 @@ import {
 } from '@/lib/classroom-3d-skins';
 import {
   type ClassroomSkinId,
+  getClassroomSkin,
   loadSkinPreference,
   resolveClassroomSkin,
   subscribeSkinPreference,
@@ -618,6 +619,35 @@ function clampIndoorCameraPosition(cam: THREE.PerspectiveCamera) {
   );
 }
 
+/** Third-person follow camera zoom range (metres from the character) */
+const FOLLOW_MIN_DISTANCE = 0.32;
+const FOLLOW_MAX_DISTANCE = 3.4;
+const FOLLOW_DEFAULT_DISTANCE = 1.45;
+
+/**
+ * Spring arm for the follow camera: the longest boom (from the pivot along dir) that stays
+ * inside the classroom, so walls pull the camera closer instead of clipping through them.
+ */
+function followSpringArmLength(
+  pivot: THREE.Vector3,
+  dir: THREE.Vector3,
+  desired: number,
+): number {
+  const m = 0.27;
+  const bounds: Array<[number, number, number, number]> = [
+    [pivot.x, dir.x, CLASSROOM_3D_ROOM.floorMinX + m, CLASSROOM_3D_ROOM.floorMaxX - m],
+    [pivot.y, dir.y, CLASSROOM_3D_ROOM.cameraMinY + 0.01, CLASSROOM_3D_ROOM.wallHeight - 0.25],
+    [pivot.z, dir.z, CLASSROOM_3D_ROOM.backWallZ + m, CLASSROOM_3D_ROOM.frontEdgeZ - m],
+  ];
+  let length = desired;
+  for (const [p, d, min, max] of bounds) {
+    if (Math.abs(d) < 1e-5) continue;
+    const t = d > 0 ? (max - p) / d : (min - p) / d;
+    if (t < length) length = t;
+  }
+  return Math.max(0.12, Math.min(desired, length));
+}
+
 export default function Classroom3DCanvas({
   agentsRef,
   doorRef,
@@ -987,14 +1017,15 @@ export default function Classroom3DCanvas({
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.minPolarAngle = 0.18;
 
-    // Yield follow camera smoothly whenever user manually orbits/zooms
+    // Follow camera keeps following while the user orbits (drag) or zooms (wheel / pinch);
+    // the user's chosen boom length is remembered separately from the wall-shortened one
     let userOrbiting = false;
+    let followDistance = FOLLOW_DEFAULT_DISTANCE;
+    let followIntroUntil = 0;
+    let lastFollowKey: string | null = null;
+    let lastFollowArmLength = FOLLOW_DEFAULT_DISTANCE;
     const onControlStart = () => {
       userOrbiting = true;
-      if (followSelectedRef.current) {
-        followSelectedRef.current = false;
-        setFollowSelected(false);
-      }
     };
     const onControlEnd = () => {
       userOrbiting = false;
@@ -1175,6 +1206,8 @@ export default function Classroom3DCanvas({
     const applySkin = (skinId: ClassroomSkinId) => {
       if ((skinLayer?.skinId ?? 'default') === skinId) return;
       skinLayer?.dispose();
+      // Solid skin decorations (e.g. the Christmas tree) block agents & the WASD visitor
+      sim.setDecorColliders(getClassroomSkin(skinId).obstacles.map((o) => o.world3D));
       skinLayer = buildClassroom3DSkinLayer(skinId, {
         root: envRig.root,
         anchors: envRig.skinAnchors,
@@ -1258,6 +1291,8 @@ export default function Classroom3DCanvas({
       const rz = sim.roamer[RM_Z];
       const yaw = sim.roamer[RM_YAW];
       const dist = 1.62;
+      followDistance = dist;
+      lastFollowArmLength = dist;
       camera.position.set(
         rx - Math.sin(yaw) * dist,
         ry + 0.96,
@@ -1431,6 +1466,7 @@ export default function Classroom3DCanvas({
     const desiredTarget = new THREE.Vector3();
     const deltaTarget = new THREE.Vector3();
     const desiredCamPos = new THREE.Vector3();
+    const boomDir = new THREE.Vector3();
     const camDir = new THREE.Vector3();
 
     let animFrame = 0;
@@ -1982,42 +2018,90 @@ export default function Classroom3DCanvas({
         activePilotAgentId !== null && followSelectedRef.current;
       const indoorEnclosedMode = isVisitorCamera || followSelectedRef.current;
       controls.maxPolarAngle = indoorEnclosedMode ? Math.PI * 0.62 : Math.PI * 0.49;
+      // Third-person follow camera (MMO style): the camera rides a boom around the followed
+      // character. Drag orbits, wheel / pinch zooms, WASD moves relative to the camera, and
+      // walls shorten the boom instead of letting the camera clip outside the room.
+      let followKey: string | null = null;
       if (isVisitorCamera || isOwnedFollowCamera) {
-        const rx = sim.roamer[RM_X];
-        const ry = sim.roamer[RM_Y];
-        const rz = sim.roamer[RM_Z];
-        desiredTarget.set(rx, ry + 0.36, rz);
-        deltaTarget.copy(desiredTarget).sub(controls.target);
-        const lerpAlpha = Math.min(1, 7.5 * dt);
-        controls.target.addScaledVector(deltaTarget, lerpAlpha);
-        if (!userOrbiting) {
-          camera.position.addScaledVector(deltaTarget, lerpAlpha);
-        }
+        followKey = 'roamer';
+        desiredTarget.set(sim.roamer[RM_X], sim.roamer[RM_Y] + 0.36, sim.roamer[RM_Z]);
       } else if (followSelectedRef.current && selectedAgentIdRef.current) {
         const selectedRig = agentRigs.get(selectedAgentIdRef.current);
         if (selectedRig && selectedRig.root.visible) {
+          followKey = `agent:${selectedAgentIdRef.current}`;
           desiredTarget.set(
             selectedRig.root.position.x,
             selectedRig.root.position.y + 0.34,
             selectedRig.root.position.z,
           );
-          // Intimate sunlit 3/4 hero close-up so character fur/fabric/shell PBR textures read crisply
-          desiredCamPos.set(
-            desiredTarget.x + 0.48,
-            desiredTarget.y + 0.68,
-            desiredTarget.z + 1.24,
-          );
-          const alpha = Math.min(1, 5.5 * dt);
-          controls.target.lerp(desiredTarget, alpha);
-          camera.position.lerp(desiredCamPos, alpha * 0.72);
         }
       }
+      const followMode = followKey !== null;
+      controls.enablePan = !followMode;
+      controls.minDistance = followMode ? FOLLOW_MIN_DISTANCE : 0.62;
+      controls.maxDistance = followMode ? FOLLOW_MAX_DISTANCE : 8.4;
+      if (followKey !== null) {
+        if (followKey !== lastFollowKey) {
+          followIntroUntil = now + 700;
+          if (lastFollowKey === null && followKey !== 'roamer') {
+            followDistance = FOLLOW_DEFAULT_DISTANCE;
+          }
+        }
+        // Wheel / pinch zoom is applied by OrbitControls immediately inside its event handler,
+        // so pick it up here as a ratio of the boom we left the camera on last frame.
+        // Zooming in starts from where the camera really is (a wall may have pushed it in).
+        const liveDistance = camera.position.distanceTo(controls.target);
+        if (
+          followKey === lastFollowKey &&
+          lastFollowArmLength > 1e-3 &&
+          Math.abs(liveDistance - lastFollowArmLength) > 1e-3
+        ) {
+          const ratio = liveDistance / lastFollowArmLength;
+          const base = ratio < 1 ? Math.min(followDistance, lastFollowArmLength) : followDistance;
+          followDistance = Math.min(
+            FOLLOW_MAX_DISTANCE,
+            Math.max(FOLLOW_MIN_DISTANCE, base * ratio),
+          );
+        }
+        // Restore the chosen boom length (last frame's spring arm may have shortened it)
+        boomDir.copy(camera.position).sub(controls.target);
+        if (boomDir.lengthSq() < 1e-6) boomDir.set(0, 0.5, 1);
+        boomDir.normalize();
+        camera.position.copy(controls.target).addScaledVector(boomDir, followDistance);
+        // Glide the pivot onto the character; the camera moves with it so the orbit angle is kept
+        deltaTarget.copy(desiredTarget).sub(controls.target);
+        const lerpAlpha = Math.min(1, 9 * dt);
+        controls.target.addScaledVector(deltaTarget, lerpAlpha);
+        camera.position.addScaledVector(deltaTarget, lerpAlpha);
+        // Watching a baby: ease into a warm 3/4 view once, then the view is yours to orbit
+        if (followKey !== 'roamer' && now < followIntroUntil && !userOrbiting) {
+          desiredCamPos.set(
+            controls.target.x + 0.48,
+            controls.target.y + 0.68,
+            controls.target.z + 1.24,
+          );
+          camera.position.lerp(desiredCamPos, Math.min(1, 6 * dt));
+        }
+      }
+      lastFollowKey = followKey;
 
       controls.update();
+      if (followMode) {
+        followDistance = Math.min(
+          FOLLOW_MAX_DISTANCE,
+          Math.max(FOLLOW_MIN_DISTANCE, camera.position.distanceTo(controls.target)),
+        );
+        boomDir.copy(camera.position).sub(controls.target).normalize();
+        const arm = followSpringArmLength(controls.target, boomDir, followDistance);
+        camera.position.copy(controls.target).addScaledVector(boomDir, arm);
+      }
       if (indoorEnclosedMode) {
         clampIndoorCameraPosition(camera);
       } else {
         clampOverviewCameraPosition(camera);
+      }
+      if (followMode) {
+        lastFollowArmLength = camera.position.distanceTo(controls.target);
       }
       envRig.updateCutaway(camera.position, indoorEnclosedMode);
 
@@ -2461,9 +2545,9 @@ export default function Classroom3DCanvas({
         >
           <span>
             {isPilotingOwned
-              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · Esc 松手停下`
+              ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽转视角 · 滚轮拉近拉远 · Esc 松手停下`
               : isVisitorRoam
-                ? 'W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽 360° 环视教室 · Esc 退出'
+                ? 'W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽转视角 · 滚轮/双指拉近拉远 · Esc 退出'
                 : `已选中「${selectedLabel}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
           </span>
           {isPiloting && (

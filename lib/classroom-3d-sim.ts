@@ -16,6 +16,8 @@ export const SIM_MAX_AGENTS = 24;
 export const SIM_AGENT_STRIDE = 16;
 export const SIM_ROAMER_STRIDE = 16;
 export const SIM_MAX_COLLIDERS = 16;
+/** Trailing collider slots reserved for festive skin decorations (inactive by default). */
+export const SIM_DECOR_COLLIDER_SLOTS = 4;
 export const SIM_COLLIDER_STRIDE = 8;
 
 // Agent slot offsets
@@ -96,6 +98,10 @@ export interface Classroom3DSimKernel {
   readonly roamer: Float32Array;
   readonly colliders: Float32Array;
   readonly colliderCount: number;
+  /** Replace the solid decoration colliders (festive skins), max SIM_DECOR_COLLIDER_SLOTS */
+  setDecorColliders(
+    boxes: ReadonlyArray<{ minX: number; maxX: number; minZ: number; maxZ: number; topY: number }>,
+  ): void;
   resetRoamer(x: number, z: number, yaw?: number): void;
   setRoamerActive(active: boolean): void;
   setRoamerInput(input: RoamerInputState): void;
@@ -152,12 +158,13 @@ export function createClassroom3DSim(): Classroom3DSimKernel {
     SIM_MAX_COLLIDERS * SIM_COLLIDER_STRIDE,
   );
 
-  // Populate static classroom furniture colliders
-  const colliderCount = Math.min(
-    SIM_MAX_COLLIDERS,
+  // Populate static classroom furniture colliders, then reserve inactive decoration slots
+  const furnitureColliderCount = Math.min(
+    SIM_MAX_COLLIDERS - SIM_DECOR_COLLIDER_SLOTS,
     CLASSROOM_3D_FURNITURE.length,
   );
-  for (let i = 0; i < colliderCount; i += 1) {
+  const colliderCount = furnitureColliderCount + SIM_DECOR_COLLIDER_SLOTS;
+  for (let i = 0; i < furnitureColliderCount; i += 1) {
     const item = CLASSROOM_3D_FURNITURE[i];
     const base = i * SIM_COLLIDER_STRIDE;
     colliders[base + COL_KIND] = KIND_TO_CODE[item.colliderKind];
@@ -176,13 +183,36 @@ export function createClassroom3DSim(): Classroom3DSimKernel {
   const activeAgentSlots = new Int32Array(SIM_MAX_AGENTS);
   const solidColliderIndices = new Int32Array(SIM_MAX_COLLIDERS);
   let solidColliderCount = 0;
-  for (let i = 0; i < colliderCount; i += 1) {
-    const base = i * SIM_COLLIDER_STRIDE;
-    if (colliders[base + COL_ACTIVE] >= 0.5 && colliders[base + COL_KIND] !== 2) {
-      solidColliderIndices[solidColliderCount] = i;
-      solidColliderCount += 1;
+  const rebuildSolidColliderList = () => {
+    solidColliderCount = 0;
+    for (let i = 0; i < colliderCount; i += 1) {
+      const base = i * SIM_COLLIDER_STRIDE;
+      if (colliders[base + COL_ACTIVE] >= 0.5 && colliders[base + COL_KIND] !== 2) {
+        solidColliderIndices[solidColliderCount] = i;
+        solidColliderCount += 1;
+      }
     }
-  }
+  };
+  rebuildSolidColliderList();
+
+  const setDecorColliders: Classroom3DSimKernel['setDecorColliders'] = (boxes) => {
+    for (let s = 0; s < SIM_DECOR_COLLIDER_SLOTS; s += 1) {
+      const base = (furnitureColliderCount + s) * SIM_COLLIDER_STRIDE;
+      const box = boxes[s];
+      if (!box) {
+        colliders[base + COL_ACTIVE] = 0;
+        continue;
+      }
+      colliders[base + COL_KIND] = KIND_TO_CODE.solid;
+      colliders[base + COL_MIN_X] = box.minX;
+      colliders[base + COL_MAX_X] = box.maxX;
+      colliders[base + COL_MIN_Z] = box.minZ;
+      colliders[base + COL_MAX_Z] = box.maxZ;
+      colliders[base + COL_TOP_Y] = box.topY;
+      colliders[base + COL_ACTIVE] = 1;
+    }
+    rebuildSolidColliderList();
+  };
 
   // Roamer input registers (zero allocation)
   let inputMoveX = 0;
@@ -1121,6 +1151,7 @@ export function createClassroom3DSim(): Classroom3DSimKernel {
     roamer,
     colliders,
     colliderCount,
+    setDecorColliders,
     resetRoamer,
     setRoamerActive(active: boolean) {
       roamer[RM_ACTIVE] = active ? 1 : 0;

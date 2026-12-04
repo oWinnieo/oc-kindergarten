@@ -8,7 +8,10 @@ import {
   SUNLIGHT_PRESETS,
 } from '../lib/classroom-3d-sunlight';
 import { CLASSROOM_2D_WINDOW } from '../lib/classroom-2d-scene';
+import { createClassroom3DSim, RM_X, RM_Z } from '../lib/classroom-3d-sim';
+import { findPath, isTileWalkable, setDecorBlockedTiles } from '../lib/classroom-runtime';
 import {
+  CHRISTMAS_TREE_OBSTACLE,
   CLASSROOM_SKINS,
   getClassroomSkin,
   resolveClassroomSkin,
@@ -73,5 +76,62 @@ assert.equal(customDayAtMidnight.skyPhase, 'day', 'custom bright sun stays day r
 assert.ok(CLASSROOM_2D_WINDOW.x > 360 + 8, '2D window clears the door');
 assert.ok(CLASSROOM_2D_WINDOW.x + CLASSROOM_2D_WINDOW.w + 8 <= 512, '2D window fits the canvas');
 assert.ok(CLASSROOM_2D_WINDOW.y + CLASSROOM_2D_WINDOW.h <= 60, '2D window stays on the wall band');
+
+// --- Christmas tree is solid: 3D physics collider + 2D blocked tiles
+assert.deepEqual(getClassroomSkin('christmas').obstacles, [CHRISTMAS_TREE_OBSTACLE]);
+assert.equal(getClassroomSkin('default').obstacles.length, 0);
+
+function roamerEntersTree(withCollider: boolean): boolean {
+  const box = CHRISTMAS_TREE_OBSTACLE.world3D;
+  const sim = createClassroom3DSim();
+  sim.setDecorColliders(withCollider ? [box] : []);
+  let entered = false;
+  const inputs = [
+    { moveX: 1, moveZ: 0 },
+    { moveX: -1, moveZ: 0 },
+    { moveX: 0, moveZ: 1 },
+    { moveX: 0, moveZ: -1 },
+    { moveX: 0.7, moveZ: 0.7 },
+    { moveX: 0.7, moveZ: -0.7 },
+  ];
+  for (const start of [
+    [box.minX - 0.45, (box.minZ + box.maxZ) / 2],
+    [(box.minX + box.maxX) / 2, box.minZ - 0.45],
+  ] as const) {
+    for (const input of inputs) {
+      sim.resetRoamer(start[0], start[1], 0);
+      sim.setRoamerActive(true);
+      for (let i = 0; i < 120; i += 1) {
+        sim.setRoamerInput({ ...input, jumpPressed: false, cameraYaw: 0 });
+        sim.stepFixed(1);
+        const x = sim.roamer[RM_X];
+        const z = sim.roamer[RM_Z];
+        if (x > box.minX + 0.05 && x < box.maxX - 0.05 && z > box.minZ + 0.05 && z < box.maxZ - 0.05) {
+          entered = true;
+        }
+      }
+    }
+  }
+  return entered;
+}
+assert.equal(roamerEntersTree(false), true, 'sanity: without the collider the visitor can walk into the tree corner');
+assert.equal(roamerEntersTree(true), false, 'with the collider the visitor cannot walk through the tree');
+
+setDecorBlockedTiles([]);
+for (const tile of CHRISTMAS_TREE_OBSTACLE.tiles2D) {
+  assert.equal(isTileWalkable([tile[0], tile[1]]), true, 'tree tiles are walkable floor without the skin');
+}
+setDecorBlockedTiles(CHRISTMAS_TREE_OBSTACLE.tiles2D);
+for (const tile of CHRISTMAS_TREE_OBSTACLE.tiles2D) {
+  assert.equal(isTileWalkable([tile[0], tile[1]]), false, '2D tree tiles are blocked with the skin');
+  assert.deepEqual(findPath([10, 8], [tile[0], tile[1]]), [], 'no path ends inside the tree');
+}
+const around = findPath([14, 8], [15, 6]);
+assert.ok(around.length > 0, 'agents can still walk around the tree');
+for (const step of around) {
+  assert.ok(isTileWalkable(step) || (step[0] === 14 && step[1] === 8), 'path avoids tree tiles');
+}
+assert.ok(findPath([15, 8], [12, 8]).length > 0, 'a character caught on a tree tile can walk out');
+setDecorBlockedTiles([]);
 
 console.log('verify-classroom-skins: ok');

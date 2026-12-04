@@ -174,7 +174,7 @@ function tileKey(tile: Tile): string {
   return `${tile[0]},${tile[1]}`;
 }
 
-function isWalkable(tile: Tile): boolean {
+function isBaseWalkable(tile: Tile): boolean {
   const [x, y] = tile;
   return (
     y >= 0 &&
@@ -183,6 +183,24 @@ function isWalkable(tile: Tile): boolean {
     x < WALKABILITY[0].length &&
     WALKABILITY[y][x] === 1
   );
+}
+
+// Tiles occupied by festive skin decorations (client-side, set by the classroom view)
+const decorBlockedTiles = new Set<string>();
+
+/** Replaces the set of tiles blocked by skin decorations (e.g. the Christmas tree). */
+export function setDecorBlockedTiles(tiles: ReadonlyArray<readonly [number, number]>): void {
+  decorBlockedTiles.clear();
+  for (const [x, y] of tiles) decorBlockedTiles.add(`${x},${y}`);
+}
+
+/** Base floor walkability minus tiles blocked by skin decorations. */
+export function isTileWalkable(tile: Tile): boolean {
+  return isBaseWalkable(tile) && !decorBlockedTiles.has(`${tile[0]},${tile[1]}`);
+}
+
+function isWalkable(tile: Tile): boolean {
+  return isTileWalkable(tile);
 }
 
 export function activityRegionTiles(state: AgentTaskState): Tile[] {
@@ -263,7 +281,8 @@ function octileDistance(from: Tile, to: Tile): number {
 }
 
 export function findPath(start: Tile, goal: Tile): Tile[] {
-  if (!isWalkable(start) || !isWalkable(goal)) return [];
+  // A character already standing where a decoration appeared may still walk out of it
+  if (!isBaseWalkable(start) || !isWalkable(goal)) return [];
 
   const startKey = tileKey(start);
   const goalKey = tileKey(goal);

@@ -24,6 +24,26 @@ export interface ClassroomSkinSeason {
   endDay: number;
 }
 
+/**
+ * A decoration that characters cannot walk through. The same obstacle is expressed
+ * in 3D world metres (physics collider) and in 2D walkability tiles [column, row].
+ */
+export interface ClassroomSkinObstacle {
+  id: string;
+  world3D: { minX: number; maxX: number; minZ: number; maxZ: number; topY: number };
+  tiles2D: ReadonlyArray<readonly [number, number]>;
+}
+
+/** Christmas tree in the front-right corner (3D) / bottom-right corner (2D). */
+export const CHRISTMAS_TREE_OBSTACLE: ClassroomSkinObstacle = {
+  id: 'christmas-tree',
+  world3D: { minX: 3.16, maxX: 3.96, minZ: 1.42, maxZ: 2.2, topY: 1.32 },
+  tiles2D: [
+    [15, 7],
+    [15, 8],
+  ],
+};
+
 export interface ClassroomSkinDefinition {
   id: ClassroomSkinId;
   label: string;
@@ -40,6 +60,8 @@ export interface ClassroomSkinDefinition {
     indoor3D: boolean;
     indoor2D: boolean;
   };
+  /** Solid decorations (blocking both 3D physics and 2D walking) */
+  obstacles: readonly ClassroomSkinObstacle[];
 }
 
 export const CLASSROOM_SKINS: readonly ClassroomSkinDefinition[] = [
@@ -50,6 +72,7 @@ export const CLASSROOM_SKINS: readonly ClassroomSkinDefinition[] = [
     description: '日常教室，没有节日装饰。',
     season: null,
     layers: { outdoor3D: null, indoor3D: false, indoor2D: false },
+    obstacles: [],
   },
   {
     id: 'christmas',
@@ -62,6 +85,7 @@ export const CLASSROOM_SKINS: readonly ClassroomSkinDefinition[] = [
       indoor3D: true,
       indoor2D: true,
     },
+    obstacles: [CHRISTMAS_TREE_OBSTACLE],
   },
 ] as const;
 

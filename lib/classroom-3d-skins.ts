@@ -6,7 +6,11 @@ import type {
 } from './classroom-3d-furniture';
 import { CLASSROOM_3D_DOOR, CLASSROOM_3D_ROOM } from './classroom-3d-layout';
 import type { ResolvedClassroomLighting } from './classroom-3d-sunlight';
-import { type ClassroomSkinId, getClassroomSkin } from './classroom-skins';
+import {
+  CHRISTMAS_TREE_OBSTACLE,
+  type ClassroomSkinId,
+  getClassroomSkin,
+} from './classroom-skins';
 
 /**
  * 3D festive skin layers. A layer owns every object it adds and removes them on dispose,
@@ -287,7 +291,13 @@ function buildChristmasLayer(host: Classroom3DSkinHost): Classroom3DSkinLayer {
   // 1. Christmas tree in the front-right corner (beside the picture window)
   const tree = new THREE.Group();
   tree.name = 'SkinChristmasTree';
-  tree.position.set(CLASSROOM_3D_ROOM.floorMaxX - 0.46, 0, CLASSROOM_3D_ROOM.frontEdgeZ - 0.44);
+  // Placed at the centre of its physics collider so what you see is what blocks you
+  const treeBox = CHRISTMAS_TREE_OBSTACLE.world3D;
+  tree.position.set(
+    (treeBox.minX + treeBox.maxX) / 2 + 0.03,
+    0,
+    (treeBox.minZ + treeBox.maxZ) / 2 - 0.02,
+  );
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.18, 10), trunkMat);
   trunk.position.y = 0.09;
   trunk.castShadow = true;
