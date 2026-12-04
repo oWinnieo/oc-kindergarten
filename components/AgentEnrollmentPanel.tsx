@@ -1149,7 +1149,14 @@ export default function AgentEnrollmentPanel({
                   </>
                 ) : (
                   <>
-                    <p>{enrollment.pairingExpired ? '原来的入园消息过期了，请生成一条新的。发到原来的聊天窗口就行，AI 会接着做，不会从头来。' : '准备一条消息，稍后直接发给你的 AI。'}</p>
+                    {enrollment.pairingExpired ? (
+                      <p className="pairingExpiredNotice" role="alert">
+                        <strong>⚠️ 原来的入园消息过期了，请生成一条新的。</strong>
+                        <span>发到原来的聊天窗口就行，AI 会接着做，不会从头来。</span>
+                      </p>
+                    ) : (
+                      <p>准备一条消息，稍后直接发给你的 AI。</p>
+                    )}
                     <button className="parentPrimaryAction" type="button" disabled={busyId !== null} onClick={() => void issueCode(enrollment.id)}>
                       生成入园消息
                     </button>
