@@ -8,7 +8,8 @@ import {
   SUNLIGHT_PRESETS,
 } from '../lib/classroom-3d-sunlight';
 import { CLASSROOM_2D_WINDOW } from '../lib/classroom-2d-scene';
-import { createClassroom3DSim, RM_X, RM_Z } from '../lib/classroom-3d-sim';
+import { createClassroom3DSim, RM_X, RM_Y, RM_Z } from '../lib/classroom-3d-sim';
+import { CLASSROOM_3D_FURNITURE } from '../lib/classroom-3d-layout';
 import { findPath, isTileWalkable, setDecorBlockedTiles } from '../lib/classroom-runtime';
 import {
   CHRISTMAS_TREE_OBSTACLE,
@@ -133,5 +134,35 @@ for (const step of around) {
 }
 assert.ok(findPath([15, 8], [12, 8]).length > 0, 'a character caught on a tree tile can walk out');
 setDecorBlockedTiles([]);
+
+// --- Window step ladder: the visitor can hop up two steps to look out of the big window
+{
+  const step = CLASSROOM_3D_FURNITURE.find((f) => f.id === 'window-ladder-step');
+  const top = CLASSROOM_3D_FURNITURE.find((f) => f.id === 'window-ladder-top');
+  assert.ok(step && top, 'ladder colliders exist');
+  assert.equal(step.colliderKind, 'jumpable');
+  assert.equal(top.colliderKind, 'jumpable');
+  assert.ok(top.topY > step.topY && top.topY - step.topY < 0.5, 'each ladder step is a hop apart');
+  assert.ok(top.maxX <= 3.92, 'ladder stays clear of the window sill');
+  let climbed = false;
+  for (const input of [
+    { moveX: 1, moveZ: 0 },
+    { moveX: -1, moveZ: 0 },
+    { moveX: 0, moveZ: 1 },
+    { moveX: 0, moveZ: -1 },
+  ]) {
+    const sim = createClassroom3DSim();
+    sim.resetRoamer(step.minX - 0.5, (step.minZ + step.maxZ) / 2, 0);
+    sim.setRoamerActive(true);
+    for (let i = 0; i < 360 && !climbed; i += 1) {
+      sim.setRoamerInput({ ...input, jumpPressed: i % 40 === 0, cameraYaw: 0 });
+      sim.stepFixed(1);
+      const x = sim.roamer[RM_X];
+      const y = sim.roamer[RM_Y];
+      if (y >= top.topY - 0.02 && x >= top.minX && x <= top.maxX) climbed = true;
+    }
+  }
+  assert.ok(climbed, 'visitor can climb onto the top of the window ladder');
+}
 
 console.log('verify-classroom-skins: ok');

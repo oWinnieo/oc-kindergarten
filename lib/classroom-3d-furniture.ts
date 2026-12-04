@@ -43,6 +43,15 @@ export interface Classroom3DSkinAnchors {
   /** Outdoor volumes behind each window (snow etc. lives only here) */
   outdoorRegions: { back: Classroom3DOutdoorRegion; right: Classroom3DOutdoorRegion };
   /** Exterior ledges where snow can pile up: centre, length along wall, depth, top y */
+  /** Tops of outdoor bushes where snow caps can pile up (radius in x / z, top y) */
+  exteriorSnowCaps: Array<{
+    parent: THREE.Group;
+    x: number;
+    topY: number;
+    z: number;
+    radiusX: number;
+    radiusZ: number;
+  }>;
   exteriorLedges: Array<{
     parent: THREE.Group;
     x: number;
@@ -1203,8 +1212,18 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     false,
     false,
   );
+  const bushSnowCaps: Classroom3DSkinAnchors['exteriorSnowCaps'] = [];
   for (let b = 0; b < 5; b += 1) {
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14 + (b % 2) * 0.03, 1), leafGreenMat);
+    const bushR = 0.14 + (b % 2) * 0.03;
+    bushSnowCaps.push({
+      parent: rightWallGroup,
+      x: CLASSROOM_3D_ROOM.floorMaxX + 0.35,
+      topY: winMinY + 0.08 + (b % 2) * 0.03 + bushR * 1.05 * 0.86,
+      z: winMinZ + 0.26 + b * 0.39,
+      radiusX: bushR * 0.9 * 0.82,
+      radiusZ: bushR * 1.15 * 0.82,
+    });
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(bushR, 1), leafGreenMat);
     bush.position.set(
       CLASSROOM_3D_ROOM.floorMaxX + 0.35,
       winMinY + 0.08 + (b % 2) * 0.03,
@@ -1684,6 +1703,48 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
     tagInteractive(g, syncSpec, interactiveMeshes);
   }
 
+  // 7.x Little birch step ladder beside the right picture window (two climbable steps)
+  {
+    const stepSpec = specById.get('window-ladder-step')!;
+    const topSpec = specById.get('window-ladder-top')!;
+    const g = new THREE.Group();
+    g.name = 'window-ladder';
+    root.add(g);
+    const zMin = Math.min(stepSpec.minZ, topSpec.minZ);
+    const zMax = Math.max(stepSpec.maxZ, topSpec.maxZ);
+    const cz = (zMin + zMax) / 2;
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xf6c343, roughness: 0.5 });
+    // Treads (match collider tops exactly so feet land on the wood)
+    addBox(g, stepSpec.maxX - stepSpec.minX, 0.045, stepSpec.maxZ - stepSpec.minZ - 0.06, birchWoodMat,
+      (stepSpec.minX + stepSpec.maxX) / 2, stepSpec.topY - 0.0225, cz, 0.01);
+    addBox(g, topSpec.maxX - topSpec.minX, 0.05, topSpec.maxZ - topSpec.minZ - 0.04, birchWoodMat,
+      (topSpec.minX + topSpec.maxX) / 2, topSpec.topY - 0.025, cz, 0.012);
+    // Side rails (A-frame legs) on both sides
+    for (const side of [-1, 1]) {
+      const zEdge = cz + side * ((zMax - zMin) / 2 - 0.02);
+      const front = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.72, 0.035), railMat);
+      front.position.set(stepSpec.minX + 0.16, 0.33, zEdge);
+      front.rotation.z = -0.42;
+      front.castShadow = true;
+      g.add(front);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.64, 0.035), railMat);
+      back.position.set(topSpec.maxX - 0.04, 0.31, zEdge);
+      back.castShadow = true;
+      g.add(back);
+      // Little safety hand rail around the top platform
+      addBox(g, topSpec.maxX - topSpec.minX, 0.03, 0.03, railMat,
+        (topSpec.minX + topSpec.maxX) / 2, topSpec.topY + 0.2, zEdge, 0.008);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.2, 0.03), railMat);
+      post.position.set(topSpec.minX + 0.02, topSpec.topY + 0.1, zEdge);
+      g.add(post);
+    }
+    // Under-step braces so the tiers read as a sturdy step stool
+    addBox(g, stepSpec.maxX - stepSpec.minX, stepSpec.topY - 0.045, 0.03, birchWoodMat,
+      (stepSpec.minX + stepSpec.maxX) / 2, (stepSpec.topY - 0.045) / 2, cz, 0.006);
+    addBox(g, 0.03, topSpec.topY - 0.05, topSpec.maxZ - topSpec.minZ - 0.08, birchWoodMat,
+      topSpec.maxX - 0.03, (topSpec.topY - 0.05) / 2, cz, 0.006);
+  }
+
   // View-adaptive Dollhouse Cutaway:
   // - In indoor Roam / Follow mode (or when camera moves inside the room box), all 4 walls + ceiling are shown.
   // - In exterior Overview orbit, any wall sitting between the camera and the room interior automatically hides
@@ -1799,6 +1860,7 @@ export function buildClassroom3DEnvironment(): Classroom3DEnvironmentRig {
         outerX: CLASSROOM_3D_ROOM.floorMaxX + wallThick,
       },
       outdoorRegions: { back: backOutdoorRegion, right: rightOutdoorRegion },
+      exteriorSnowCaps: bushSnowCaps,
       exteriorLedges: [
         {
           parent: backWallGroup,

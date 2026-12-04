@@ -621,32 +621,8 @@ function clampIndoorCameraPosition(cam: THREE.PerspectiveCamera) {
 
 /** Third-person follow camera zoom range (metres from the character) */
 const FOLLOW_MIN_DISTANCE = 0.32;
-const FOLLOW_MAX_DISTANCE = 3.4;
+const FOLLOW_MAX_DISTANCE = 4.6;
 const FOLLOW_DEFAULT_DISTANCE = 1.45;
-
-/**
- * Spring arm for the follow camera: the longest boom (from the pivot along dir) that stays
- * inside the classroom, so walls pull the camera closer instead of clipping through them.
- */
-function followSpringArmLength(
-  pivot: THREE.Vector3,
-  dir: THREE.Vector3,
-  desired: number,
-): number {
-  const m = 0.27;
-  const bounds: Array<[number, number, number, number]> = [
-    [pivot.x, dir.x, CLASSROOM_3D_ROOM.floorMinX + m, CLASSROOM_3D_ROOM.floorMaxX - m],
-    [pivot.y, dir.y, CLASSROOM_3D_ROOM.cameraMinY + 0.01, CLASSROOM_3D_ROOM.wallHeight - 0.25],
-    [pivot.z, dir.z, CLASSROOM_3D_ROOM.backWallZ + m, CLASSROOM_3D_ROOM.frontEdgeZ - m],
-  ];
-  let length = desired;
-  for (const [p, d, min, max] of bounds) {
-    if (Math.abs(d) < 1e-5) continue;
-    const t = d > 0 ? (max - p) / d : (min - p) / d;
-    if (t < length) length = t;
-  }
-  return Math.max(0.12, Math.min(desired, length));
-}
 
 export default function Classroom3DCanvas({
   agentsRef,
@@ -2016,6 +1992,8 @@ export default function Classroom3DCanvas({
       const isVisitorCamera = activePilotKey === 'visitor';
       const isOwnedFollowCamera =
         activePilotAgentId !== null && followSelectedRef.current;
+      // Follow camera may leave the room: walls between camera and character hide (dollhouse
+      // cutaway) exactly like the overview, instead of the walls pushing the camera in
       const indoorEnclosedMode = isVisitorCamera || followSelectedRef.current;
       controls.maxPolarAngle = indoorEnclosedMode ? Math.PI * 0.62 : Math.PI * 0.49;
       // Third-person follow camera (MMO style): the camera rides a boom around the followed
@@ -2049,7 +2027,6 @@ export default function Classroom3DCanvas({
         }
         // Wheel / pinch zoom is applied by OrbitControls immediately inside its event handler,
         // so pick it up here as a ratio of the boom we left the camera on last frame.
-        // Zooming in starts from where the camera really is (a wall may have pushed it in).
         const liveDistance = camera.position.distanceTo(controls.target);
         if (
           followKey === lastFollowKey &&
@@ -2063,7 +2040,7 @@ export default function Classroom3DCanvas({
             Math.max(FOLLOW_MIN_DISTANCE, base * ratio),
           );
         }
-        // Restore the chosen boom length (last frame's spring arm may have shortened it)
+        // Restore the chosen boom length (the floor / outer bounds clamp may have moved it)
         boomDir.copy(camera.position).sub(controls.target);
         if (boomDir.lengthSq() < 1e-6) boomDir.set(0, 0.5, 1);
         boomDir.normalize();
@@ -2091,11 +2068,8 @@ export default function Classroom3DCanvas({
           FOLLOW_MAX_DISTANCE,
           Math.max(FOLLOW_MIN_DISTANCE, camera.position.distanceTo(controls.target)),
         );
-        boomDir.copy(camera.position).sub(controls.target).normalize();
-        const arm = followSpringArmLength(controls.target, boomDir, followDistance);
-        camera.position.copy(controls.target).addScaledVector(boomDir, arm);
       }
-      if (indoorEnclosedMode) {
+      if (indoorEnclosedMode && !followMode) {
         clampIndoorCameraPosition(camera);
       } else {
         clampOverviewCameraPosition(camera);
@@ -2103,7 +2077,7 @@ export default function Classroom3DCanvas({
       if (followMode) {
         lastFollowArmLength = camera.position.distanceTo(controls.target);
       }
-      envRig.updateCutaway(camera.position, indoorEnclosedMode);
+      envRig.updateCutaway(camera.position, indoorEnclosedMode && !followMode);
 
       // 8. Debug grid & live A* paths
       debugGroup.visible = debugRef.current;

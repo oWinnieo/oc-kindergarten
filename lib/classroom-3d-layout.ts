@@ -153,6 +153,30 @@ export const CLASSROOM_3D_FURNITURE: readonly Classroom3DFurnitureSpec[] = [
     maxZ: 1.78,
     topY: 1.66,
   },
+  {
+    // Little step ladder by the right picture window: Space-jump onto the low step,
+    // then onto the top platform to look out of the window
+    id: 'window-ladder-step',
+    label: '窗边小梯子（下层）',
+    actionState: null,
+    colliderKind: 'jumpable',
+    minX: 3.2,
+    maxX: 3.52,
+    minZ: 0.28,
+    maxZ: 0.82,
+    topY: 0.31,
+  },
+  {
+    id: 'window-ladder-top',
+    label: '窗边小梯子（顶层）',
+    actionState: null,
+    colliderKind: 'jumpable',
+    minX: 3.52,
+    maxX: 3.9,
+    minZ: 0.26,
+    maxZ: 0.84,
+    topY: 0.62,
+  },
 ] as const;
 
 export interface CharacterColorwayPalette {

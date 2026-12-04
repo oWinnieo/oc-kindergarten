@@ -253,6 +253,22 @@ function buildChristmasLayer(host: Classroom3DSkinHost): Classroom3DSkinLayer {
     }
   }
 
+  // Snow caps on the outdoor bushes (half-domes that thicken with the same accumulation)
+  if (outdoor?.sillSnow) {
+    const capGeo = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    for (const cap of anchors.exteriorSnowCaps) {
+      const group = new THREE.Group();
+      group.name = 'SkinBushSnowCap';
+      group.position.set(cap.x, cap.topY, cap.z);
+      const dome = new THREE.Mesh(capGeo, snowMat);
+      dome.scale.set(cap.radiusX, 1, cap.radiusZ);
+      group.add(dome);
+      group.scale.y = sillSnowHeightAt(0);
+      scope.add(cap.parent, group);
+      ledgeSnow.push({ group });
+    }
+  }
+
   // ----------------------------------------------------------------- indoor
   const twinkles: TwinkleSet[] = [];
   const bulbColors = [0xff4d4d, 0xffd34d, 0x4dd88a, 0x5ab4ff, 0xff8ad8];
