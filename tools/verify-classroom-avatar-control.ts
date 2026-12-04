@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   CONTROL_TARGET_NONE,
@@ -232,6 +234,18 @@ assert.deepEqual(
   }),
   { type: 'ignore' },
 );
+
+// Ownership must refresh after page load: babies enrolled while the classroom is open are still the parent's own.
+{
+  const root = process.cwd();
+  const sim = readFileSync(join(root, 'components', 'ClassroomSimulation.tsx'), 'utf8');
+  assert.ok(sim.includes("fetch('/api/me/owned-agents'"), 'classroom refreshes owned agent ids');
+  assert.ok(sim.includes('ownedAgentIds={ownedAgentIds}'), '3D canvas receives refreshed owned ids');
+  assert.ok(!sim.includes('ownedAgentIds={initialOwnedAgentIds}'), '3D canvas must not use stale initial ids');
+  const route = readFileSync(join(root, 'app', 'api', 'me', 'owned-agents', 'route.ts'), 'utf8');
+  assert.ok(route.includes('authenticatedParentUserId') && route.includes('listOwnedActiveAgentIds'));
+  assert.ok(route.includes("'no-store'"));
+}
 
 console.log(
   'Classroom avatar control regression passed: ownership, WASD takeover, non-hijacking scroll keys, gait toggle, AI auto-release, and local/social presence seam',

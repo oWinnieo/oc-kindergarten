@@ -1051,14 +1051,53 @@ export default function ClassroomSimulation({
   const [purgeEnabled, setPurgeEnabled] = useState<boolean | null>(null);
   const [purgeStatus, setPurgeStatus] = useState<string | null>(null);
   const [purgeError, setPurgeError] = useState<string | null>(null);
-  const ownedAgentIdSet = useMemo(
-    () => new Set(initialOwnedAgentIds),
-    [initialOwnedAgentIds],
+  const [ownedAgentIds, setOwnedAgentIds] = useState<string[]>(
+    () => initialOwnedAgentIds,
   );
+  const ownedAgentIdSet = useMemo(() => new Set(ownedAgentIds), [ownedAgentIds]);
   const ownedAgentIdsRef = useRef<Set<string>>(ownedAgentIdSet);
   useEffect(() => {
     ownedAgentIdsRef.current = ownedAgentIdSet;
   }, [ownedAgentIdSet]);
+  const refreshOwnedAgentIds = useCallback(async () => {
+    try {
+      const response = await fetch('/api/me/owned-agents', { cache: 'no-store' });
+      if (!response.ok) return;
+      const body = (await response.json()) as { agentIds?: unknown };
+      if (!Array.isArray(body.agentIds)) return;
+      const next = body.agentIds
+        .filter((id): id is string => typeof id === 'string')
+        .sort();
+      setOwnedAgentIds((current) => {
+        const sorted = current.slice().sort();
+        return sorted.length === next.length &&
+          sorted.every((id, index) => id === next[index])
+          ? current
+          : next;
+      });
+    } catch {
+      // 网络抖动时保留现有名单，下次触发再刷新。
+    }
+  }, []);
+  // 页面打开后才入园（或刚归档）的宝宝：教室名单变化、标签页重新可见时刷新归属。
+  const agentIdsKey = agentViews
+    .map((agent) => agent.id)
+    .sort()
+    .join('|');
+  useEffect(() => {
+    if (!agentIdsKey) return;
+    const timer = window.setTimeout(() => {
+      void refreshOwnedAgentIds();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [agentIdsKey, refreshOwnedAgentIds]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshOwnedAgentIds();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshOwnedAgentIds]);
 
   const presenceTransportRef = useRef<AvatarPresenceTransport | null>(null);
   if (!presenceTransportRef.current) {
@@ -3574,7 +3613,7 @@ export default function ClassroomSimulation({
               doorRef={doorRef}
               debugRef={debugRef}
               selectedAgentId={selectedAgentView?.id ?? ''}
-              ownedAgentIds={initialOwnedAgentIds}
+              ownedAgentIds={ownedAgentIds}
               controlTarget={controlTarget}
               presenceTransport={presenceTransportRef.current!}
               agentSpeech={agentSpeech}
