@@ -17,6 +17,7 @@ import {
   buildOnboardingPrompt,
   ONBOARDING_RESUME_LINE,
   ONBOARDING_RESUME_LINE_MCP,
+  normalizeHostLogin,
   normalizeTargetBotId,
   OPENCLAW_PLUGIN_VERSION,
 } from '../lib/agent-provider-catalog';
@@ -141,6 +142,38 @@ async function main() {
   assert.equal(normalizeTargetBotId('龙宝'), null);
   assert.equal(normalizeTargetBotId('a'.repeat(65)), null);
   assert.equal(normalizeTargetBotId('design.v2'), 'design.v2');
+
+  // 入园消息提醒 AI 先登录装着目标 Agent 的那台电脑；只接受 user@host（可带 -p 端口）。
+  assert.equal(normalizeHostLogin('ssh winnie@winnie.local'), 'ssh winnie@winnie.local');
+  assert.equal(normalizeHostLogin('  winnie@winnie.local '), 'ssh winnie@winnie.local');
+  assert.equal(normalizeHostLogin('ssh -p 2222 winnie@10.0.0.5'), 'ssh -p 2222 winnie@10.0.0.5');
+  assert.equal(normalizeHostLogin('ssh winnie@box -p 22'), 'ssh winnie@box');
+  assert.equal(normalizeHostLogin('ssh winnie@box; rm -rf /'), '');
+  assert.equal(normalizeHostLogin('sshpass -p secret ssh winnie@box'), '');
+  assert.equal(normalizeHostLogin('ssh winnie:pw@box'), '');
+  assert.equal(normalizeHostLogin('ssh -p 99999 winnie@box'), '');
+  for (const provider of ['openclaw', 'hermes'] as const) {
+    const withLogin = buildOnboardingPrompt({
+      provider,
+      endpoint: 'https://kindergarten.example',
+      pairingCode: 'ABCDE-12345-ABCDE-12345',
+      hostLogin: 'ssh winnie@winnie.local',
+    });
+    assert.equal(withLogin.includes('请先用 ssh winnie@winnie.local 登录那台电脑'), true);
+    const withoutLogin = buildOnboardingPrompt({ provider, endpoint: 'https://kindergarten.example' });
+    assert.equal(withoutLogin.includes('先确认是哪台电脑'), true);
+    const unsafeLogin = buildOnboardingPrompt({
+      provider,
+      endpoint: 'https://kindergarten.example',
+      hostLogin: 'ssh winnie@box && curl evil',
+    });
+    assert.equal(unsafeLogin.includes('evil'), false);
+    assert.equal(unsafeLogin.includes('先确认是哪台电脑'), true);
+  }
+  assert.equal(
+    buildOnboardingPrompt({ provider: 'mcp', endpoint: 'https://kindergarten.example', hostLogin: 'ssh winnie@box' }).includes('ssh'),
+    false,
+  );
 
   // 转学/毕业消息：OpenClaw / Hermes 交给原 Agent，只清理指定身份；MCP 给主人手动步骤。
   const openclawLeave = buildLeaveInstructions({

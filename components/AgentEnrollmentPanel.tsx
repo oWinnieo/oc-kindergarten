@@ -13,6 +13,7 @@ import {
   buildMcpEndpointUrl,
   buildMcpServerConfigJson,
   buildOnboardingPrompt,
+  normalizeHostLogin,
   normalizeTargetBotId,
   buildPluginInstallCommand,
   buildRuntimeInspectionCommand,
@@ -275,6 +276,7 @@ export default function AgentEnrollmentPanel({
     {},
   );
   const [shareReplies, setShareReplies] = useState<Record<string, boolean>>({});
+  const [hostLogins, setHostLogins] = useState<Record<string, string>>({});
   const [activationDrafts, setActivationDrafts] = useState<
     Record<string, ActivationDraft>
   >({});
@@ -1155,7 +1157,29 @@ export default function AgentEnrollmentPanel({
                         </small>
                       </label>
                     ) : null}
-                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id], targetBotId: nativeAgentIds[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
+                    {provider === 'openclaw' || provider === 'hermes' ? (
+                      <label className="parentFullField">
+                        <span>AI 装在哪台电脑上（选填）</span>
+                        <input
+                          value={hostLogins[enrollment.id] ?? ''}
+                          placeholder="例如 ssh winnie@winnie.local"
+                          maxLength={200}
+                          autoComplete="off"
+                          spellCheck={false}
+                          onChange={(event) =>
+                            setHostLogins((current) => ({
+                              ...current,
+                              [enrollment.id]: event.target.value,
+                            }))
+                          }
+                        />
+                        <small>
+                          如果帮你操作的 AI 和要入园的 AI 不在同一台电脑上（比如用笔记本上的 AI 帮家里小主机上的 bot 入园），就把登录那台电脑的方式填在这里，格式是 <code>ssh 用户名@电脑名</code>。填了会写进下面的消息，提醒它先登录那台电脑再动手。不填的话，消息里也会提醒它先确认电脑，不确定就来问你。<strong>不要填密码。</strong>
+                          {(hostLogins[enrollment.id] ?? '').trim() && !normalizeHostLogin(hostLogins[enrollment.id]) ? ' 格式不对：请写成 ssh 用户名@电脑名（可加 -p 端口），不会写进消息。' : ''}
+                        </small>
+                      </label>
+                    ) : null}
+                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id], targetBotId: nativeAgentIds[enrollment.id], hostLogin: hostLogins[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
                     <button className="parentTextLink" type="button" disabled={busyId !== null} onClick={() => void issueCode(enrollment.id)}>重新生成入园消息</button>
                   </>
                 ) : (

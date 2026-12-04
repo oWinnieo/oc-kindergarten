@@ -379,6 +379,28 @@ function targetBotLine(provider: AgentProvider, targetBotId: string | null): str
   return [];
 }
 
+/**
+ * 选填：装着要入园 Agent 的那台电脑的 SSH 登录方式，例如 "ssh winnie@winnie.local"。
+ * 只接受 user@host（可带 ssh 前缀与 -p 端口），其他内容（密码、额外参数等）一律不写进消息。
+ */
+export function normalizeHostLogin(value: string | undefined): string {
+  const raw = (value ?? '').trim().replace(/\s+/g, ' ');
+  if (!raw) return '';
+  const match = /^(?:ssh )?(?:-p ?(\d{1,5}) )?([A-Za-z0-9._-]{1,64}@[A-Za-z0-9._-]{1,253})(?: -p ?(\d{1,5}))?$/.exec(raw);
+  if (!match) return '';
+  const port = match[1] ?? match[3];
+  if (port && (Number(port) < 1 || Number(port) > 65535)) return '';
+  return port && port !== '22' ? `ssh -p ${port} ${match[2]}` : `ssh ${match[2]}`;
+}
+
+function hostLoginLine(hostLogin: string | undefined): string {
+  const login = normalizeHostLogin(hostLogin);
+  if (login) {
+    return `【先登录对的电脑】要入园的 AI 装在另一台电脑上：请先用 ${login} 登录那台电脑，后面的安装、配对、重启都在那台电脑上做。如果登录时要密码、或者连不上，请停下来问我，不要改装到别的电脑上。`;
+  }
+  return '【先确认是哪台电脑】下面所有操作都要在“装着要入园的 AI”的那台电脑上做。如果你现在不在那台电脑上，请先停下来问我怎么登录它（比如 ssh winnie@winnie.local），不要装到别的电脑上。';
+}
+
 /** 入园消息过期重发、或 AI 中途断开重来时：接着做，不从头来，也不用旧码。 */
 export const ONBOARDING_RESUME_LINE =
   '【如果之前已经做过一部分】已完成的目标只需核对、不要重做（插件已装好就不必重装）；配对必须使用本条消息里的新配对码，之前消息里的旧码已作废，不要再用。';
@@ -392,6 +414,8 @@ export function buildOnboardingPrompt(options: {
   shareReplies?: boolean;
   /** 选填：多 bot 时指定要接入的 OpenClaw Agent ID / Hermes profile。 */
   targetBotId?: string;
+  /** 选填：装着要入园 Agent 的那台电脑的 SSH 登录方式（仅 OpenClaw / Hermes）。 */
+  hostLogin?: string;
 }): string {
   const guideUrl = buildJoinGuideUrl(options.provider, options.endpoint);
   if (options.provider === 'mcp') {
@@ -413,6 +437,7 @@ export function buildOnboardingPrompt(options: {
   return [
     `请帮我把你接入 OC Kindergarten 幼儿园（详细步骤见 ${guideUrl}），过程可按当前环境灵活处理，但最终必须达成以下 5 条统一终态目标：`,
     `一次性配对码：${code}（15 分钟内有效）${shareReplyNote}｜幼儿园地址：${normalizedOrigin(options.endpoint)}`,
+    hostLoginLine(options.hostLogin),
     ...targetBotLine(options.provider, normalizeTargetBotId(options.targetBotId)),
     ONBOARDING_RESUME_LINE,
     options.provider === 'openclaw'
