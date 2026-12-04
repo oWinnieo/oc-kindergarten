@@ -39,6 +39,8 @@ import AgentShareSettings from './AgentShareSettings';
 import CasdoorSignInButton from './CasdoorSignInButton';
 import MyFeedbackList from './MyFeedbackList';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
+import { notifyError, notifySuccess, notifyWarning } from '@/components/ActionToast';
+import { copyTextToClipboard } from '@/lib/clipboard';
 
 type EnrollmentStatus =
   | 'draft'
@@ -167,6 +169,16 @@ export default function FamilyDashboard() {
   const [state, setState] = useState<DashboardState>({ kind: 'loading' });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** 成功提示：写进页面提示区，同时在屏幕底部弹出。 */
+  const announce = (message: string) => {
+    setNotice(message);
+    notifySuccess(message);
+  };
+  /** 家长可以自己处理的提醒。 */
+  const warn = (message: string) => {
+    setNotice(message);
+    notifyWarning(message);
+  };
   const [pageOrigin, setPageOrigin] = useState('');
   const [copiedLeaveId, setCopiedLeaveId] = useState<string | null>(null);
 
@@ -175,15 +187,16 @@ export default function FamilyDashboard() {
   }, []);
 
   const copyLeaveMessage = async (enrollmentId: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyTextToClipboard(text)) {
       setCopiedLeaveId(enrollmentId);
+      notifySuccess('转学/毕业消息已复制，发给你的 AI 就行。');
       window.setTimeout(
         () => setCopiedLeaveId((current) => (current === enrollmentId ? null : current)),
         2000,
       );
-    } catch {
+    } else {
       setNotice('无法自动复制，请手动选中转学/毕业消息复制。');
+      notifyWarning('转学/毕业消息没能自动复制（浏览器不允许），请手动选中文字复制。');
     }
   };
   const [lastActions, setLastActions] = useState<Record<string, AgentAction>>({});
@@ -236,7 +249,7 @@ export default function FamilyDashboard() {
     } catch (error) {
       setState({
         kind: 'error',
-        message: error instanceof Error ? error.message : '家庭页载入失败',
+        message: notifyError(error, '家庭页载入失败'),
       });
     }
   }, []);
@@ -318,7 +331,7 @@ export default function FamilyDashboard() {
   const saveParentProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!parentProfileDraft?.displayName.trim()) {
-      setNotice('主人展示名不能为空。');
+      warn('主人展示名不能为空。');
       return;
     }
 
@@ -349,9 +362,9 @@ export default function FamilyDashboard() {
       );
       setParentProfileDraft(parentProfileDraftFor(body.parent));
       setEditingParentProfile(false);
-      setNotice('主人资料已更新。');
+      announce('主人资料已更新。');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新主人资料');
+      setNotice(notifyError(error, '无法更新主人资料'));
     } finally {
       setBusyKey(null);
     }
@@ -389,7 +402,7 @@ export default function FamilyDashboard() {
         throw new Error(body.error ?? '无法更新 Agent 状态');
       }
       replaceEnrollment(body.enrollment);
-      setNotice(
+      announce(
         action === 'suspend'
           ? 'Agent 已暂停。'
           : action === 'resume'
@@ -401,7 +414,7 @@ export default function FamilyDashboard() {
                 : '入园申请已撤销。如需清理你电脑上的配对，可在已归档列表里点「清理本机配对」。',
       );
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新 Agent 状态');
+      setNotice(notifyError(error, '无法更新 Agent 状态'));
     } finally {
       setBusyKey(null);
     }
@@ -428,9 +441,9 @@ export default function FamilyDashboard() {
         throw new Error(body.error ?? '无法撤销入园申请');
       }
       removeEnrollment(enrollment.id);
-      setNotice('入园申请已删除。');
+      announce('入园申请已删除。');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法撤销入园申请');
+      setNotice(notifyError(error, '无法撤销入园申请'));
     } finally {
       setBusyKey(null);
     }
@@ -464,9 +477,9 @@ export default function FamilyDashboard() {
         ...current,
         [enrollment.id]: (current[enrollment.id] ?? 0) + 1,
       }));
-      setNotice(agentActionNotice(enrollment.agent.displayName, action));
+      announce(agentActionNotice(enrollment.agent.displayName, action));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '行为指令发送失败');
+      setNotice(notifyError(error, '行为指令发送失败'));
     } finally {
       setBusyKey(null);
     }
@@ -503,7 +516,7 @@ export default function FamilyDashboard() {
     event.preventDefault();
     const draft = profileDrafts[enrollment.id];
     if (!draft?.displayName.trim()) {
-      setNotice('Agent 展示名不能为空。');
+      warn('Agent 展示名不能为空。');
       return;
     }
 
@@ -542,9 +555,9 @@ export default function FamilyDashboard() {
       }
       replaceEnrollment(body.enrollment);
       setEditingEnrollmentId(null);
-      setNotice(`${body.enrollment.agent.displayName} 的资料已更新。`);
+      announce(`${body.enrollment.agent.displayName} 的资料已更新。`);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新 Agent 资料');
+      setNotice(notifyError(error, '无法更新 Agent 资料'));
     } finally {
       setBusyKey(null);
     }

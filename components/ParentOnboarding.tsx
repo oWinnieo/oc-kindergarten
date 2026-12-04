@@ -12,6 +12,7 @@ import {
   parentLanguageValue,
   parentTimezoneValue,
 } from '@/lib/parent-profile-options';
+import { notifyError, notifySuccess } from '@/components/ActionToast';
 
 interface ParentProfile {
   id: string;
@@ -103,7 +104,7 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
     } catch (error) {
       setPageState({
         kind: 'error',
-        message: error instanceof Error ? error.message : '无法读取主人资料',
+        message: notifyError(error, '无法读取主人资料'),
       });
     }
   };
@@ -140,13 +141,13 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
       }
       setPageState({ kind: 'ready', parent: body.parent });
       setMigrationEligible(body.betaParticipation?.migrationEligible ?? false);
-      setNotice(
-        migrationEligible
-          ? '主人资料已保存，并已加入正式上线资料迁移清单。'
-          : '主人资料已保存；当前不会自动迁移到正式环境。',
-      );
+      const savedMessage = migrationEligible
+        ? '主人资料已保存，并已加入正式上线资料迁移清单。'
+        : '主人资料已保存；当前不会自动迁移到正式环境。';
+      setNotice(savedMessage);
+      notifySuccess(savedMessage);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '保存失败');
+      setNotice(notifyError(error, '保存失败'));
     } finally {
       setSaving(false);
     }

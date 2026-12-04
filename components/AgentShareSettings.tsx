@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 
 import type { OwnerAgentShareSettings } from '@/lib/agent-moment-owner-contract';
+import { notifyError, notifySuccess } from '@/components/ActionToast';
 
 interface AgentShareSettingsProps {
   enrollmentId: string;
@@ -43,7 +44,7 @@ export default function AgentShareSettings({
       } catch (caught) {
         if (active) {
           setError(
-            caught instanceof Error ? caught.message : '无法读取成长册设置',
+            notifyError(caught, '无法读取成长册设置'),
           );
           setPhase('error');
         }
@@ -93,9 +94,10 @@ export default function AgentShareSettings({
       setSettings(body.settings);
       setPhase('ready');
       onChanged?.();
+      notifySuccess('成长册设置已更新。');
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : '无法更新成长册设置',
+        notifyError(caught, '无法更新成长册设置'),
       );
       setPhase('error');
     }

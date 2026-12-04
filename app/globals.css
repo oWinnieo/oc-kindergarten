@@ -5053,3 +5053,107 @@ button:focus-visible {
     display: none;
   }
 }
+
+/* 全站操作结果提示条（components/ActionToast.tsx） */
+.actionToastStack {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 1100;
+  display: grid;
+  gap: 10px;
+  width: min(460px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.actionToast {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid #d5e3ec;
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(23, 50, 74, 0.18);
+  pointer-events: auto;
+  animation: actionToastIn 0.22s ease-out;
+}
+
+.actionToast-success { border-left-color: #2f9e5b; background: #f3fbf6; }
+.actionToast-info { border-left-color: var(--blue); background: #f2f8fc; }
+.actionToast-warning { border-left-color: #d99a1e; background: #fffaf0; }
+.actionToast-error { border-left-color: #c8452f; background: #fff6f4; }
+
+.actionToastIcon {
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.actionToastBody {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.actionToastBody p {
+  margin: 0;
+}
+
+.actionToastMessage {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.actionToastDetail {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.actionToastHint {
+  color: #5a4a44;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.actionToastReport {
+  margin: 0 2px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #c2410c;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.actionToastClose {
+  border: 0;
+  padding: 0 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.actionToastClose:hover {
+  color: var(--ink);
+}
+
+@keyframes actionToastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionToast { animation: none; }
+}

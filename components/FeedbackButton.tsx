@@ -55,13 +55,16 @@ export default function FeedbackButton({
   );
 }
 
-function FeedbackDialog({
+export function FeedbackDialog({
   initialAgentId,
+  initialMessage,
   context,
   onClose,
   onSubmitted,
 }: {
   initialAgentId?: string;
+  /** 预填的问题描述（例如从操作失败提示里打开时）。 */
+  initialMessage?: string;
   context?: Omit<FeedbackContext, 'path' | 'userAgent'>;
   onClose: () => void;
   onSubmitted?: () => void;
@@ -71,7 +74,7 @@ function FeedbackDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState('');
   const [agentId, setAgentId] = useState(initialAgentId ?? '');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(initialMessage ?? '');
   const [screenshots, setScreenshots] = useState<FeedbackScreenshot[]>([]);
   const [linkDraft, setLinkDraft] = useState('');
   const [uploading, setUploading] = useState(false);

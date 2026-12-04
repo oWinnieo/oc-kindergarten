@@ -34,6 +34,8 @@ import styles from './ParentOnboarding.module.css';
 import AgentAppearancePicker, {
   appearancePresetLabelForVariant,
 } from './AgentAppearancePicker';
+import { notifyError, notifySuccess, notifyWarning } from '@/components/ActionToast';
+import { copyTextToClipboard } from '@/lib/clipboard';
 
 type CharacterVariant = AgentCharacterVariant;
 type CliProvider = 'hermes' | 'openclaw';
@@ -320,7 +322,7 @@ export default function AgentEnrollmentPanel({
       } catch (error) {
         if (!quiet) {
           setNotice(
-            error instanceof Error ? error.message : '无法读取入园申请',
+            notifyError(error, '无法读取入园申请'),
           );
         }
       } finally {
@@ -352,14 +354,24 @@ export default function AgentEnrollmentPanel({
     return () => window.clearInterval(timer);
   }, [loadEnrollments, shouldPollEnrollments]);
 
+  /** 成功提示：写进页面提示区，同时在屏幕底部弹出，避免看不到。 */
+  const announce = (message: string) => {
+    setNotice(message);
+    notifySuccess(message);
+  };
+  /** 家长可以自己处理的提醒（没填好、格式不对等）。 */
+  const warn = (message: string) => {
+    setNotice(message);
+    notifyWarning(message);
+  };
+
   const copyText = async (text: string, successMessage: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setNotice(successMessage);
-    } catch {
-      setNotice(beginner
-        ? '复制没有成功。请展开对应内容下方的「手动复制」，选中文字再复制。'
-        : '浏览器无法自动复制，请手动选中复制。');
+    if (await copyTextToClipboard(text)) {
+      announce(successMessage);
+    } else {
+      warn(beginner
+        ? '复制没有成功（浏览器不允许自动复制）。请点开对应内容下方的「手动复制」，选中文字再复制。'
+        : '浏览器无法自动复制，请展开「手动复制」后手动选中复制。');
     }
   };
 
@@ -388,11 +400,11 @@ export default function AgentEnrollmentPanel({
         ),
       );
       const provider = body.enrollment.provider ?? 'openclaw';
-      setNotice(beginner
+      announce(beginner
         ? '入园消息准备好了。按下面的提示发给你的 AI。'
         : `已生成入园消息（15 分钟有效）。直接复制发给你的 ${providerLabel(provider)} 即可自动完成配对。`);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '生成配对码失败');
+      setNotice(notifyError(error, '生成配对码失败'));
     } finally {
       setBusyId(null);
     }
@@ -435,7 +447,7 @@ export default function AgentEnrollmentPanel({
         [enrollmentId]:
           current[enrollmentId] ?? draftForActivation(body.enrollment!),
       }));
-      setNotice(
+      announce(
         beginner
           ? '连接信息准备好了。请按下方顺序填写。'
           : isRotation
@@ -443,7 +455,7 @@ export default function AgentEnrollmentPanel({
             : '连接信息已生成。填进 AI 应用后发送入园消息，或者直接在下方起名、选造型确认入园。',
       );
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '生成连接信息失败');
+      setNotice(notifyError(error, '生成连接信息失败'));
     } finally {
       setBusyId(null);
     }
@@ -470,7 +482,7 @@ export default function AgentEnrollmentPanel({
         await issueCode(body.enrollment.id);
       }
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '创建入园申请失败');
+      setNotice(notifyError(error, '创建入园申请失败'));
       setBusyId(null);
     }
   };
@@ -511,9 +523,9 @@ export default function AgentEnrollmentPanel({
         delete next[enrollment.id];
         return next;
       });
-      setNotice('入园申请已删除。');
+      announce('入园申请已删除。');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '删除入园申请失败');
+      setNotice(notifyError(error, '删除入园申请失败'));
     } finally {
       setBusyId(null);
     }
@@ -543,9 +555,9 @@ export default function AgentEnrollmentPanel({
         delete next[enrollment.id];
         return next;
       });
-      setNotice('已撤销这条入园申请，它的连接已失效。');
+      announce('已撤销这条入园申请，它的连接已失效。');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '撤销入园申请失败');
+      setNotice(notifyError(error, '撤销入园申请失败'));
     } finally {
       setBusyId(null);
     }
@@ -560,7 +572,7 @@ export default function AgentEnrollmentPanel({
     const form = commandForms[provider];
     const settingsError = commandSettingsError(provider, deployment, form);
     if (settingsError) {
-      setNotice(settingsError);
+      warn(settingsError);
       return;
     }
     if (!secret || (provider === 'openclaw' && !nativeAgentId)) return;
@@ -568,7 +580,7 @@ export default function AgentEnrollmentPanel({
       provider === 'openclaw' &&
       !/^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(nativeAgentId ?? '')
     ) {
-      setNotice('OpenClaw Agent ID 格式不正确');
+      warn('OpenClaw Agent ID 格式不正确，只能用字母、数字和 . _ : -。');
       return;
     }
     await copyText(
@@ -589,7 +601,7 @@ export default function AgentEnrollmentPanel({
     const form = commandForms[provider];
     const settingsError = commandSettingsError(provider, deployment, form);
     if (settingsError) {
-      setNotice(settingsError);
+      warn(settingsError);
       return;
     }
     await copyText(
@@ -628,6 +640,7 @@ export default function AgentEnrollmentPanel({
     const draft = activationDrafts[enrollment.id];
     if (!draft?.displayName.trim() || !draft.characterVariant) {
       showNotice('请填写展示名并亲自选择一个角色外观。');
+      notifyWarning('请填写展示名并亲自选择一个角色外观。');
       return;
     }
     setBusyId(enrollment.id);
@@ -662,11 +675,12 @@ export default function AgentEnrollmentPanel({
       );
       const agentId = body.enrollment.agent?.agentId;
       showNotice('已确认入园，正在带它从门口走进教室。');
+      notifySuccess('已确认入园，正在带它从门口走进教室。');
       if (agentId) {
         window.location.assign(welcomeAgentHref(agentId));
       }
     } catch (error) {
-      showNotice(error instanceof Error ? error.message : '确认入园失败');
+      showNotice(notifyError(error, '确认入园失败'));
     } finally {
       setBusyId(null);
     }

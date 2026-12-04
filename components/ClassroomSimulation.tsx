@@ -96,6 +96,7 @@ import { recolorRabbitSpriteSheet } from '@/lib/rabbit-appearance';
 import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
+import { notifyError } from '@/components/ActionToast';
 
 const Classroom3DCanvas = dynamic(() => import('./Classroom3DCanvas'), {
   ssr: false,
@@ -1618,7 +1619,7 @@ export default function ClassroomSimulation({
     void loadProfiles().catch((error: unknown) => {
       if (cancelled) return;
       setLoadError(
-        error instanceof Error ? error.message : 'Agent Registry 载入失败',
+        notifyError(error, '教室名单载入失败'),
       );
     });
 
@@ -1690,7 +1691,7 @@ export default function ClassroomSimulation({
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setLoadError(error instanceof Error ? error.message : '场景资源载入失败');
+        setLoadError(notifyError(error, '场景资源载入失败'));
       });
     return () => {
       cancelled = true;
@@ -2835,7 +2836,7 @@ export default function ClassroomSimulation({
       setAdminPanelOpen(true);
     } catch (error) {
       setAdminAuthError(
-        error instanceof Error ? error.message : '管理员验证失败',
+        notifyError(error, '管理员验证失败'),
       );
     } finally {
       setAdminAuthBusy(false);
@@ -2903,7 +2904,7 @@ export default function ClassroomSimulation({
         return new Set(Array.from(current).filter((agentId) => available.has(agentId)));
       });
     } catch (error) {
-      setPurgeError(error instanceof Error ? error.message : '加载入园 Agent 列表失败');
+      setPurgeError(notifyError(error, '加载入园 Agent 列表失败'));
     }
   }, []);
 
@@ -2993,7 +2994,7 @@ export default function ClassroomSimulation({
         );
         await loadPurgeableAgents();
       } catch (error) {
-        setPurgeError(error instanceof Error ? error.message : '归档失败');
+        setPurgeError(notifyError(error, '归档失败'));
       } finally {
         setPurgeBusy(false);
       }
@@ -3057,7 +3058,7 @@ export default function ClassroomSimulation({
       setPurgeConfirmText('');
       await loadPurgeableAgents();
     } catch (error) {
-      setPurgeError(error instanceof Error ? error.message : '删除测试 Agent 失败');
+      setPurgeError(notifyError(error, '删除测试 Agent 失败'));
     } finally {
       setPurgeBusy(false);
     }
@@ -3105,7 +3106,7 @@ export default function ClassroomSimulation({
       setSceneActionStatus(`全体 Agent 已收到${STATE_CONFIG[state].label}指令`);
     } catch (error) {
       setSceneActionStatus(
-        error instanceof Error ? error.message : '全体行为指令发送失败',
+        notifyError(error, '全体行为指令发送失败'),
       );
     }
   };
@@ -3118,7 +3119,7 @@ export default function ClassroomSimulation({
       await publishAdminAction(agentId, state);
     } catch (error) {
       setSceneActionStatus(
-        error instanceof Error ? error.message : '行为指令发送失败',
+        notifyError(error, '行为指令发送失败'),
       );
     }
   };
@@ -3197,7 +3198,7 @@ export default function ClassroomSimulation({
         );
       } catch (error) {
         setSceneActionStatus(
-          error instanceof Error ? error.message : '场景行为指令发送失败',
+          notifyError(error, '场景行为指令发送失败'),
         );
       }
     },

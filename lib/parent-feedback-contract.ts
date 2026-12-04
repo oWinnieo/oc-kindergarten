@@ -1,3 +1,5 @@
+import { redactErrorDetail } from './user-facing-error';
+
 // 「告诉老师」反馈：纯校验逻辑（不依赖数据库，便于 verify 覆盖）。
 
 export const FEEDBACK_STATUSES = ['open', 'in_progress', 'resolved'] as const;
@@ -28,6 +30,10 @@ export interface FeedbackContext {
   viewMode?: '2d' | '3d';
   enrollmentStatus?: string;
   readiness?: string;
+  /** 从操作失败提示打开时：家长当时在做的操作。 */
+  action?: string;
+  /** 从操作失败提示打开时：脱敏后的原始错误信息。 */
+  errorDetail?: string;
 }
 
 export interface FeedbackSubmission {
@@ -108,6 +114,10 @@ export function parseFeedbackContext(value: unknown): FeedbackContext {
   }
   const readiness = clip(record.readiness, 120);
   if (readiness) context.readiness = readiness;
+  const action = clip(record.action, 60);
+  if (action) context.action = action;
+  const errorDetail = clip(record.errorDetail, 300);
+  if (errorDetail) context.errorDetail = redactErrorDetail(errorDetail);
   return context;
 }
 

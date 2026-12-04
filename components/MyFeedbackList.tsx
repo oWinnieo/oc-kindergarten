@@ -6,6 +6,7 @@ import FeedbackButton from '@/components/FeedbackButton';
 import FeedbackScreenshots from '@/components/FeedbackScreenshots';
 import { FEEDBACK_STATUS_LABELS } from '@/lib/parent-feedback-contract';
 import type { FeedbackScreenshot, FeedbackStatus } from '@/lib/parent-feedback-contract';
+import { notifyError } from '@/components/ActionToast';
 
 interface FeedbackItem {
   id: string;
@@ -36,7 +37,7 @@ export default function MyFeedbackList() {
       setItems(body.feedback);
       setError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '加载失败');
+      setError(notifyError(caught, '加载失败'));
     }
   }, []);
 

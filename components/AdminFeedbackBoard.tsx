@@ -14,6 +14,7 @@ import type {
   FeedbackScreenshot,
   FeedbackStatus,
 } from '@/lib/parent-feedback-contract';
+import { notifyError, notifySuccess } from '@/components/ActionToast';
 
 interface AdminFeedbackItem {
   id: string;
@@ -74,7 +75,7 @@ export default function AdminFeedbackBoard() {
       setUploadEnabled(Boolean(body.uploadEnabled));
       setError(null);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '加载失败');
+      setError(notifyError(caught, '加载失败'));
     }
   }, [filter]);
 
@@ -146,9 +147,10 @@ function AdminFeedbackCard({ item, onSaved }: { item: AdminFeedbackItem; onSaved
         internalNote: note,
       });
       setMessage('已保存');
+      notifySuccess('反馈处理结果已保存。');
       onSaved();
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : '保存失败');
+      setMessage(notifyError(caught, '保存失败'));
     } finally {
       setBusy(false);
     }
@@ -159,6 +161,8 @@ function AdminFeedbackCard({ item, onSaved }: { item: AdminFeedbackItem; onSaved
     item.context.viewMode ? `教室：${item.context.viewMode.toUpperCase()}` : null,
     item.context.enrollmentStatus ? `入园状态：${item.context.enrollmentStatus}` : null,
     item.context.readiness ? `进度灯：${item.context.readiness}` : null,
+    item.context.action ? `操作：${item.context.action}` : null,
+    item.context.errorDetail ? `错误信息：${item.context.errorDetail}` : null,
     item.agentId ? `宝宝 ID：${item.agentId}` : null,
     item.context.userAgent ? `浏览器：${item.context.userAgent}` : null,
   ].filter(Boolean);
@@ -227,7 +231,7 @@ function CategoryManager({ categories, onChanged }: { categories: CategoryItem[]
       await action();
       onChanged();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '操作失败');
+      setError(notifyError(caught, '操作失败'));
     } finally {
       setBusy(false);
     }
