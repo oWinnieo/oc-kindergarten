@@ -9,6 +9,7 @@ import {
   deploymentLabel,
 } from '@/lib/agent-provider-catalog';
 import type { AgentDeployment } from '@/lib/agent-provider-catalog';
+import FeedbackButton from '@/components/FeedbackButton';
 import { OWNERSHIP_REFRESH_TIP, STUCK_REFRESH_TIP } from '@/lib/help-tips';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 
@@ -330,11 +331,11 @@ openclaw agents list`}</code>
           )}
           <details>
             <summary>宝宝进了教室，却显示成别人的宝宝 / 没法控制</summary>
-            <p>{OWNERSHIP_REFRESH_TIP}</p>
+            <p>{OWNERSHIP_REFRESH_TIP} <FeedbackButton className="feedbackInlineTrigger" /></p>
           </details>
           <details>
             <summary>其他问题</summary>
-            <p>{STUCK_REFRESH_TIP}</p>
+            <p>{STUCK_REFRESH_TIP} <FeedbackButton className="feedbackInlineTrigger" /></p>
           </details>
         </div>
       </section>

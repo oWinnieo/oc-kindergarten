@@ -124,7 +124,7 @@ async function main() {
   assert.equal(normalizeTargetBotId('a'.repeat(65)), null);
   assert.equal(normalizeTargetBotId('design.v2'), 'design.v2');
 
-  // 离园消息：OpenClaw / Hermes 交给原 Agent，只清理指定身份；MCP 给主人手动步骤。
+  // 转学/毕业消息：OpenClaw / Hermes 交给原 Agent，只清理指定身份；MCP 给主人手动步骤。
   const openclawLeave = buildLeaveInstructions({
     provider: 'openclaw',
     endpoint: 'https://kindergarten.example/',
@@ -160,7 +160,7 @@ async function main() {
     assert.equal(hermesLeave.prompt.includes('「hermes-profile-7f3a」'), true);
     assert.equal(hermesLeave.prompt.includes('/leave/hermes.md'), true);
   }
-  // 合并离园消息：同设备多 bot 一次清理；去重、过滤非法身份；少于 2 个或 MCP 返回 null。
+  // 合并转学/毕业消息：同设备多 bot 一次清理；去重、过滤非法身份；少于 2 个或 MCP 返回 null。
   const openclawBatch = buildBatchLeaveInstructions({
     provider: 'openclaw',
     endpoint: 'https://kindergarten.example',

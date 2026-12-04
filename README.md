@@ -160,6 +160,11 @@ binding 和 command 计数全部归零。
 重新入园。生产环境必须保持该开关为 `0`。bot 必须先归档才能彻底删除：在园 / 暂停的 Agent 与「等待确认」的申请会被服务端拒绝，
 需家长先在家庭页归档或撤销申请；尚未连上 bot 的申请可直接删除。
 
+家长遇到问题可点「告诉老师」提交反馈（入园页、教室、家庭页、内测指南均有入口），家庭页「我的反馈」查看处理状态与老师回复；
+老师在 `/admin/feedback`（管理员会话）处理反馈、写回复 / 内部备注，并配置问题类型。截图支持上传到私有 Cloudflare R2
+（`R2_ENDPOINT` / `R2_BUCKET` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`，未配置时只能粘贴截图链接），配置步骤见
+[docs/r2-feedback-screenshots-setup.md](docs/r2-feedback-screenshots-setup.md)。
+
 ## Repository Layout
 
 - `app/`：Web 应用。

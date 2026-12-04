@@ -206,7 +206,7 @@ function normalizeLeaveIdentity(value: string | undefined): string | null {
 }
 
 /**
- * 离园（清理本机配对）说明。OpenClaw / Hermes 生成交给原 Agent 执行的消息；
+ * 转学/毕业（清理本机配对）说明。OpenClaw / Hermes 生成交给原 Agent 执行的消息；
  * MCP 类应用无本机插件，返回给主人看的手动步骤。服务器记录删除后旧凭据已失效，
  * 因此本机清理是可选的整洁操作，不是安全必需。
  */
@@ -231,7 +231,7 @@ export function buildLeaveInstructions(options: {
   const identity = normalizeLeaveIdentity(options.nativeAgentId);
   const name = options.agentName?.trim().slice(0, 40);
   const subject = name ? `「${name}」` : '这个 Agent';
-  const intro = `我已经在 OC Kindergarten 把${subject}离园了。请帮我清理你本机保存的幼儿园配对（详细步骤见 ${guideUrl}，无法联网读取也不影响执行）。服务器上的旧凭据已经失效，这只是整理本机配置。`;
+  const intro = `我已经在 OC Kindergarten 给${subject}办了转学/毕业。请帮我清理你本机保存的幼儿园配对（详细步骤见 ${guideUrl}，无法联网读取也不影响执行）。服务器上的旧凭据已经失效，这只是整理本机配置。`;
   if (options.provider === 'openclaw') {
     return {
       kind: 'agent',
@@ -272,7 +272,7 @@ export interface BatchLeaveInstructions {
 }
 
 /**
- * 同一台设备（同一 provider + runtimeInstanceId）上多个已离园 bot 的合并离园消息。
+ * 同一台设备（同一 provider + runtimeInstanceId）上多个已转学/毕业的 bot 的合并转学/毕业消息。
  * 只支持本机插件型 provider；身份不合法的条目不写入。少于 2 个合法条目时返回 null。
  */
 export function buildBatchLeaveInstructions(options: {
@@ -299,7 +299,7 @@ export function buildBatchLeaveInstructions(options: {
     .map((item) => (item.agentName ? `「${item.agentName}」(${item.nativeAgentId})` : item.nativeAgentId))
     .join('、');
   const ids = included.map((item) => item.nativeAgentId).join('、');
-  const intro = `我已经在 OC Kindergarten 把这 ${included.length} 个 Agent 离园了：${listing}。请帮我清理你本机保存的幼儿园配对（详细步骤见 ${guideUrl}，无法联网读取也不影响执行）。服务器上的旧凭据已经失效，这只是整理本机配置。`;
+  const intro = `我已经在 OC Kindergarten 给这 ${included.length} 个 Agent 办了转学/毕业：${listing}。请帮我清理你本机保存的幼儿园配对（详细步骤见 ${guideUrl}，无法联网读取也不影响执行）。服务器上的旧凭据已经失效，这只是整理本机配置。`;
   const safety = '【安全红线】不要输出任何 token、ockg_rt_... 凭据或配置文件全文。';
 
   if (options.provider === 'openclaw') {

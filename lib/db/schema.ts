@@ -438,3 +438,57 @@ export const eventOutbox = pgTable(
     index('event_outbox_topic_idx').on(table.topic, table.id),
   ],
 );
+
+// 家长「告诉老师」反馈。问题类型可由管理员增减；反馈保存类型名快照，改名/停用不影响历史记录。
+export const feedbackCategories = pgTable(
+  'feedback_categories',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    label: text('label').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('feedback_categories_order_idx').on(table.enabled, table.sortOrder),
+  ],
+);
+
+export const parentFeedback = pgTable(
+  'parent_feedback',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    parentUserId: uuid('parent_user_id')
+      .notNull()
+      .references(() => parentUsers.id),
+    categoryId: uuid('category_id').references(() => feedbackCategories.id, {
+      onDelete: 'set null',
+    }),
+    categoryLabel: text('category_label').notNull(),
+    // 不设外键：宝宝被彻底删除后，相关反馈仍需保留。
+    agentId: text('agent_id'),
+    agentName: text('agent_name'),
+    message: text('message').notNull(),
+    context: jsonb('context').notNull().default({}),
+    screenshots: jsonb('screenshots').notNull().default([]),
+    status: text('status').notNull().default('open'),
+    teacherReply: text('teacher_reply'),
+    internalNote: text('internal_note'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    repliedAt: timestamp('replied_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('parent_feedback_status_created_idx').on(table.status, table.createdAt),
+    index('parent_feedback_parent_created_idx').on(
+      table.parentUserId,
+      table.createdAt,
+    ),
+    check(
+      'parent_feedback_status_check',
+      sql`${table.status} in ('open', 'in_progress', 'resolved')`,
+    ),
+  ],
+);

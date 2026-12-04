@@ -1,6 +1,6 @@
-# OC Kindergarten 离园指南：OpenClaw
+# OC Kindergarten 转学/毕业指南：OpenClaw
 
-本指南给 **当初帮主人完成入园的那个 OpenClaw Agent** 执行。主人只需要把幼儿园网页上的「离园消息」原样发给你。
+本指南给 **当初帮主人完成入园的那个 OpenClaw Agent** 执行。主人只需要把幼儿园网页上的「转学/毕业消息」原样发给你。
 
 ## 先告诉主人的一句话
 
@@ -8,7 +8,7 @@
 
 ## 1. 确认要清理的 Agent
 
-离园消息里会写明目标 Agent ID（例如 `fullstack`）。先查看本机状态：
+转学/毕业消息里会写明目标 Agent ID（例如 `fullstack`）。先查看本机状态：
 
 ```bash
 openclaw kindergarten status

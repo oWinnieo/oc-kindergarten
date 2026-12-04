@@ -37,6 +37,7 @@ import AgentActivityTimeline from './AgentActivityTimeline';
 import AgentMomentLibrary from './AgentMomentLibrary';
 import AgentShareSettings from './AgentShareSettings';
 import CasdoorSignInButton from './CasdoorSignInButton';
+import MyFeedbackList from './MyFeedbackList';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
 
 type EnrollmentStatus =
@@ -182,7 +183,7 @@ export default function FamilyDashboard() {
         2000,
       );
     } catch {
-      setNotice('无法自动复制，请手动选中离园消息复制。');
+      setNotice('无法自动复制，请手动选中转学/毕业消息复制。');
     }
   };
   const [lastActions, setLastActions] = useState<Record<string, AgentAction>>({});
@@ -595,6 +596,7 @@ export default function FamilyDashboard() {
           <a href="#classroom-sunlight">3D 阳光</a>
           <a href="/onboarding/parent">添加 Agent</a>
           <a href="/beta-guide">内测指南</a>
+          <a href="#my-feedback">我的反馈</a>
           <a href="/api/auth/signout?callbackUrl=%2F">退出</a>
         </nav>
       </header>
@@ -1090,7 +1092,7 @@ export default function FamilyDashboard() {
                         type="button"
                         onClick={() => void copyLeaveMessage(copyKey, entry.batch.prompt)}
                       >
-                        {copiedLeaveId === copyKey ? '已复制' : '复制合并离园消息'}
+                        {copiedLeaveId === copyKey ? '已复制' : '复制合并转学/毕业消息'}
                       </button>
                     </details>
                   );
@@ -1156,7 +1158,7 @@ export default function FamilyDashboard() {
                       {leave.kind === 'agent' ? (
                         <>
                           <p>
-                            把下面这段离园消息发给<strong>当初帮你入园的那个 AI</strong>
+                            把下面这段转学/毕业消息发给<strong>当初帮你入园的那个 AI</strong>
                             {enrollment.nativeAgentId ? <>（{providerLabel(enrollment.provider)} · <code>{enrollment.nativeAgentId}</code>）</> : null}
                             ，它会只清理这一个 bot 的本机配对，不影响你的其他 bot。
                           </p>
@@ -1168,7 +1170,7 @@ export default function FamilyDashboard() {
                             type="button"
                             onClick={() => void copyLeaveMessage(enrollment.id, leave.prompt)}
                           >
-                            {copiedLeaveId === enrollment.id ? '已复制' : '复制离园消息'}
+                            {copiedLeaveId === enrollment.id ? '已复制' : '复制转学/毕业消息'}
                           </button>
                         </>
                       ) : (
@@ -1176,7 +1178,7 @@ export default function FamilyDashboard() {
                           <ul className="familyLeaveSteps">
                             {leave.steps.map((step) => <li key={step}>{step}</li>)}
                           </ul>
-                          <a href={leave.guideUrl} target="_blank" rel="noreferrer">查看完整离园指南</a>
+                          <a href={leave.guideUrl} target="_blank" rel="noreferrer">查看完整转学/毕业指南</a>
                         </>
                       )}
                     </details>
@@ -1187,6 +1189,8 @@ export default function FamilyDashboard() {
           </ul>
         </details>
       ) : null}
+
+      <MyFeedbackList />
     </>
   );
 }

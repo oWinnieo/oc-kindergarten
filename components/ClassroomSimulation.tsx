@@ -177,6 +177,7 @@ import {
   WORLD_SIZE,
 } from '@/lib/classroom-runtime';
 import { CLASSROOM_NOT_MINE_TIP } from '@/lib/help-tips';
+import FeedbackButton from '@/components/FeedbackButton';
 
 const FRAME_SIZE = { width: 48, height: 64 } as const;
 const MOVE_FRAME_MS = 125;
@@ -2795,6 +2796,24 @@ export default function ClassroomSimulation({
     setAdminToken('');
   };
 
+  const [openFeedbackCount, setOpenFeedbackCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isAdmin || !adminPanelOpen) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch('/api/admin/feedback?status=open', { cache: 'no-store' });
+        const payload = (await response.json()) as { ok?: boolean; openCount?: number };
+        if (!cancelled && response.ok && payload.ok) setOpenFeedbackCount(payload.openCount ?? 0);
+      } catch {
+        // 角标只是提示，失败时不显示数字。
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminPanelOpen, isAdmin]);
+
   const loadPurgeableAgents = useCallback(async () => {
     setPurgeError(null);
     try {
@@ -3646,9 +3665,16 @@ export default function ClassroomSimulation({
           )}
           {loadError && <div className="sceneLoading sceneError">{loadError}</div>}
         </div>
-        <output className="classroomNotice" aria-live="polite">
-          {classroomNotice}
-        </output>
+        <div className="classroomNoticeRow">
+          <output className="classroomNotice" aria-live="polite">
+            {classroomNotice}
+          </output>
+          <FeedbackButton
+            className="classroomFeedbackTrigger"
+            agentId={selectedAgentView && ownedAgentIdSet.has(selectedAgentView.id) ? selectedAgentView.id : undefined}
+            context={{ viewMode }}
+          />
+        </div>
       </div>
 
       {stressRunId && (
@@ -3863,6 +3889,15 @@ export default function ClassroomSimulation({
                 );
               })}
             </div>
+          </section>
+
+          <section className="debugPanelSection" aria-labelledby="admin-feedback-entry-title">
+            <div className="debugSectionTitle">
+              <h2 id="admin-feedback-entry-title">家长反馈</h2>
+            </div>
+            <a className="adminFeedbackLink" href="/admin/feedback" target="_blank" rel="noreferrer">
+              打开家长反馈{openFeedbackCount !== null ? `（${openFeedbackCount} 条待处理）` : ''} →
+            </a>
           </section>
 
           <section className="debugPanelSection testAgentPurge" aria-labelledby="test-agent-purge-title">

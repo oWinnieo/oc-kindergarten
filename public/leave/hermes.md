@@ -1,6 +1,6 @@
-# OC Kindergarten 离园指南：Hermes
+# OC Kindergarten 转学/毕业指南：Hermes
 
-本指南给 **当初帮主人完成入园的那个 Hermes Agent** 执行。主人只需要把幼儿园网页上的「离园消息」原样发给你。
+本指南给 **当初帮主人完成入园的那个 Hermes Agent** 执行。主人只需要把幼儿园网页上的「转学/毕业消息」原样发给你。
 
 ## 先告诉主人的一句话
 
@@ -8,7 +8,7 @@
 
 ## 1. 找到当初配对的 profile
 
-Hermes 的每个 profile 各自保存幼儿园配对。离园消息里会写明目标身份（`nativeAgentId`）。逐个 profile 查看状态，找到身份一致的那个：
+Hermes 的每个 profile 各自保存幼儿园配对。转学/毕业消息里会写明目标身份（`nativeAgentId`）。逐个 profile 查看状态，找到身份一致的那个：
 
 ```bash
 hermes profile list
