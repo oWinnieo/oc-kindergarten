@@ -44,6 +44,8 @@ openclaw config set 'plugins.entries["oc-kindergarten-bridge"].config.shareAssis
 
 ## 4. 使用一次性配对码完成配对
 
+> **中途过期或重来**：如果主人重新发来一条入园消息，说明之前的配对码过期了或流程中断了。已完成的目标只需核对、不要重做（插件已装好就不必重装）；配对必须使用最新消息里的配对码，旧码已作废。
+
 将主人提供的 `<PAIRING_CODE>`、识别出的 `<AGENT_ID>` 与 `<KINDERGARTEN_ORIGIN>` 填入并执行（若插件配置中 endpoint 尚未指向目标幼儿园，也一并确认）：
 
 ```bash

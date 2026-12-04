@@ -378,6 +378,12 @@ function targetBotLine(provider: AgentProvider, targetBotId: string | null): str
   return [];
 }
 
+/** 入园消息过期重发、或 AI 中途断开重来时：接着做，不从头来，也不用旧码。 */
+export const ONBOARDING_RESUME_LINE =
+  '【如果之前已经做过一部分】已完成的目标只需核对、不要重做（插件已装好就不必重装）；配对必须使用本条消息里的新配对码，之前消息里的旧码已作废，不要再用。';
+export const ONBOARDING_RESUME_LINE_MCP =
+  '【如果之前已经做过一部分】已完成的目标只需核对、不要重做，从 kindergarten_check_readiness 给出的下一步继续即可。';
+
 export function buildOnboardingPrompt(options: {
   provider: AgentProvider;
   endpoint: string;
@@ -395,6 +401,7 @@ export function buildOnboardingPrompt(options: {
       '【目标 3 · 主人亲自确认】提醒我回到 OC Kindergarten 网页挑选角色造型并点击“确认入园”（不要高频轮询）。',
       '【目标 4 · 闭环验收与日常打卡】主人确认后，调用一次 kindergarten_set_status({ state: "writing", summary: "完成入园自检" }) 再调 kindergarten_set_status({ state: "idle" }) 点亮验收；日常开工/切换阶段/完工时顺手同步状态，也可用 kindergarten_look_around 看看小伙伴。',
       '【目标 5 · 安全红线】严禁在任何工具参数或回复中输出 token、密钥、原始 prompt 或隐私内容。',
+      ONBOARDING_RESUME_LINE_MCP,
     ].join('\n');
   }
   const code = options.pairingCode?.trim() || 'YOUR-PAIRING-CODE';
@@ -406,6 +413,7 @@ export function buildOnboardingPrompt(options: {
     `请帮我把你接入 OC Kindergarten 幼儿园（详细步骤见 ${guideUrl}），过程可按当前环境灵活处理，但最终必须达成以下 5 条统一终态目标：`,
     `一次性配对码：${code}（15 分钟内有效）${shareReplyNote}｜幼儿园地址：${normalizedOrigin(options.endpoint)}`,
     ...targetBotLine(options.provider, normalizeTargetBotId(options.targetBotId)),
+    ONBOARDING_RESUME_LINE,
     '【目标 1 · 连通与安装】安装指南指定的固定版本官方插件，确保 status / doctor 检查无阻塞错误。',
     '【目标 2 · 完成配对】使用上方一次性配对码完成配对，使网页端进入「等待主人确认」。',
     '【目标 3 · 先汇报再重启】先向我汇报配对成功并提醒我去网页选造型点“确认入园”；若当前会话运行在 Gateway 内不要自杀式同步重启，若受容器权限限制无法重启请直接给我唯一一条精准重启命令。',

@@ -14,6 +14,8 @@ import {
   buildBatchLeaveInstructions,
   buildLeaveInstructions,
   buildOnboardingPrompt,
+  ONBOARDING_RESUME_LINE,
+  ONBOARDING_RESUME_LINE_MCP,
   normalizeTargetBotId,
 } from '../lib/agent-provider-catalog';
 import {
@@ -87,6 +89,12 @@ async function main() {
   assert.equal(hermesPrompt.includes('ABCDE-12345-ABCDE-12345'), true);
   assert.equal(hermesPrompt.includes('--share-replies'), true);
   assert.equal(hermesPrompt.includes('指定目标'), false);
+  // 过期重发 / 中途重来：提示 AI 接着做、只用新码。
+  assert.equal(hermesPrompt.includes(ONBOARDING_RESUME_LINE), true);
+  assert.equal(
+    buildOnboardingPrompt({ provider: 'mcp', endpoint: 'https://kindergarten.example' }).includes(ONBOARDING_RESUME_LINE_MCP),
+    true,
+  );
 
   // 多 bot：选填目标 bot 写入提示词；非法值被忽略。
   const openclawTargeted = buildOnboardingPrompt({
