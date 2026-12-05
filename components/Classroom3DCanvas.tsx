@@ -113,6 +113,7 @@ import {
   TILE_SIZE,
   WALKABILITY,
 } from '@/lib/classroom-runtime';
+import { visitorRoamLabel, visitorRoamTitle } from '@/lib/classroom-visitor-copy';
 
 export interface Classroom3DAgentState {
   id: string;
@@ -148,6 +149,8 @@ interface Classroom3DCanvasProps {
   debugRef: MutableRefObject<boolean>;
   selectedAgentId: string;
   ownedAgentIds: readonly string[];
+  /** 主人是否已登录：未登录时访客漫游按钮显示「游客参观」 */
+  signedIn?: boolean;
   controlTarget: AvatarControlTarget;
   presenceTransport: AvatarPresenceTransport;
   agentSpeech: Record<string, Classroom3DSpeechEntry>;
@@ -632,6 +635,7 @@ export default function Classroom3DCanvas({
   debugRef,
   selectedAgentId,
   ownedAgentIds,
+  signedIn = false,
   controlTarget,
   presenceTransport,
   agentSpeech,
@@ -2486,10 +2490,11 @@ export default function Classroom3DCanvas({
           <>
             <button
               type="button"
-              className="classroom3DHudButton"
+              className={`classroom3DHudButton${signedIn ? '' : ' isGuestTour'}`}
               onClick={onToggleVisitorRoam}
+              title={visitorRoamTitle(signedIn)}
             >
-              逛一逛教室 (WASD)
+              {visitorRoamLabel(signedIn)}
             </button>
             {selectedLabel && (
               <button

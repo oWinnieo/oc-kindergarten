@@ -5723,3 +5723,16 @@ button:focus-visible {
     animation: none;
   }
 }
+
+/* 未登录时的「游客参观」按钮：比普通 HUD 按钮更醒目 */
+.classroom3DHudButton.isGuestTour {
+  border-color: var(--yellow-dark);
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 4px 0 var(--yellow-dark);
+}
+
+.classroom3DHudButton.isGuestTour:hover {
+  background: #ffd866;
+}

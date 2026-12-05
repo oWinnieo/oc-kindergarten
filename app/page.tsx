@@ -19,9 +19,11 @@ export default async function HomePage({
     cookies().get(ADMIN_SESSION_COOKIE)?.value,
   );
   let initialOwnedAgentIds: string[] = [];
+  let initialSignedIn = false;
   try {
     const parentUserId = await authenticatedParentUserId();
     if (parentUserId) {
+      initialSignedIn = true;
       initialOwnedAgentIds = await listOwnedActiveAgentIds(parentUserId);
     }
   } catch {
@@ -38,6 +40,7 @@ export default async function HomePage({
       <ClassroomSimulation
         initialIsAdmin={initialIsAdmin}
         initialOwnedAgentIds={initialOwnedAgentIds}
+        initialSignedIn={initialSignedIn}
         stressRunId={parsedStressRun.ok ? parsedStressRun.value : undefined}
         welcomeAgentId={welcomeAgentId}
       />

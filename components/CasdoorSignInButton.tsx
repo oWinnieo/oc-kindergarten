@@ -17,6 +17,8 @@ interface CasdoorSignInButtonProps {
   /** dialog：先弹出幼儿园风格的登录框；inline：已在弹框里时直接打开登录小窗口 */
   variant?: 'dialog' | 'inline';
   label?: string;
+  /** 触发按钮的样式类，默认 parentPrimaryAction */
+  className?: string;
 }
 
 type Phase = 'idle' | 'waiting' | 'blocked' | 'done';
@@ -25,6 +27,7 @@ export default function CasdoorSignInButton({
   callbackUrl,
   variant = 'dialog',
   label = '登录 / 注册',
+  className = 'parentPrimaryAction',
 }: CasdoorSignInButtonProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -164,7 +167,7 @@ export default function CasdoorSignInButton({
   return (
     <>
       <button
-        className="parentPrimaryAction"
+        className={className}
         type="button"
         onClick={() => setDialogOpen(true)}
       >

@@ -96,6 +96,12 @@ import { recolorRabbitSpriteSheet } from '@/lib/rabbit-appearance';
 import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
+import CasdoorSignInButton from './CasdoorSignInButton';
+import {
+  GUEST_TOUR_HINT_SUFFIX,
+  visitorRoamLabel,
+  visitorRoamTitle,
+} from '@/lib/classroom-visitor-copy';
 import ClassroomInfoPanel from './ClassroomInfoPanel';
 import {
   loadShowChatBubbles,
@@ -999,6 +1005,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 interface ClassroomSimulationProps {
   initialIsAdmin: boolean;
   initialOwnedAgentIds?: string[];
+  initialSignedIn?: boolean;
   stressRunId?: string;
   welcomeAgentId?: string;
 }
@@ -1006,6 +1013,7 @@ interface ClassroomSimulationProps {
 export default function ClassroomSimulation({
   initialIsAdmin,
   initialOwnedAgentIds = [],
+  initialSignedIn = false,
   stressRunId,
   welcomeAgentId,
 }: ClassroomSimulationProps) {
@@ -3450,9 +3458,13 @@ export default function ClassroomSimulation({
   return (
     <>
       <nav className="siteQuickLinks" aria-label="站点导航">
-        <a className="parentEntryLink" href="/family">
-          我的宝宝团
-        </a>
+        {initialSignedIn ? (
+          <a className="parentEntryLink" href="/family">
+            我的宝宝团
+          </a>
+        ) : (
+          <CasdoorSignInButton callbackUrl="/" label="登录" className="parentEntryLink" />
+        )}
         <a className="parentEntryLink" href="/beta-guide">
           内测指南
         </a>
@@ -3674,10 +3686,11 @@ export default function ClassroomSimulation({
                   {!isPilotingAny && ownedVisibleAgents.length === 0 && (
                     <button
                       type="button"
-                      className="classroom3DHudButton"
+                      className={`classroom3DHudButton${initialSignedIn ? '' : ' isGuestTour'}`}
                       onClick={handleToggleVisitorRoam}
+                      title={visitorRoamTitle(initialSignedIn)}
                     >
-                      逛一逛教室 (WASD)
+                      {visitorRoamLabel(initialSignedIn)}
                     </button>
                   )}
                 </div>
@@ -3691,7 +3704,7 @@ export default function ClassroomSimulation({
                     {isPilotingOwned
                       ? `操控「${controlledOwnedView?.name ?? '我的宝宝'}」· W/A/S/D 8 方向移动 · 点自家宝宝切换 · Esc 松手停下`
                       : isVisitorRoam
-                        ? 'W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出'
+                        ? `W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出${initialSignedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
                         : `已选中「${selectedAgentView?.name}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
                   </span>
                   {isPilotingAny && (
@@ -3770,6 +3783,7 @@ export default function ClassroomSimulation({
               debugRef={debugRef}
               selectedAgentId={selectedAgentView?.id ?? ''}
               ownedAgentIds={ownedAgentIds}
+              signedIn={initialSignedIn}
               controlTarget={controlTarget}
               presenceTransport={presenceTransportRef.current!}
               agentSpeech={agentSpeech}
