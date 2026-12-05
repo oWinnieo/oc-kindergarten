@@ -98,6 +98,8 @@ import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
 import CasdoorSignInButton from './CasdoorSignInButton';
 import VirtualJoystick from './VirtualJoystick';
+import PortalOrInline from './PortalOrInline';
+import { MOBILE_CLASSROOM_QUERY, useMediaQuery } from '@/lib/use-media-query';
 import {
   GUEST_TOUR_HINT_PREFIX,
   GUEST_TOUR_HINT_SUFFIX,
@@ -1008,6 +1010,8 @@ interface ClassroomSimulationProps {
   initialIsAdmin: boolean;
   initialOwnedAgentIds?: string[];
   initialSignedIn?: boolean;
+  /** classroom：首页教室；admin：管理后台（调试面板常驻 + 可收起的教室预览） */
+  mode?: 'classroom' | 'admin';
   stressRunId?: string;
   welcomeAgentId?: string;
 }
@@ -1016,6 +1020,7 @@ export default function ClassroomSimulation({
   initialIsAdmin,
   initialOwnedAgentIds = [],
   initialSignedIn = false,
+  mode = 'classroom',
   stressRunId,
   welcomeAgentId,
 }: ClassroomSimulationProps) {
@@ -1108,8 +1113,18 @@ export default function ClassroomSimulation({
     'joining' | 'leaving' | null
   >(null);
   const [isAdmin, setIsAdmin] = useState(initialIsAdmin);
-  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
-  const [adminPromptOpen, setAdminPromptOpen] = useState(false);
+  const isAdminConsole = mode === 'admin';
+  const [adminPanelOpen, setAdminPanelOpen] = useState(
+    () => mode === 'admin' && initialIsAdmin,
+  );
+  const [adminPreviewOpen, setAdminPreviewOpen] = useState(true);
+  const isMobileLayout = useMediaQuery(MOBILE_CLASSROOM_QUERY);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerHudSlot, setDrawerHudSlot] = useState<HTMLDivElement | null>(null);
+  const [mobileNoticeExpanded, setMobileNoticeExpanded] = useState(false);
+  const [adminPromptOpen, setAdminPromptOpen] = useState(
+    () => mode === 'admin' && !initialIsAdmin,
+  );
   const [adminToken, setAdminToken] = useState('');
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
@@ -2846,32 +2861,6 @@ export default function ClassroomSimulation({
     setDebug(false);
   }, []);
 
-  const handleAdminPanelToggle = async () => {
-    if (adminPanelOpen) {
-      closeAdminPanel();
-      return;
-    }
-    if (!isAdmin) {
-      setAdminAuthError(null);
-      setAdminPromptOpen(true);
-      return;
-    }
-
-    try {
-      const response = await fetch('/api/admin/session', { cache: 'no-store' });
-      const payload = (await response.json()) as { isAdmin?: boolean };
-      if (!response.ok || !payload.isAdmin) {
-        setIsAdmin(false);
-        setAdminPromptOpen(true);
-        return;
-      }
-      setAdminPanelOpen(true);
-    } catch {
-      setAdminAuthError('暂时无法验证管理员会话，请稍后重试');
-      setAdminPromptOpen(true);
-    }
-  };
-
   const handleAdminLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!adminToken.trim() || adminAuthBusy) return;
@@ -3460,8 +3449,75 @@ export default function ClassroomSimulation({
     }
   }, [agentViews, presenceTransition]);
 
+  // 手机：新提示出现时展开顶部提示条，几秒后自动收起
+  useEffect(() => {
+    if (!classroomNotice) return;
+    setMobileNoticeExpanded(true);
+    const timer = window.setTimeout(() => setMobileNoticeExpanded(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [classroomNotice]);
+
+  const hudPortalTarget = !isAdminConsole && isMobileLayout ? drawerHudSlot : null;
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+  const mobilePrimaryAction = (() => {
+    if (isPilotingAny) {
+      return {
+        label: '✋ 退出操控',
+        className: 'mobilePrimaryAction isPiloting',
+        onClick: () => handleReleaseControl(),
+      };
+    }
+    if (selectedIsOwned && selectedAgentView) {
+      const agentId = selectedAgentView.id;
+      return {
+        label: `🕹 操控 ${selectedAgentView.name}`,
+        className: 'mobilePrimaryAction',
+        onClick: () => {
+          handleStartOwnedControl(agentId);
+          setTouchPadOpen2D(true);
+        },
+      };
+    }
+    return {
+      label: initialSignedIn ? '🎒 逛一逛教室' : '🎒 游客宝宝来参观',
+      className: 'mobilePrimaryAction',
+      onClick: handleToggleVisitorRoam,
+    };
+  })();
+
   return (
     <>
+      {isAdminConsole ? (
+        <header className="adminConsoleBar">
+          <a className="parentBrand" href="/">OC Kindergarten</a>
+          <strong className="adminConsoleTitle">管理后台</strong>
+          <nav className="adminConsoleNav" aria-label="管理后台导航">
+            <button
+              type="button"
+              className={`parentEntryLink${adminPreviewOpen ? ' isActive' : ''}`}
+              aria-expanded={adminPreviewOpen}
+              onClick={() => setAdminPreviewOpen((current) => !current)}
+            >
+              {adminPreviewOpen ? '收起教室预览' : '展开教室预览'}
+            </button>
+            {viewMode === '3d' ? (
+              <button
+                type="button"
+                className={`parentEntryLink siteSunlightToggle${sunlightPanelOpen ? ' isActive' : ''}`}
+                onClick={() => {
+                  setInfoPanelOpen(false);
+                  setSunlightPanelOpen((current) => !current);
+                }}
+              >
+                ☀ 阳光设置
+              </button>
+            ) : null}
+            <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
+            <a className="parentEntryLink" href="/admin/feedback">家长反馈</a>
+            <a className="parentEntryLink" href="/">返回教室</a>
+          </nav>
+        </header>
+      ) : (
       <nav className="siteQuickLinks" aria-label="站点导航">
         {initialSignedIn ? (
           <a className="parentEntryLink" href="/family">
@@ -3473,6 +3529,11 @@ export default function ClassroomSimulation({
         <a className="parentEntryLink" href="/beta-guide">
           内测指南
         </a>
+        {isAdmin ? (
+          <a className="parentEntryLink" href="/admin/classroom">
+            管理后台
+          </a>
+        ) : null}
         <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
         <button
           type="button"
@@ -3501,6 +3562,137 @@ export default function ClassroomSimulation({
           </button>
         ) : null}
       </nav>
+      )}
+      {!isAdminConsole ? (
+        <>
+          <button
+            type="button"
+            className="mobileMenuToggle"
+            aria-label="打开菜单"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-classroom-drawer"
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            ☰
+          </button>
+          {classroomNotice ? (
+            <button
+              type="button"
+              className={`mobileNoticeToast${mobileNoticeExpanded ? '' : ' isCollapsed'}${isPilotingAny ? ' hasTopRightAction' : ''}`}
+              aria-label={mobileNoticeExpanded ? '收起提示' : '展开提示'}
+              onClick={() => setMobileNoticeExpanded((current) => !current)}
+            >
+              <span aria-hidden="true">💬</span>
+              <span className="mobileNoticeText">{classroomNotice}</span>
+            </button>
+          ) : null}
+          {ready ? (
+            <button
+              type="button"
+              className={mobilePrimaryAction.className}
+              onClick={mobilePrimaryAction.onClick}
+            >
+              {mobilePrimaryAction.label}
+            </button>
+          ) : null}
+          <div
+            className={`mobileDrawerBackdrop${mobileMenuOpen ? ' isOpen' : ''}`}
+            role="presentation"
+            onClick={closeMobileMenu}
+          />
+          <aside
+            id="mobile-classroom-drawer"
+            className={`mobileClassroomDrawer${mobileMenuOpen ? ' isOpen' : ''}`}
+            aria-label="教室菜单"
+            aria-hidden={!mobileMenuOpen}
+          >
+            <header className="mobileDrawerHeader">
+              <strong>🏫 AI 幼儿园</strong>
+              <button type="button" className="mobileDrawerClose" aria-label="关闭菜单" onClick={closeMobileMenu}>
+                ×
+              </button>
+            </header>
+            <section className="mobileDrawerGroup" aria-label="账号">
+              <h3>账号</h3>
+              {initialSignedIn ? (
+                <a className="parentEntryLink" href="/family">我的宝宝团</a>
+              ) : (
+                <CasdoorSignInButton callbackUrl="/" label="登录 / 注册" className="parentEntryLink" />
+              )}
+              <a className="parentEntryLink" href="/beta-guide">内测指南</a>
+              {isAdmin ? (
+                <a className="parentEntryLink" href="/admin/classroom">管理后台</a>
+              ) : null}
+            </section>
+            <section className="mobileDrawerGroup" aria-label="教室">
+              <h3>教室</h3>
+              <div className="mobileDrawerSegment" role="tablist" aria-label="教室视图切换">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === '2d'}
+                  className={viewMode === '2d' ? 'isActive' : ''}
+                  onClick={() => handleViewModeChange('2d')}
+                >
+                  2D 像素
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === '3d'}
+                  className={viewMode === '3d' ? 'isActive' : ''}
+                  onClick={() => handleViewModeChange('3d')}
+                >
+                  3D 教室
+                </button>
+              </div>
+              <button
+                type="button"
+                className="parentEntryLink"
+                onClick={() => {
+                  closeMobileMenu();
+                  setSunlightPanelOpen(false);
+                  setInfoPanelOpen(true);
+                }}
+              >
+                ℹ 教室说明
+              </button>
+              {viewMode === '3d' ? (
+                <button
+                  type="button"
+                  className="parentEntryLink"
+                  onClick={() => {
+                    closeMobileMenu();
+                    setInfoPanelOpen(false);
+                    setSunlightPanelOpen(true);
+                  }}
+                >
+                  ☀ 阳光设置
+                </button>
+              ) : null}
+              <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
+            </section>
+            <section className="mobileDrawerGroup" aria-label="画面与操控">
+              <h3>画面与操控</h3>
+              <div ref={setDrawerHudSlot} className="mobileDrawerHudSlot" />
+            </section>
+            <section className="mobileDrawerGroup" aria-label="反馈">
+              <h3>反馈</h3>
+              <FeedbackButton
+                className="parentEntryLink"
+                agentId={selectedAgentView && ownedAgentIdSet.has(selectedAgentView.id) ? selectedAgentView.id : undefined}
+                context={{ viewMode }}
+              />
+            </section>
+            {classroomNotice ? (
+              <section className="mobileDrawerGroup" aria-label="最新动态">
+                <h3>最新动态</h3>
+                <p className="mobileDrawerNotice">{classroomNotice}</p>
+              </section>
+            ) : null}
+          </aside>
+        </>
+      ) : null}
       {infoPanelOpen ? (
         <ClassroomInfoPanel onClose={() => setInfoPanelOpen(false)} />
       ) : null}
@@ -3510,8 +3702,11 @@ export default function ClassroomSimulation({
           onClose={() => setSunlightPanelOpen(false)}
         />
       ) : null}
-      <section className="canvasWorkspace" aria-label="OC Kindergarten 实时场景">
-      <div className="classroomStage">
+      <section
+        className={`canvasWorkspace${isAdminConsole && !adminPreviewOpen ? ' isPreviewCollapsed' : ''}`}
+        aria-label="OC Kindergarten 实时场景"
+      >
+      <div className={`classroomStage${isAdminConsole && !adminPreviewOpen ? ' isPreviewCollapsed' : ''}`}>
         <div
           className={`sceneViewport canvasOnlyViewport ${viewMode === '3d' ? 'is3DView' : ''}`}
           data-view-mode={viewMode}
@@ -3568,6 +3763,7 @@ export default function ClassroomSimulation({
                 })}
               </div>
               {ready && (
+                <PortalOrInline target={hudPortalTarget}>
                 <div className="classroom3DHud" aria-label="2D 教室漫游控制栏">
                   {isPilotingOwned && (
                     <>
@@ -3699,6 +3895,7 @@ export default function ClassroomSimulation({
                     </button>
                   )}
                 </div>
+                </PortalOrInline>
               )}
               {ready && show2DHintBar && (
                 <div
@@ -3729,6 +3926,7 @@ export default function ClassroomSimulation({
               selectedAgentId={selectedAgentView?.id ?? ''}
               ownedAgentIds={ownedAgentIds}
               signedIn={initialSignedIn}
+              hudPortalTarget={hudPortalTarget}
               controlTarget={controlTarget}
               presenceTransport={presenceTransportRef.current!}
               agentSpeech={agentSpeech}
@@ -3804,17 +4002,24 @@ export default function ClassroomSimulation({
         </output>
       )}
 
-      <button
-        className={`debugPanelToggle ${adminPanelOpen ? 'isOpen' : ''}`}
-        type="button"
-        onClick={() => void handleAdminPanelToggle()}
-        aria-expanded={adminPanelOpen}
-        aria-controls="admin-debug-panel"
-        title={isAdmin ? '打开或收起管理员调试面板' : '管理员验证'}
-      >
-        <span aria-hidden="true">{adminPanelOpen ? '×' : '⚙'}</span>
-        <span>{adminPanelOpen ? '收起调试' : '调试'}</span>
-      </button>
+      {isAdminConsole && !isAdmin ? (
+        <section className="debugPanel adminConsoleLocked" aria-labelledby="admin-locked-title">
+          <p className="eyebrow">Admin only</p>
+          <h1 id="admin-locked-title">管理后台</h1>
+          <p>这里有教室运行时的调试和管理工具，需要先验证管理员身份。</p>
+          <button
+            type="button"
+            className="parentPrimaryAction"
+            onClick={() => {
+              setAdminAuthError(null);
+              setAdminPromptOpen(true);
+            }}
+          >
+            验证管理员
+          </button>
+          <a className="parentTextLink" href="/">返回教室</a>
+        </section>
+      ) : null}
 
       {isAdmin && adminPanelOpen && (
         <aside

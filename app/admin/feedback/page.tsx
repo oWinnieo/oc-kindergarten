@@ -16,7 +16,7 @@ export default function AdminFeedbackPage() {
         <section className="familySection">
           <h1>家长反馈</h1>
           <p>
-            这个页面只有老师（管理员）能看。请先回到<a href="/">首页</a>，点右下角的管理员按钮验证身份，再打开本页。
+            这个页面只有老师（管理员）能看。请先打开<a href="/admin/classroom">管理后台</a>验证管理员身份，再回到本页。
           </p>
         </section>
       )}

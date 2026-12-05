@@ -36,7 +36,7 @@ export default async function HomePage({
   const welcomeAgentId = parseWelcomeAgentId(searchParams?.welcomeAgent);
 
   return (
-    <main className="appShell canvasApp">
+    <main className="appShell canvasApp classroomHomeApp">
       <ClassroomSimulation
         initialIsAdmin={initialIsAdmin}
         initialOwnedAgentIds={initialOwnedAgentIds}

@@ -15,6 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import AgentSpeechBubble from './AgentSpeechBubble';
 import VirtualJoystick from './VirtualJoystick';
+import PortalOrInline from './PortalOrInline';
 import type { AgentMessageVisibility } from '@/lib/agent-event-contract';
 import type {
   AgentAppearancePreset,
@@ -157,6 +158,8 @@ interface Classroom3DCanvasProps {
   ownedAgentIds: readonly string[];
   /** 主人是否已登录：未登录时访客漫游按钮显示「游客参观」 */
   signedIn?: boolean;
+  /** 手机端把控制栏挂到抽屉菜单里 */
+  hudPortalTarget?: HTMLElement | null;
   controlTarget: AvatarControlTarget;
   presenceTransport: AvatarPresenceTransport;
   agentSpeech: Record<string, Classroom3DSpeechEntry>;
@@ -642,6 +645,7 @@ export default function Classroom3DCanvas({
   selectedAgentId,
   ownedAgentIds,
   signedIn = false,
+  hudPortalTarget = null,
   controlTarget,
   presenceTransport,
   agentSpeech,
@@ -730,7 +734,11 @@ export default function Classroom3DCanvas({
       keysRef.current = { w: false, a: false, s: false, d: false, space: false };
       touchInputRef.current = { moveX: 0, moveZ: 0, jump: false };
       setTouchPadOpen(false);
-    } else if (controlTarget.kind === 'visitor') {
+    } else if (
+      controlTarget.kind === 'visitor' ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia('(max-width: 760px), (pointer: coarse)').matches)
+    ) {
       setTouchPadOpen(true);
     }
   }, [controlTarget]);
@@ -2329,6 +2337,7 @@ export default function Classroom3DCanvas({
         })}
       </div>
 
+      <PortalOrInline target={hudPortalTarget}>
       <div className="classroom3DHud" aria-label="3D 教室控制栏">
         <button
           type="button"
@@ -2532,6 +2541,7 @@ export default function Classroom3DCanvas({
             : '重置全景'}
         </button>
       </div>
+      </PortalOrInline>
 
       {showHintBar && (
         <div

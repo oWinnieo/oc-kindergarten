@@ -5821,3 +5821,410 @@ button:focus-visible {
     display: block;
   }
 }
+
+/* ========================================================================== */
+/* 首页教室：手机全屏 + 左侧抽屉菜单                                          */
+/* ========================================================================== */
+.mobileMenuToggle,
+.mobileNoticeToast,
+.mobilePrimaryAction,
+.mobileDrawerBackdrop,
+.mobileClassroomDrawer {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .classroomHomeApp .siteQuickLinks,
+  .classroomHomeApp .viewModeSwitcher,
+  .classroomHomeApp .classroomNoticeRow,
+  .classroomHomeApp .classroomPrivacyTip,
+  .classroomHomeApp .sceneViewport .classroom3DHud {
+    display: none;
+  }
+
+  .classroomHomeApp .canvasWorkspace {
+    position: fixed;
+    z-index: 1;
+    inset: 0;
+    min-height: 0;
+    height: 100dvh;
+    padding: 0;
+    display: block;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(255, 220, 126, 0.3), transparent 18rem),
+      #d7eef9;
+  }
+
+  .classroomHomeApp .classroomStage {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .classroomHomeApp .canvasOnlyViewport,
+  .classroomHomeApp .sceneViewport {
+    width: 100%;
+    max-height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .classroomHomeApp .sceneViewport.is3DView {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  .classroomHomeApp .mobileMenuToggle {
+    position: fixed;
+    z-index: 40;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 10px;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 2px solid #fff;
+    border-radius: 14px;
+    background: rgba(255, 253, 246, 0.94);
+    box-shadow: 0 6px 16px rgba(23, 50, 74, 0.2);
+    color: var(--ink);
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .classroomHomeApp .mobileNoticeToast {
+    position: fixed;
+    z-index: 39;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 62px;
+    right: 10px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 2px solid #fff;
+    border-radius: 14px;
+    padding: 8px 12px;
+    background: rgba(23, 50, 74, 0.82);
+    color: #fffdf6;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.45;
+    text-align: left;
+    backdrop-filter: blur(8px);
+  }
+
+  .classroomHomeApp .mobileNoticeToast.hasTopRightAction {
+    right: 124px;
+  }
+
+  .classroomHomeApp .mobileNoticeToast.isCollapsed {
+    right: auto;
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+    background: rgba(255, 253, 246, 0.94);
+    box-shadow: 0 6px 16px rgba(23, 50, 74, 0.2);
+  }
+
+  .classroomHomeApp .mobileNoticeToast.isCollapsed .mobileNoticeText {
+    display: none;
+  }
+
+  .classroomHomeApp .mobileNoticeText {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+
+  .classroomHomeApp .mobilePrimaryAction {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    bottom: calc(22px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    max-width: calc(100vw - 40px);
+    min-height: 48px;
+    border: 3px solid #fff;
+    border-radius: 999px;
+    padding: 0 22px;
+    background: var(--yellow);
+    box-shadow: 0 5px 0 var(--yellow-dark), 0 10px 22px rgba(23, 50, 74, 0.25);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 900;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .classroomHomeApp .mobilePrimaryAction.isPiloting {
+    top: calc(10px + env(safe-area-inset-top));
+    right: 10px;
+    bottom: auto;
+    left: auto;
+    transform: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border-width: 2px;
+    background: rgba(255, 253, 246, 0.94);
+    box-shadow: 0 6px 16px rgba(23, 50, 74, 0.2);
+    font-size: 13px;
+  }
+
+  .classroomHomeApp .mobileDrawerBackdrop.isOpen {
+    position: fixed;
+    z-index: 1090;
+    inset: 0;
+    display: block;
+    background: rgba(23, 50, 74, 0.38);
+  }
+
+  .classroomHomeApp .mobileClassroomDrawer {
+    position: fixed;
+    z-index: 1100;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(80vw, 320px);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    border-radius: 0 22px 22px 0;
+    padding: calc(14px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+    background:
+      radial-gradient(circle at 100% 0%, rgba(249, 200, 70, 0.28), transparent 10rem),
+      var(--paper);
+    box-shadow: 18px 0 50px rgba(23, 50, 74, 0.25);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 220ms ease, visibility 0s linear 220ms;
+  }
+
+  .classroomHomeApp .mobileClassroomDrawer.isOpen {
+    transform: none;
+    visibility: visible;
+    transition: transform 220ms ease;
+  }
+
+  .mobileDrawerHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--ink);
+    font-size: 17px;
+  }
+
+  .mobileDrawerClose {
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(23, 50, 74, 0.07);
+    color: var(--muted);
+    font-size: 22px;
+  }
+
+  .mobileDrawerGroup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-top: 1px dashed var(--line);
+    padding-top: 12px;
+  }
+
+  .mobileDrawerGroup h3 {
+    width: 100%;
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+  }
+
+  .mobileDrawerGroup .parentEntryLink {
+    min-height: 38px;
+  }
+
+  .mobileDrawerSegment {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    border-radius: 12px;
+    padding: 3px;
+    background: var(--sky);
+  }
+
+  .mobileDrawerSegment button {
+    min-height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font-weight: 800;
+  }
+
+  .mobileDrawerSegment button.isActive {
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(23, 50, 74, 0.15);
+  }
+
+  .mobileDrawerHudSlot {
+    width: 100%;
+  }
+
+  .mobileDrawerHudSlot .classroom3DHud {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-start;
+    max-width: none;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .mobileDrawerHudSlot .classroom3DHudButton {
+    min-height: 38px;
+    border-color: var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .mobileDrawerHudSlot .classroom3DHudButton.isActive,
+  .mobileDrawerHudSlot .classroom3DHudButton.isGuestTour {
+    background: var(--yellow);
+    color: var(--ink);
+  }
+
+  .mobileDrawerNotice {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .classroomHomeApp .virtualJoystickZone {
+    width: 50%;
+    height: 45%;
+  }
+
+  .classroomHomeApp .virtualJoystickBase {
+    top: calc(100% - 104px - env(safe-area-inset-bottom));
+  }
+
+  .classroomHomeApp .virtualJoystickJump {
+    bottom: calc(30px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ========================================================================== */
+/* 管理后台 /admin/classroom：调试面板常驻 + 可收起的教室预览                 */
+/* ========================================================================== */
+.adminConsoleApp.canvasApp {
+  overflow: visible;
+}
+
+.adminConsoleBar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 20px;
+  background: rgba(255, 253, 246, 0.95);
+  backdrop-filter: blur(10px);
+}
+
+.adminConsoleTitle {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.adminConsoleNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.adminConsoleApp .canvasWorkspace {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(360px, 460px) minmax(0, 1fr);
+  align-items: start;
+  place-items: initial;
+  gap: 20px;
+  padding: 20px;
+}
+
+.adminConsoleApp .canvasWorkspace.isPreviewCollapsed {
+  grid-template-columns: minmax(0, 860px);
+  justify-content: center;
+}
+
+.adminConsoleApp .classroomStage {
+  position: sticky;
+  top: 76px;
+  width: 100%;
+  max-width: none;
+}
+
+.adminConsoleApp .classroomStage.isPreviewCollapsed {
+  display: none;
+}
+
+.adminConsoleApp .debugPanel {
+  position: static;
+  order: -1;
+  width: auto;
+  max-height: calc(100dvh - 116px);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.adminConsoleApp .canvasWorkspace.isPreviewCollapsed .debugPanel {
+  max-height: none;
+}
+
+.adminConsoleLocked {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+@media (max-width: 900px) {
+  .adminConsoleApp .canvasWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .adminConsoleApp .classroomStage {
+    position: static;
+    order: -2;
+  }
+
+  .adminConsoleApp .debugPanel {
+    max-height: none;
+    inset: auto;
+  }
+
+  .adminConsoleNav {
+    margin-left: 0;
+  }
+}
