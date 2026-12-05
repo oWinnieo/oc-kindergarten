@@ -16,41 +16,38 @@
 - 8000 端口改为只监听 `127.0.0.1`（nginx 通过容器内网访问，不受影响），公网直连已不通。
 - 幼儿园登录改为「幼儿园风格登录框 + 小窗口登录」，见 `docs/progress/2026-12-05.md`。
 
-## 3. 待负责人处理（按优先级）
+## 3. 第二批处理（2026-12-05，负责人切换为逐条确认模式后执行）
 
-自动化助手尝试做 3.1 时被权限拦截，所以以下都需要你本人操作，或者明确授权后再交给助手。
+已完成：
 
-### 3.1 密码改为加密存储（高）
+- **密码改为加密存储**：built-in、RococoOrg、DevRococo 三个组织的密码类型改为 `bcrypt`。15 个明文密码逐个用 bcrypt 重新计算、校验后写回（单事务）。管理员新密码已验证能登录。
+- **更换签名证书**：新建 `cert-2026-12`（RS256 / 4096 位，openssl 生成），4 个应用全部切换。用幼儿园应用签发的测试 token 已确认由新证书签名（`kid=cert-2026-12`）。已泄露的 `cert-built-in` 已删除，JWKS 只剩 `cert-2026-12` 和 `cert-sample`（事件后创建，未泄露）。
+- **更换应用密钥**：重新生成 `Rococo`、`DevRococo` 的 client secret，更新 `main-app/.env`、`main-app-dev/.env`，并重建这两个容器。新密钥能换到 token，旧密钥返回 `invalid_client`。rococo.dev 与 devtest.rococo.dev 都正常，`/api/auth/providers` 返回 `casdoor`。
+- 每一步操作前都备份在 `/opt/docker/rococo/backups/casdoor-incident-20261205T070419Z/`。
 
-1. 登录 Casdoor 后台 →「组织」，把 `built-in`、`RococoOrg`、`DevRococo` 的「密码类型」从 `plain` 改为 `bcrypt` 并保存。
-2. 已有用户不受影响：下次登录时 Casdoor 会自动把该用户的密码转成 bcrypt。
-3. 从不登录的用户，明文会一直留在库里。如需立即全部转换，可以授权助手批量处理（先备份，再逐个用 bcrypt 重新计算并校验）。
+## 4. 待负责人处理
 
-### 3.2 通知用户改密码（高）
+### 4.1 验证登录（高，今晚先做）
+
+- 用无痕窗口分别登录一次：幼儿园 dev、rococo.dev、devtest.rococo.dev、Casdoor 后台。证书和密钥换过之后，新登录都要走一遍。
+- 如果某个站登录失败，先告诉助手。备份里有旧配置，可以回滚。
+
+### 4.2 删除含明文的备份（高，4.1 通过后立刻做）
+
+- 备份目录里的 `user-passwords-before-bcrypt.csv` 含 15 个用户的**明文密码**；`*.env.before-*`、`app.conf.before-rotation` 含旧的数据库密码和应用密钥；`cert-rows-before-rotation.csv` 含旧证书私钥。
+- 4.1 验证通过后，删除整个备份目录：`rm -rf /opt/docker/rococo/backups/casdoor-incident-20261205T070419Z`。
+- 旧备份 `/opt/docker/rococo/main-app.backup-20260619-175500/.env` 里也有旧密钥，确认不用后一并删除。
+
+### 4.3 通知用户改密码（高）
 
 - RococoOrg（13 人）和 DevRococo（1 人）的明文密码已被读走，请通知他们修改密码，尤其是在别处用了同一个密码的人。
 
-### 3.3 更换签名证书（高）
 
-1. Casdoor 后台 →「证书」→ 新建（RS256，4096 位，名称如 `cert-2026-12`）。
-2. 逐个应用（`oc-kindergarten`、`Rococo`、`DevRococo`、`app-built-in`）把「证书」改为新证书并保存。
-3. 依次验证各站登录：幼儿园 dev、rococo.dev、devtest.rococo.dev。各站已有的登录状态不受影响，只有新登录会用新证书。
-4. 都正常后删除旧的 `cert-built-in`。
-
-### 3.4 更换应用密钥（高）
-
-1. Casdoor 后台 →「应用」→ `Rococo` → 重新生成 Client Secret。
-2. 更新 `/opt/docker/rococo/main-app/.env` 和 `/opt/docker/rococo/main-app-dev/.env` 里的 `CASDOOR_CLIENT_SECRET`。
-3. 重建这两个容器：`docker compose up -d --no-build --no-deps --force-recreate main-app main-app-dev`。
-4. 验证 rococo.dev 能正常登录。
-5. `DevRococo` 应用目前没有站点在用，直接重新生成即可。
-6. 旧备份 `/opt/docker/rococo/main-app.backup-20260619-175500/.env` 里也有旧密钥，确认不用后删除。
-
-### 3.5 更换邮件发送密钥（中）
+### 4.4 更换邮件发送密钥（中）
 
 - 在 Resend 后台吊销旧的 API Key 并新建，再到 Casdoor 后台「提供方」→ `resend-rococo-dev` 更新。
 
-### 3.6 确认管理员登录 IP（中）
+### 4.5 确认管理员登录 IP（中）
 
 日志里用管理员身份操作过的 IP 如下，请确认哪些是你自己的：
 
@@ -63,7 +60,7 @@
 
 不认识的 IP，可以在 nginx 里屏蔽 Casdoor 后台路径。
 
-### 3.7 升级 Casdoor（中，需要排期）
+### 4.6 升级 Casdoor（中，需要排期）
 
 - 现状：`/opt/docker/rococo/casdoor-app` 是分叉 `oWinnieo/rococo-casdoor` 的快照（2025-12），有本地未提交改动（`controllers/account.go`、`go.mod`、`conf/app.conf`、`.env`、`object/ormer-*.go` 等），前端还有一个 `casdoorfix` 补丁。
 - 修复版本：有来源称 3.54.1 修复了 CVE-2026-6815，但尚未见官方公告，升级前请到 Casdoor GitHub 安全公告核实。
@@ -75,11 +72,8 @@
   5. 保留旧镜像以便回滚。
 - 在升级之前：不要使用「本地文件系统」存储配置，并定期检查有没有可疑的存储配置。
 
-### 3.8 清理事件备份（低）
 
-- `backups/casdoor-incident-*` 里有改密码前的配置文件（含旧数据库密码）。3.1 到 3.4 完成后，确认不再需要就删除。
-
-## 4. 开放第三方登录（Google、GitHub、Gitee、B 站）
+## 5. 开放第三方登录（Google、GitHub、Gitee、B 站）
 
 负责人决定先开放这四个。回调地址统一填 **`https://casdoor.rococo.dev/callback`**。
 

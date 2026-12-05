@@ -113,7 +113,12 @@ import {
   TILE_SIZE,
   WALKABILITY,
 } from '@/lib/classroom-runtime';
-import { visitorRoamLabel, visitorRoamTitle } from '@/lib/classroom-visitor-copy';
+import {
+  GUEST_TOUR_HINT_PREFIX,
+  GUEST_TOUR_HINT_SUFFIX,
+  visitorRoamLabel,
+  visitorRoamTitle,
+} from '@/lib/classroom-visitor-copy';
 
 export interface Classroom3DAgentState {
   id: string;
@@ -2529,7 +2534,7 @@ export default function Classroom3DCanvas({
             {isPilotingOwned
               ? `操控「${controlledLabel ?? '我的宝宝'}」· W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽转视角 · 滚轮拉近拉远 · Esc 松手停下`
               : isVisitorRoam
-                ? 'W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽转视角 · 滚轮/双指拉近拉远 · Esc 退出'
+                ? `${signedIn ? '' : GUEST_TOUR_HINT_PREFIX}W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽转视角 · 滚轮/双指拉近拉远 · Esc 退出${signedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
                 : `已选中「${selectedLabel}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
           </span>
           {isPiloting && (
