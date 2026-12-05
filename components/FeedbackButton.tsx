@@ -207,7 +207,7 @@ export function FeedbackDialog({
         {loginRequired ? (
           <div className="feedbackBody">
             <p>登录后才能给老师发反馈，老师处理后你也能看到回复。</p>
-            <CasdoorSignInButton callbackUrl={path} />
+            <CasdoorSignInButton callbackUrl={path} variant="inline" />
           </div>
         ) : loadError ? (
           <p className="feedbackError">{loadError}</p>

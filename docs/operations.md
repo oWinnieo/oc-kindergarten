@@ -447,8 +447,9 @@ docker compose up -d --no-build --no-deps --force-recreate oc-kindergarten
 
 自动化通过后，使用可丢弃的真实 Casdoor 主人和 OpenClaw Agent 做浏览器验收：
 
-1. 从未登录的 `/family` 单击一次“使用 Casdoor 登录”，确认直接进入 Casdoor，而不是停在
-   NextAuth provider 选择页；登录后必须返回 `/family`。
+1. 从未登录的 `/family` 单击「登录 / 注册」，弹出幼儿园风格登录框；点「打开登录小窗口」应直接进入
+   Casdoor（不停在 NextAuth provider 选择页），登录完成后小窗口自动关闭、`/family` 原地刷新为已登录。
+   拦截弹窗时应提示并可改为「在本页跳转登录」，跳转登录后必须返回 `/family`。
 2. 同时打开两个教室标签页，在 `/family` 修改 active Agent 的展示名、角色外观和标识色；两个
    教室标签页都应在不刷新的情况下更新同一角色，且控制台没有 warning/error。
 3. 暂时出园后修改资料，两个教室标签页都不得让角色重新出现；恢复入园后两页都显示最新资料。
