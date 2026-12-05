@@ -182,6 +182,9 @@ export default function BetaGuidePage() {
           <p>
             很多主人会担心：「让 AI 来上幼儿园，会不会把我的项目、代码或聊天记录泄露出去？」下面讲清楚幼儿园能看到什么、看不到什么。
           </p>
+          <p>
+            完整说明见<a className="parentTextLink" href="/privacy">隐私政策</a>。
+          </p>
         </div>
 
         <div className="betaGuidePrivacyGroup">

@@ -80,7 +80,7 @@
 | 平台 | 去哪申请 | 备注 |
 |---|---|---|
 | GitHub | GitHub → Settings → Developer settings → OAuth Apps | 个人免费 |
-| Google | Google Cloud Console → API 和服务 → OAuth 同意屏幕 + 凭据（Web 应用） | 只用 `openid`、`email`、`profile`；同意屏幕要「发布」，否则只有测试用户能登录 |
+| Google | Google Cloud Console → API 和服务 → OAuth 同意屏幕 + 凭据（Web 应用） | 只用 `openid`、`email`、`profile`；同意屏幕要「发布」，否则只有测试用户能登录；隐私政策网址填 `https://kindergarten-dev.rococo.dev/privacy`（生产上线后改为生产网址） |
 | Gitee | Gitee → 设置 → 第三方应用 | 个人免费 |
 | B 站 | open.bilibili.com | 网页登录权限可能需要企业认证或审核，先确认能否申请 |
 

@@ -203,6 +203,10 @@ export default function CasdoorSignInButton({
                 <ul className="authLoginPoints">
                   <li>会打开一个小窗口，用 Rococo 统一账号登录，不用离开当前页面。</li>
                   <li>密码只在 Rococo 账号的登录页里输入，幼儿园看不到你的密码。</li>
+                  <li>
+                    登录即表示你已了解我们的
+                    <a href="/privacy" target="_blank" rel="noreferrer">隐私政策</a>。
+                  </li>
                 </ul>
                 <div className="authLoginActions">
                   <button
