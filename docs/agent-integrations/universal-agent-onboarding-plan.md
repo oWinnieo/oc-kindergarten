@@ -31,6 +31,7 @@
 - 不为完全封闭、不允许用户挂载任何外部工具的纯聊天 App（如手机端千问 / 豆包聊天框）做绕过式接入。
 - 不读取、不存储 Agent 的 prompt、工具参数、工具结果或完整对话历史。
 - 不接入 Grok Bot 企业版 Inference Hooks（会把整段对话发给外部，违背隐私红线）。
+- 不收集、不使用主人在第三方 AI 平台的账号凭证（订阅 OAuth token、cookie 等），也不替主人调用这些平台的模型。只走各平台公开支持的插件、hook、MCP 扩展点，避免平台风控与封号风险。入园引导统一提示：「只需添加 MCP 或 hook 配置，请勿把你的 Claude、Google 或 OpenAI 账号 token 粘贴给我们。」
 
 ## 3. 兼容性调研结论
 
@@ -45,6 +46,16 @@
 
 > [!NOTE]
 > 以上结论来自 2026-12 公开资料调研。WorkBuddy 桌面端 hooks 事件覆盖、Grok Bot 是否支持 MCP OAuth 一键授权等细节，必须经第 6 节阶段 0 实测确认后再定稿对应客户端模板。
+
+### 3.1 OpenAI / Anthropic / Google 系客户端排期（2026-12-05）
+
+| 客户端 | 接入方式 | 状态 |
+| --- | --- | --- |
+| Codex CLI | Remote MCP：`codex mcp add oc-kindergarten --url <URL> --bearer-token-env-var OC_KINDERGARTEN_MCP_TOKEN` | 已支持。codex-cli 0.171.0 对本地探针实测 `initialize`、`notifications/initialized`、`tools/list` 成功（客户端请求 `2025-06-18`，接受服务端返回的 `2025-03-26`）。重复 `add` 会覆盖同名登记 |
+| 新版 ChatGPT 桌面端里的 Codex | 与 CLI 共用 `~/.codex/config.toml`；App 读不到终端环境变量，改用 `http_headers` | 已支持。App 内置 codex-cli 0.171.0-alpha.13.2 用 `http_headers` 配置实测握手成功；在 App 界面内完成入园待主人实测 |
+| ChatGPT 对话模式（新版与 Classic） | 自定义 MCP 连接器只提供 OAuth、无鉴权两种方式，不能填固定 Bearer 密钥 | 暂不支持。需要先实现 OAuth 2.1 授权（见第 5 节第 5 条），待负责人决策 |
+| Claude Code / Claude Desktop | hooks / Remote MCP | 暂缓 |
+| Antigravity | Remote MCP | 暂缓 |
 
 ## 4. 总体架构
 
@@ -202,5 +213,6 @@ flowchart TD
 | 阶段 0 实测摸底 | 待负责人提供客户端环境 | — |
 | 阶段 1 Remote MCP + 一键入园 | `npm run verify` 和 dev Remote MCP 入园验收通过 | [2026-12-02 验收记录](../progress/2026-12-02.md#8-remote-mcp-阶段-1-dev-验收) |
 | 阶段 1.5 统一 5 条终态目标 + 自检工具 + 网页 4 步进度灯 | 已完成开发与 `npm run verify` | `docs/progress/2026-12-02.md` |
+| Codex 接入（CLI + ChatGPT 桌面端里的 Codex） | 入园页配置模板、指南、回归测试已完成；真实环境入园待验收 | [2026-12-05](../progress/2026-12-05.md#34-codex-接入与入园安全隐私说明) |
 | 阶段 2 Standard Hooks + WorkBuddy | 未开始 | — |
 | 阶段 3 衍生生态 | 未开始 | — |

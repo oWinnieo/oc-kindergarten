@@ -11,6 +11,10 @@ import {
   AGENT_PROVIDER_CATALOG,
   buildJoinGuideUrl,
   buildMcpEndpointUrl,
+  ACCOUNT_TOKEN_WARNING,
+  buildCodexMcpAddCommand,
+  buildCodexMcpConfigToml,
+  CODEX_AGENTS_MD_SNIPPET,
   buildMcpServerConfigJson,
   buildOnboardingPrompt,
   normalizeHostLogin,
@@ -786,6 +790,14 @@ export default function AgentEnrollmentPanel({
       endpoint: origin,
       token: secret.token,
     });
+    const codexCommand = buildCodexMcpAddCommand({
+      endpoint: origin,
+      token: secret.token,
+    });
+    const codexToml = buildCodexMcpConfigToml({
+      endpoint: origin,
+      token: secret.token,
+    });
     const mcpPrompt = buildOnboardingPrompt({
       provider: 'mcp',
       endpoint: origin,
@@ -796,6 +808,7 @@ export default function AgentEnrollmentPanel({
           <span className="agentPluginStep">一次性显示 · 刷新页面后不再明文返回</span>
           <h4>把连接信息填进 AI 应用，再发一句入园消息</h4>
         </div>
+        <p role="note"><strong>安全提示：</strong>{ACCOUNT_TOKEN_WARNING}想知道幼儿园能看到什么、看不到什么，请看 <a href="/beta-guide#safety-title">安全与隐私说明</a>。</p>
         <div className="agentMcpGrid">
           <div className="agentMcpField">
             <span>连接地址（连接方式选 Streamable HTTP）</span>
@@ -837,6 +850,35 @@ export default function AgentEnrollmentPanel({
               }
             >
               复制 JSON 配置
+            </button>
+          </div>
+        </details>
+        <details className="agentManualDetails">
+          <summary>用 Codex（命令行或 ChatGPT 桌面端）时用这个</summary>
+          <p>Codex 没有「连接器」页面：在装着 Codex 的电脑终端里运行下面的命令，再在同一个终端里启动 codex。</p>
+          <code className="agentPairingCommand">{codexCommand}</code>
+          <div className="agentPairingActions">
+            <button
+              className="parentSecondaryAction"
+              type="button"
+              onClick={() =>
+                void copyText(codexCommand, 'Codex 命令已复制，请在终端运行。')
+              }
+            >
+              复制 Codex 命令
+            </button>
+          </div>
+          <p>在 ChatGPT 桌面端里用 Codex 时，App 通常读不到终端里设置的变量。请把下面这段加进 ~/.codex/config.toml，再重启 App。这段配置含密钥，请勿分享。</p>
+          <code className="agentPairingCommand">{codexToml}</code>
+          <div className="agentPairingActions">
+            <button
+              className="parentSecondaryAction"
+              type="button"
+              onClick={() =>
+                void copyText(codexToml, 'Codex 配置已复制，请勿分享。')
+              }
+            >
+              复制 Codex 配置
             </button>
           </div>
         </details>
@@ -1119,6 +1161,7 @@ export default function AgentEnrollmentPanel({
             <h2 ref={connectionHeading} tabIndex={-1}>连上你的 AI</h2>
             <div className={styles.stepBody}>
               {enrollment ? renderReadinessLights(enrollment) : null}
+              {enrollment ? <p role="note"><strong>安全提示：</strong>{ACCOUNT_TOKEN_WARNING}想知道幼儿园能看到什么、看不到什么，请看 <a href="/beta-guide#safety-title">安全与隐私说明</a>。</p> : null}
               {!enrollment ? <p>先在上一步选好 AI，接入信息会出现在这里。</p> :
                 provider === 'mcp' ? (
                   connection ? (
@@ -1132,7 +1175,14 @@ export default function AgentEnrollmentPanel({
                           {copyItem('请求头的值', 'Bearer ' + connection.token, '复制请求头的值', '把请求头名称填为 Authorization，再粘贴复制的值。')}
                         </details>
                       </div>
-                      <p>保存连接后，打开你平时和 AI 聊天的窗口，复制并发送这条消息。</p>
+                      <details className={styles.copyFallback}>
+                        <summary>用的是 Codex（命令行或 ChatGPT 桌面端）？</summary>
+                        <p>Codex 没有「连接器」页面，按下面做就行。</p>
+                        {copyItem('Codex 设置命令', buildCodexMcpAddCommand({ endpoint: origin, token: connection.token }), '复制命令', '在装着 Codex 的电脑终端里运行，然后在同一个终端里启动 codex。')}
+                        {copyItem('Codex 配置（ChatGPT 桌面端用）', buildCodexMcpConfigToml({ endpoint: origin, token: connection.token }), '复制配置', '在 ChatGPT 桌面端里用 Codex 时，把这段加进 ~/.codex/config.toml 再重启 App。含密钥，请勿分享。')}
+                        {copyItem('Codex 打卡提示（选填）', CODEX_AGENTS_MD_SNIPPET, '复制提示', '加进 ~/.codex/AGENTS.md，Codex 以后干活时会记得同步状态。')}
+                      </details>
+                      <p>保存连接后，打开你平时和 AI 聊天的窗口（用 Codex 就是刚才启动的会话），复制并发送这条消息。</p>
                       {copyItem('入园消息', buildOnboardingPrompt({ provider: 'mcp', endpoint: origin }), '复制入园消息', '贴到你和 AI 的聊天窗口并发送。')}
                     </>
                   ) : (

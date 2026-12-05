@@ -354,6 +354,54 @@ export function buildMcpServerConfigJson(options: {
   );
 }
 
+/** 入园引导统一提示：接入只靠 MCP / hook / 插件配置，从不收集第三方 AI 账号凭证。 */
+export const ACCOUNT_TOKEN_WARNING =
+  '只需添加 MCP 或 hook 配置，请勿把你的 Claude、Google 或 OpenAI 账号 token 粘贴给我们。';
+
+/** Codex 读取幼儿园连接密钥的环境变量名，避免把密钥明文写进 ~/.codex/config.toml。 */
+export const CODEX_MCP_TOKEN_ENV = 'OC_KINDERGARTEN_MCP_TOKEN';
+
+/**
+ * Codex CLI：密钥放进环境变量，再用 codex mcp add 登记 Streamable HTTP 连接。
+ * 2026-12-05 用 codex-cli 0.171.0 实测；重复执行会覆盖同名登记。
+ * 登记写进 ~/.codex/config.toml，新版 ChatGPT 桌面端里的 Codex 也读这份配置。
+ */
+export function buildCodexMcpAddCommand(options: {
+  endpoint: string;
+  token: string;
+}): string {
+  return [
+    '# 1. 设置连接密钥（想长期生效，把这一行也加进 ~/.zshrc 或 ~/.bashrc）',
+    `export ${CODEX_MCP_TOKEN_ENV}=${shellQuote(options.token)}`,
+    '# 2. 登记幼儿园连接（重复执行会覆盖旧登记）',
+    `codex mcp add oc-kindergarten --url ${shellQuote(buildMcpEndpointUrl(options.endpoint))} --bearer-token-env-var ${CODEX_MCP_TOKEN_ENV}`,
+    '# 3. 确认登记成功，然后在同一个终端里启动 codex',
+    'codex mcp list',
+  ].join('\n');
+}
+
+/**
+ * ChatGPT 桌面端里的 Codex 由 App 启动，通常读不到终端里 export 的变量：
+ * 改为把请求头直接写进 ~/.codex/config.toml。这段配置含密钥，不要分享。
+ */
+export function buildCodexMcpConfigToml(options: {
+  endpoint: string;
+  token: string;
+}): string {
+  return [
+    '[mcp_servers.oc-kindergarten]',
+    `url = ${JSON.stringify(buildMcpEndpointUrl(options.endpoint))}`,
+    `http_headers = { Authorization = ${JSON.stringify(`Bearer ${options.token}`)} }`,
+  ].join('\n');
+}
+
+/** 选填：写进 ~/.codex/AGENTS.md，让 Codex 每次干活都记得打卡。 */
+export const CODEX_AGENTS_MD_SNIPPET = [
+  '## OC Kindergarten 打卡',
+  '- 开始一项任务时调用 kindergarten_set_status（查资料用 researching，写文档或改代码用 writing，跑命令用 executing），完成后调用 kindergarten_set_status({ state: "idle" })。',
+  '- summary 只写简短、不敏感的描述。教室里的其他人能看到它，不要写项目机密、文件内容、token、密钥、原始 prompt 或私人信息。',
+].join('\n');
+
 /**
  * 主人选填的目标 bot（OpenClaw Agent ID / Hermes profile）。
  * 只接受 ID 风格的字符，非法或为空时返回 null，提示词退回由 Agent 自行识别。

@@ -8,7 +8,12 @@ import {
   type AgentRuntimeEvent,
 } from '../lib/agent-event-contract';
 import {
+  ACCOUNT_TOKEN_WARNING,
   AGENT_PROVIDER_CATALOG,
+  buildCodexMcpAddCommand,
+  buildCodexMcpConfigToml,
+  CODEX_AGENTS_MD_SNIPPET,
+  CODEX_MCP_TOKEN_ENV,
   buildJoinGuideUrl,
   buildMcpEndpointUrl,
   buildMcpServerConfigJson,
@@ -455,6 +460,81 @@ async function main() {
     const result = initOut.response.result as { protocolVersion: string };
     assert.equal(result.protocolVersion, MCP_PROTOCOL_VERSION);
   }
+
+  // 5a. Codex (codex-cli 0.171 / ChatGPT desktop) handshake shape: newer
+  // protocolVersion, elicitation capability, _meta on requests, no arguments.
+  const codexInit = await handleMcpJsonRpc(
+    {
+      jsonrpc: '2.0',
+      id: 0,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2025-06-18',
+        capabilities: { elicitation: { form: {}, url: {} } },
+        clientInfo: { name: 'codex-mcp-client', title: 'Codex', version: '0.171.0' },
+      },
+    },
+    makeDeps(),
+  );
+  assert.equal(codexInit.kind, 'response');
+  if (codexInit.kind === 'response') {
+    assert.equal(
+      (codexInit.response.result as { protocolVersion: string }).protocolVersion,
+      MCP_PROTOCOL_VERSION,
+    );
+  }
+  const codexList = await handleMcpJsonRpc(
+    { jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: { progressToken: 0 } } },
+    makeDeps(),
+  );
+  assert.equal(codexList.kind === 'response' && !codexList.response.error, true);
+  for (const params of [
+    { name: 'kindergarten_check_readiness', _meta: { progressToken: 2 } },
+    { name: 'kindergarten_check_readiness', arguments: null },
+    { name: 'kindergarten_look_around', arguments: null },
+  ]) {
+    const out = await handleMcpJsonRpc(
+      { jsonrpc: '2.0', id: 'codex-call', method: 'tools/call', params },
+      makeDeps(),
+    );
+    assert.equal(out.kind, 'response');
+    if (out.kind === 'response') assert.equal(out.response.error, undefined);
+  }
+
+  const codexToken = 'ockg_mcp_example-Token_123';
+  const codexCommand = buildCodexMcpAddCommand({
+    endpoint: 'https://kindergarten.example.com/',
+    token: codexToken,
+  });
+  assert.equal(
+    codexCommand.includes(
+      `codex mcp add oc-kindergarten --url 'https://kindergarten.example.com/api/mcp' --bearer-token-env-var ${CODEX_MCP_TOKEN_ENV}`,
+    ),
+    true,
+  );
+  assert.equal(codexCommand.includes(`export ${CODEX_MCP_TOKEN_ENV}='${codexToken}'`), true);
+  assert.equal(
+    buildCodexMcpAddCommand({ endpoint: 'https://k.example.com', token: "a'b" }).includes(
+      `export ${CODEX_MCP_TOKEN_ENV}='a'"'"'b'`,
+    ),
+    true,
+  );
+  assert.equal(
+    buildCodexMcpConfigToml({ endpoint: 'https://kindergarten.example.com', token: codexToken }),
+    [
+      '[mcp_servers.oc-kindergarten]',
+      'url = "https://kindergarten.example.com/api/mcp"',
+      `http_headers = { Authorization = "Bearer ${codexToken}" }`,
+    ].join('\n'),
+  );
+  assert.equal(CODEX_AGENTS_MD_SNIPPET.includes('kindergarten_set_status'), true);
+  assert.equal(CODEX_AGENTS_MD_SNIPPET.includes(codexToken), false);
+  for (const brand of ['Claude', 'Google', 'OpenAI']) {
+    assert.equal(ACCOUNT_TOKEN_WARNING.includes(brand), true);
+  }
+  const mcpGuide = readFileSync('public/join/mcp.md', 'utf8');
+  assert.equal(mcpGuide.includes('--bearer-token-env-var OC_KINDERGARTEN_MCP_TOKEN'), true);
+  assert.equal(mcpGuide.includes('请勿把 Claude、Google 或 OpenAI 的账号 token'), true);
 
   const notifOut = await handleMcpJsonRpc(
     { jsonrpc: '2.0', method: 'notifications/initialized' },

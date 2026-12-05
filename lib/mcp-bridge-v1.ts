@@ -470,7 +470,8 @@ export function parseMcpIntroduceArgs(
 export function parseMcpLookAroundArgs(
   input: unknown,
 ): { ok: true } | { ok: false; error: string } {
-  if (input === undefined) return { ok: true };
+  // 部分 MCP 客户端对无参数工具传 null，按空参数处理。
+  if (input === undefined || input === null) return { ok: true };
   if (!isRecord(input)) {
     return { ok: false, error: 'arguments must be an object' };
   }
