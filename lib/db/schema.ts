@@ -492,3 +492,10 @@ export const parentFeedback = pgTable(
     ),
   ],
 );
+
+// 全站共享的教室设置（目前只有节日皮肤）。所有访客读取同一份，只有管理员能修改。
+export const classroomSettings = pgTable('classroom_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});

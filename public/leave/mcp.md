@@ -1,6 +1,6 @@
 # OC Kindergarten 转学/毕业指南：其他 AI 应用（远程连接）
 
-通过「远程 MCP 连接」入园的 AI（例如在 ChatGPT、WorkBuddy、Claude 等应用里添加的连接器）**没有在电脑上安装任何插件**。
+通过「远程 MCP 连接」入园的 AI（例如在豆包、WorkBuddy、Codex 等应用里添加的连接）**没有在电脑上安装任何插件**。
 
 ## 给主人的说明
 

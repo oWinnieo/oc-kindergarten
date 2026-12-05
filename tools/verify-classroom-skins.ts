@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   autoSkyPhaseForHour,
@@ -15,6 +16,7 @@ import {
   CHRISTMAS_TREE_OBSTACLE,
   CLASSROOM_SKINS,
   getClassroomSkin,
+  parseSkinPreferenceInput,
   resolveClassroomSkin,
   sanitizeSkinPreference,
 } from '../lib/classroom-skins';
@@ -163,6 +165,21 @@ setDecorBlockedTiles([]);
     }
   }
   assert.ok(climbed, 'visitor can climb onto the top of the window ladder');
+}
+
+// --- Admin-only skin setting: strict input parsing (no silent fallback)
+assert.deepEqual(parseSkinPreferenceInput({ preference: 'auto' }), { ok: true, preference: 'auto' });
+assert.deepEqual(parseSkinPreferenceInput({ preference: 'christmas' }), { ok: true, preference: 'christmas' });
+for (const bad of [{ preference: 'halloween' }, { preference: 1 }, {}, null, 'christmas']) {
+  assert.equal(parseSkinPreferenceInput(bad).ok, false, `rejects ${JSON.stringify(bad)}`);
+}
+{
+  const route = readFileSync('app/api/admin/classroom-skin/route.ts', 'utf8');
+  assert.ok(route.includes('guardAdminRequest(request, { mutation: true })'), 'skin write route is admin-guarded');
+  const publicRoute = readFileSync('app/api/classroom/skin/route.ts', 'utf8');
+  assert.ok(!/export async function (PUT|POST|PATCH|DELETE)/.test(publicRoute), 'public skin route is read-only');
+  const skins = readFileSync('lib/classroom-skins.ts', 'utf8');
+  assert.ok(!skins.includes('localStorage.setItem'), 'skin is no longer a per-browser preference');
 }
 
 console.log('verify-classroom-skins: ok');

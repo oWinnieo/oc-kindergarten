@@ -3409,7 +3409,7 @@ export default function ClassroomSimulation({
         <a className="parentEntryLink" href="/beta-guide">
           内测指南
         </a>
-        <ClassroomSkinPicker className="parentEntryLink" />
+        <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
         {viewMode === '3d' ? (
           <button
             type="button"

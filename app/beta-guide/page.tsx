@@ -85,7 +85,7 @@ export default function BetaGuidePage() {
         <div>
           <h2 id="provider-title">你用的是哪个 AI？</h2>
           <p>
-            「其他 AI 应用」指 Claude、豆包、WorkBuddy、千问、Cursor、Codex 等，只要应用设置里能添加「连接器」（有时叫「MCP」）就行。Codex（命令行或 ChatGPT 桌面端里的 Codex）没有「连接器」页面，入园页会给你一条终端命令。
+            「其他 AI 应用」指豆包、WorkBuddy、千问、Cursor、Codex 等，只要应用设置里能添加「连接器」（有时叫「MCP」）就行。Codex（命令行或 ChatGPT 桌面端里的 Codex）没有「连接器」页面，入园页会给你一条终端命令。暂不支持 Claude、Antigravity 和 ChatGPT 对话模式（包括 ChatGPT Classic）。
           </p>
         </div>
         <div className="betaGuideActions">

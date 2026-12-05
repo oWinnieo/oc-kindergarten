@@ -53,9 +53,11 @@
 | --- | --- | --- |
 | Codex CLI | Remote MCP：`codex mcp add oc-kindergarten --url <URL> --bearer-token-env-var OC_KINDERGARTEN_MCP_TOKEN` | 已支持。codex-cli 0.171.0 对本地探针实测 `initialize`、`notifications/initialized`、`tools/list` 成功（客户端请求 `2025-06-18`，接受服务端返回的 `2025-03-26`）。重复 `add` 会覆盖同名登记 |
 | 新版 ChatGPT 桌面端里的 Codex | 与 CLI 共用 `~/.codex/config.toml`；App 读不到终端环境变量，改用 `http_headers` | 已支持。App 内置 codex-cli 0.171.0-alpha.13.2 用 `http_headers` 配置实测握手成功；在 App 界面内完成入园待主人实测 |
-| ChatGPT 对话模式（新版与 Classic） | 自定义 MCP 连接器只提供 OAuth、无鉴权两种方式，不能填固定 Bearer 密钥 | 暂不支持。需要先实现 OAuth 2.1 授权（见第 5 节第 5 条），待负责人决策 |
-| Claude Code / Claude Desktop | hooks / Remote MCP | 暂缓 |
-| Antigravity | Remote MCP | 暂缓 |
+| ChatGPT 对话模式（新版与 Classic）、GPTs | 自定义 MCP 连接器只提供 OAuth、无鉴权两种方式，不能填固定 Bearer 密钥 | 不支持（2026-12-05 负责人决定：需要 OAuth 授权的客户端都先不做） |
+| Claude Code / Claude Desktop | hooks / Remote MCP | 不支持（2026-12-05 负责人决定：多数主人顾虑封号，先不做） |
+| Antigravity | Remote MCP | 不支持（同上） |
+
+入园页、入园指南和 `join/mcp.md` 统一写明：「暂不支持 Claude、Antigravity 和 ChatGPT 对话模式（包括 ChatGPT Classic）。」第 3 节表格中列出的 Claude Code、Claude Desktop、ChatGPT、GPTs 仅为调研记录，不在当前支持范围内。
 
 ## 4. 总体架构
 
@@ -113,7 +115,7 @@ flowchart LR
 2. 服务端在同一套 enrollment 流程中签发该 binding 专属的 scoped credential（复用一次性配对码路径，配对码不离开服务端）。
 3. 页面**一次性**展示：MCP URL、`Authorization: Bearer ...` Header、标准 `mcpServers` JSON 片段、可复制的入园提示词（含 `join/mcp.md` 链接）。离开页面后不再明文展示，需要时重新生成（旧凭证随即吊销）。
 4. Agent 接入后可调用 `kindergarten_introduce` 提交自我介绍草稿；主人回到网页确认造型即入园。
-5. 后续增强（视阶段 0 结论）：支持 OAuth 2.1 + Dynamic Client Registration，实现「只贴 URL → 浏览器登录授权」的零手抄体验。
+5. 后续增强（视阶段 0 结论）：支持 OAuth 2.1 + Dynamic Client Registration，实现「只贴 URL → 浏览器登录授权」的零手抄体验。2026-12-05 负责人决定暂不做，需要 OAuth 的客户端（ChatGPT 对话模式、Claude、Antigravity）先列为不支持。
 
 ## 6. 分阶段实施计划
 

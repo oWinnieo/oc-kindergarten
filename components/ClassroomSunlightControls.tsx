@@ -555,8 +555,8 @@ export default function ClassroomSunlightControls({
 
           <p className="sunlightSyncHint">
             {isDrawer || embeddedInClassroom
-              ? '调整滑块或切换场景时，3D 教室会实时更新窗光与阴影，并自动同步到家庭页配置。'
-              : '设置保存在当前浏览器并实时同步到已打开的 3D 教室页面（在首页左上角也可随时打开面板实时调整）。'}
+              ? '调整滑块或切换场景时，3D 教室会实时更新窗光与阴影，并自动同步到家庭页配置。教室皮肤由老师统一设置。'
+              : '阳光设置保存在当前浏览器并实时同步到已打开的 3D 教室页面（在首页左上角也可随时打开面板实时调整）。教室皮肤由老师统一设置。'}
           </p>
         </div>
       </div>
