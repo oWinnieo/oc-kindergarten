@@ -61,6 +61,8 @@ Casdoor OAuth Client ID/Secret 与回调地址；客户端可以不同，issuer/
 
 ## 4. 本次默认迁移范围
 
+> 2026-12-05：用户可选择迁移范围（`beta_participants.migration_scope`），宝宝与成长资料的迁移（第二阶段）尚未实现，设计见 [`beta-migration-phase2-memo.md`](./beta-migration-phase2-memo.md)。
+
 默认只迁移已明确选择加入迁移清单的 Kindergarten 用户资料及其选择记录：
 
 ```text
