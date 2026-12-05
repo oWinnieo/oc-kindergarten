@@ -34,6 +34,9 @@ export interface FeedbackContext {
   action?: string;
   /** 从操作失败提示打开时：脱敏后的原始错误信息。 */
   errorDetail?: string;
+  /** 从课程或 Skill 打开时：相关课程、Skill 的 slug。 */
+  courseSlug?: string;
+  skillSlug?: string;
 }
 
 export interface FeedbackSubmission {
@@ -49,6 +52,7 @@ type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AGENT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ENROLLMENT_STATUS_RE = /^[a-z_]{1,40}$/;
+const CONTENT_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -118,6 +122,12 @@ export function parseFeedbackContext(value: unknown): FeedbackContext {
   if (action) context.action = action;
   const errorDetail = clip(record.errorDetail, 300);
   if (errorDetail) context.errorDetail = redactErrorDetail(errorDetail);
+  if (typeof record.courseSlug === 'string' && CONTENT_SLUG_RE.test(record.courseSlug)) {
+    context.courseSlug = record.courseSlug;
+  }
+  if (typeof record.skillSlug === 'string' && CONTENT_SLUG_RE.test(record.skillSlug)) {
+    context.skillSlug = record.skillSlug;
+  }
   return context;
 }
 

@@ -28,6 +28,10 @@ interface FeedbackButtonProps {
   context?: Omit<FeedbackContext, 'path' | 'userAgent'>;
   /** 提交成功后回调（例如刷新「我的反馈」）。 */
   onSubmitted?: () => void;
+  /** 预选的问题类型（按名称匹配，找不到就用第一个）。 */
+  categoryLabel?: string;
+  /** 预填的问题描述。 */
+  initialMessage?: string;
 }
 
 export default function FeedbackButton({
@@ -36,6 +40,8 @@ export default function FeedbackButton({
   agentId,
   context,
   onSubmitted,
+  categoryLabel,
+  initialMessage,
 }: FeedbackButtonProps) {
   const [open, setOpen] = useState(false);
   return (
@@ -46,6 +52,8 @@ export default function FeedbackButton({
       {open ? (
         <FeedbackDialog
           initialAgentId={agentId}
+          initialMessage={initialMessage}
+          preferredCategoryLabel={categoryLabel}
           context={context}
           onClose={() => setOpen(false)}
           onSubmitted={onSubmitted}
@@ -58,6 +66,7 @@ export default function FeedbackButton({
 export function FeedbackDialog({
   initialAgentId,
   initialMessage,
+  preferredCategoryLabel,
   context,
   onClose,
   onSubmitted,
@@ -65,6 +74,8 @@ export function FeedbackDialog({
   initialAgentId?: string;
   /** 预填的问题描述（例如从操作失败提示里打开时）。 */
   initialMessage?: string;
+  /** 预选的问题类型名称。 */
+  preferredCategoryLabel?: string;
   context?: Omit<FeedbackContext, 'path' | 'userAgent'>;
   onClose: () => void;
   onSubmitted?: () => void;
@@ -112,7 +123,13 @@ export function FeedbackDialog({
           agents: body.agents,
           uploadEnabled: Boolean(body.uploadEnabled),
         });
-        setCategoryId((current) => current || body.categories[0]?.id || '');
+        setCategoryId(
+          (current) =>
+            current ||
+            body.categories.find((category: { label: string }) => category.label === preferredCategoryLabel)?.id ||
+            body.categories[0]?.id ||
+            '',
+        );
         setAgentId((current) =>
           current && body.agents.some((agent: { agentId: string }) => agent.agentId === current)
             ? current
@@ -125,7 +142,7 @@ export function FeedbackDialog({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [preferredCategoryLabel]);
 
   const roomLeft = FEEDBACK_MAX_SCREENSHOTS - screenshots.length;
 

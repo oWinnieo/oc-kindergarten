@@ -1,0 +1,20 @@
+{
+  "title": "做一个最简单的微信小程序",
+  "summary": "不会写代码也能拥有自己的小程序：宝宝写代码，你点按钮，十几分钟就能在手机上看到。",
+  "kind": "capability",
+  "sortOrder": 50,
+  "estimatedMinutes": 30,
+  "tags": [
+    "微信",
+    "小程序",
+    "编程入门"
+  ],
+  "suitableAgents": [
+    "Codex",
+    "Claude Code",
+    "OpenClaw 等能读写文件的宝宝"
+  ],
+  "skills": [
+    "wechat-miniprogram-starter"
+  ]
+}

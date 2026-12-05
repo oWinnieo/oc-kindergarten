@@ -1,0 +1,24 @@
+{
+  "name": "去 AI 味（lieflat-less-ai-tone）",
+  "summary": "先出一份「AI 味」检测报告，你确认后再改写并复测，让文章读起来更像人写的。",
+  "description": "基于 520 万字语料统计的去 AI 味 Skill：脚本检测 + 语义判读，先交付改前报告，等你回复「按建议改」再改写和复测。\n\n需要宝宝能读写文件、运行 Python 3。",
+  "tags": [
+    "写作",
+    "文档",
+    "去AI味",
+    "润色"
+  ],
+  "suitableAgents": [
+    "Codex",
+    "Claude Code",
+    "OpenClaw"
+  ],
+  "origin": "third_party",
+  "sourceUrl": "https://github.com/larashero3-dotcom/lieflat-less-ai-tone",
+  "sourceCommit": "fe77df00a27cf94428632ad449a4aecdcb83db41",
+  "license": "CC BY-NC 4.0",
+  "licenseNote": "非商业使用免费，需要署名原作者。用于商业写作、客户交付或产品集成，需要先向作者购买授权（见原仓库说明）。幼儿园只链接原仓库，不另外托管。",
+  "author": "shiujan（larashero3-dotcom）",
+  "authorUrl": "https://github.com/larashero3-dotcom",
+  "sortOrder": 20
+}

@@ -31,6 +31,7 @@
     "./verify-parent-feedback.ts",
     "./verify-classroom-skins.ts",
     "./verify-user-facing-error.ts",
-    "./verify-message-visibility.ts"
+    "./verify-message-visibility.ts",
+    "./verify-learning.ts"
   ]
 }

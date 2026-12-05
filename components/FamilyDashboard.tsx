@@ -41,6 +41,7 @@ import MyFeedbackList from './MyFeedbackList';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
 import ClassroomBubbleToggle from './ClassroomBubbleToggle';
 import FamilyBetaMigrationSection from './FamilyBetaMigrationSection';
+import AgentLearningSection from './AgentLearningSection';
 import { notifyError, notifySuccess, notifyWarning } from '@/components/ActionToast';
 import { copyTextToClipboard } from '@/lib/clipboard';
 
@@ -1029,6 +1030,8 @@ export default function FamilyDashboard() {
           </div>
         )}
       </section>
+
+      {groups.managed.length > 0 ? <AgentLearningSection /> : null}
 
       <section className="familySection familyPendingSection" aria-labelledby="pending-enrollments-title">
         <div className="familySectionHeading">

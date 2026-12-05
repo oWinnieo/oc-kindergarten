@@ -21,8 +21,11 @@ COPY package.json ./package.json
 COPY scripts/migrate-database.mjs ./scripts/migrate-database.mjs
 COPY scripts/validate-deployment-environment.mjs ./scripts/validate-deployment-environment.mjs
 COPY scripts/verify-capacity-stress.mjs ./scripts/verify-capacity-stress.mjs
+COPY scripts/learning-content.mjs ./scripts/learning-content.mjs
+COPY scripts/import-learning-content.mjs ./scripts/import-learning-content.mjs
 COPY drizzle ./drizzle
-CMD ["sh", "-lc", "node scripts/validate-deployment-environment.mjs && node scripts/migrate-database.mjs"]
+COPY content ./content
+CMD ["sh", "-lc", "node scripts/validate-deployment-environment.mjs && node scripts/migrate-database.mjs && node scripts/import-learning-content.mjs"]
 
 FROM node:20-alpine
 WORKDIR /app

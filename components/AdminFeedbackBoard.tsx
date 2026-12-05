@@ -163,6 +163,8 @@ function AdminFeedbackCard({ item, onSaved }: { item: AdminFeedbackItem; onSaved
     item.context.readiness ? `进度灯：${item.context.readiness}` : null,
     item.context.action ? `操作：${item.context.action}` : null,
     item.context.errorDetail ? `错误信息：${item.context.errorDetail}` : null,
+    item.context.courseSlug ? `课程：${item.context.courseSlug}` : null,
+    item.context.skillSlug ? `Skill：${item.context.skillSlug}` : null,
     item.agentId ? `宝宝 ID：${item.agentId}` : null,
     item.context.userAgent ? `浏览器：${item.context.userAgent}` : null,
   ].filter(Boolean);

@@ -505,3 +505,243 @@ export const classroomSettings = pgTable('classroom_settings', {
   value: jsonb('value').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ---- 第一阶段：课程与 Skill ----
+// 课程和 Skill 先由仓库 content/ 导入（source = 'repo'），以后可由后台编辑器创建（source = 'editor'）。
+// 状态、作者、审核人等字段为编辑与审核流程预留；导入脚本只更新 source = 'repo' 的记录。
+
+export const courses = pgTable(
+  'courses',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: text('slug').notNull().unique(),
+    source: text('source').notNull().default('repo'),
+    status: text('status').notNull().default('draft'),
+    area: text('area').notNull().default('beginner'),
+    kind: text('kind').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+    currentVersionId: uuid('current_version_id'),
+    createdBy: uuid('created_by').references(() => parentUsers.id),
+    updatedBy: uuid('updated_by').references(() => parentUsers.id),
+    reviewedBy: uuid('reviewed_by').references(() => parentUsers.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('courses_status_order_idx').on(table.status, table.sortOrder),
+    check('courses_source_check', sql`${table.source} in ('repo', 'editor')`),
+    check(
+      'courses_status_check',
+      sql`${table.status} in ('draft', 'in_review', 'published', 'archived')`,
+    ),
+    check('courses_area_check', sql`${table.area} in ('beginner', 'advanced', 'expert')`),
+    check('courses_kind_check', sql`${table.kind} in ('foundation', 'capability')`),
+  ],
+);
+
+// 课程的每个版本都单独保存且不再修改，学习记录指向当时学的版本。
+export const courseVersions = pgTable(
+  'course_versions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    courseId: uuid('course_id')
+      .notNull()
+      .references(() => courses.id),
+    version: integer('version').notNull(),
+    schemaVersion: integer('schema_version').notNull().default(1),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+    suitableAgents: text('suitable_agents').array().notNull().default(sql`'{}'::text[]`),
+    estimatedMinutes: integer('estimated_minutes'),
+    ownerView: text('owner_view').notNull(),
+    agentView: text('agent_view').notNull(),
+    checkpoints: text('checkpoints').array().notNull().default(sql`'{}'::text[]`),
+    contentHash: text('content_hash').notNull(),
+    changeNote: text('change_note'),
+    createdBy: uuid('created_by').references(() => parentUsers.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('course_versions_course_version_uq').on(table.courseId, table.version),
+  ],
+);
+
+export const skills = pgTable(
+  'skills',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    slug: text('slug').notNull().unique(),
+    source: text('source').notNull().default('repo'),
+    status: text('status').notNull().default('draft'),
+    origin: text('origin').notNull(),
+    name: text('name').notNull(),
+    summary: text('summary').notNull(),
+    description: text('description').notNull().default(''),
+    tags: text('tags').array().notNull().default(sql`'{}'::text[]`),
+    suitableAgents: text('suitable_agents').array().notNull().default(sql`'{}'::text[]`),
+    sourceUrl: text('source_url').notNull(),
+    sourceCommit: text('source_commit'),
+    license: text('license').notNull(),
+    licenseNote: text('license_note'),
+    author: text('author').notNull(),
+    authorUrl: text('author_url'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    contentHash: text('content_hash'),
+    // 幼儿园自制 Skill 的文件（相对路径 → 文本），由网站直接提供下载；第三方 Skill 为空，只从原仓库安装。
+    bundle: jsonb('bundle'),
+    submittedBy: uuid('submitted_by').references(() => parentUsers.id),
+    reviewedBy: uuid('reviewed_by').references(() => parentUsers.id),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('skills_status_order_idx').on(table.status, table.sortOrder),
+    check('skills_source_check', sql`${table.source} in ('repo', 'editor', 'github_import', 'submission')`),
+    check(
+      'skills_status_check',
+      sql`${table.status} in ('draft', 'in_review', 'published', 'archived')`,
+    ),
+    check('skills_origin_check', sql`${table.origin} in ('official', 'third_party', 'community')`),
+  ],
+);
+
+export const courseSkills = pgTable(
+  'course_skills',
+  {
+    courseId: uuid('course_id')
+      .notNull()
+      .references(() => courses.id),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => skills.id),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('course_skills_pair_uq').on(table.courseId, table.skillId),
+    index('course_skills_skill_idx').on(table.skillId),
+  ],
+);
+
+// 每只宝宝每门课一条学习记录。agent_id 不设外键：宝宝被删除后记录仍保留。
+export const lessonProgress = pgTable(
+  'lesson_progress',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    parentUserId: uuid('parent_user_id')
+      .notNull()
+      .references(() => parentUsers.id),
+    agentId: text('agent_id').notNull(),
+    courseId: uuid('course_id')
+      .notNull()
+      .references(() => courses.id),
+    courseVersion: integer('course_version').notNull(),
+    ownerRole: text('owner_role').notNull(),
+    status: text('status').notNull(),
+    rating: integer('rating'),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+    learnedAt: timestamp('learned_at', { withTimezone: true }),
+    passedAt: timestamp('passed_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('lesson_progress_agent_course_uq').on(table.agentId, table.courseId),
+    index('lesson_progress_parent_idx').on(table.parentUserId),
+    index('lesson_progress_course_idx').on(table.courseId, table.status),
+    check(
+      'lesson_progress_status_check',
+      sql`${table.status} in ('learning', 'learned', 'passed', 'exempted', 'unsuitable', 'failed')`,
+    ),
+    check(
+      'lesson_progress_role_check',
+      sql`${table.ownerRole} in ('observer', 'assistant', 'co_learner')`,
+    ),
+    check(
+      'lesson_progress_rating_check',
+      sql`${table.rating} is null or (${table.rating} between 1 and 5 and ${table.status} = 'passed')`,
+    ),
+  ],
+);
+
+// 一次上课（或卸载）：一次性上课地址 + 亮灯进度。只保存地址里口令的哈希。
+export const lessonSessions = pgTable(
+  'lesson_sessions',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tokenHash: text('token_hash').notNull().unique(),
+    kind: text('kind').notNull(),
+    parentUserId: uuid('parent_user_id')
+      .notNull()
+      .references(() => parentUsers.id),
+    agentId: text('agent_id').notNull(),
+    courseId: uuid('course_id').references(() => courses.id),
+    courseVersion: integer('course_version'),
+    skillId: uuid('skill_id').references(() => skills.id),
+    ownerRole: text('owner_role').notNull(),
+    checkpointKeys: text('checkpoint_keys').array().notNull(),
+    checkpoints: jsonb('checkpoints').notNull().default({}),
+    status: text('status').notNull().default('open'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index('lesson_sessions_agent_idx').on(table.agentId, table.createdAt),
+    index('lesson_sessions_parent_idx').on(table.parentUserId, table.createdAt),
+    check('lesson_sessions_kind_check', sql`${table.kind} in ('learn', 'uninstall')`),
+    check(
+      'lesson_sessions_status_check',
+      sql`${table.status} in ('open', 'completed', 'unsuitable', 'failed', 'cancelled')`,
+    ),
+  ],
+);
+
+// 宝宝身上装了哪些 Skill，与宝宝实际回报（或主人确认）的结果同步。
+export const agentSkills = pgTable(
+  'agent_skills',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    parentUserId: uuid('parent_user_id')
+      .notNull()
+      .references(() => parentUsers.id),
+    agentId: text('agent_id').notNull(),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => skills.id),
+    status: text('status').notNull(),
+    sourceCommit: text('source_commit'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('agent_skills_agent_skill_uq').on(table.agentId, table.skillId),
+    index('agent_skills_parent_idx').on(table.parentUserId),
+    check(
+      'agent_skills_status_check',
+      sql`${table.status} in ('installed', 'uninstalled', 'install_failed')`,
+    ),
+  ],
+);
+
+export const skillLikes = pgTable(
+  'skill_likes',
+  {
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => skills.id),
+    parentUserId: uuid('parent_user_id')
+      .notNull()
+      .references(() => parentUsers.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('skill_likes_pair_uq').on(table.skillId, table.parentUserId),
+  ],
+);

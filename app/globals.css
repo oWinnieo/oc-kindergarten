@@ -6309,3 +6309,775 @@ button:focus-visible {
   color: var(--muted);
   font-size: 14px;
 }
+
+/* ---- 第一阶段：新手学习区 / Skill 分享区 / 上课亮灯 ---- */
+.learnShell {
+  width: min(1080px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 72px;
+  color: var(--ink);
+}
+
+.learnTopbar {
+  min-height: 48px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.parentBrand.learnBrand {
+  margin-bottom: 0;
+}
+
+.learnTopbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.learnTopbar nav a,
+.learnTopbarLogin {
+  color: var(--blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.learnTopbar nav a[aria-current='page'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--yellow);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+.learnIntro {
+  padding: 40px 0 26px;
+  max-width: 720px;
+}
+
+.learnIntro h1 {
+  margin: 6px 0 12px;
+  font-size: clamp(26px, 4vw, 38px);
+  line-height: 1.2;
+}
+
+.learnIntro p {
+  color: var(--muted);
+  line-height: 1.75;
+}
+
+.learnSearch {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.learnSearch input {
+  flex: 1 1 260px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  color: var(--ink);
+}
+
+.learnSearch input:focus {
+  outline: none;
+  border-color: var(--yellow);
+}
+
+.learnWelcomeCard {
+  margin-bottom: 22px;
+  padding: 20px 22px;
+  border: 2px dashed var(--yellow-dark);
+  border-radius: 20px;
+  background: var(--cream);
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.learnWelcomeCard strong {
+  font-size: 20px;
+}
+
+.learnWelcomeCard span:last-child {
+  color: var(--muted);
+}
+
+.learnWelcomeBadge {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--yellow);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.learnEmpty {
+  padding: 30px 0;
+  color: var(--muted);
+}
+
+.learnCourseGrid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.learnCourseCard {
+  height: 100%;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(67, 86, 94, 0.08);
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.learnCourseCard:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+.learnCourseCard strong {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.learnCourseSummary {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.learnCourseMeta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.learnTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.learnTags span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sky);
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.learnKindBadge {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #eef1f3;
+  color: var(--muted);
+}
+
+.learnKindBadge.is-capability {
+  background: #e5f6ec;
+  color: #1f6443;
+}
+
+.learnKindBadge.is-foundation {
+  background: var(--cream);
+  color: var(--yellow-dark);
+}
+
+.learnKindBadge.is-skill {
+  background: var(--sky);
+  color: var(--blue);
+}
+
+.learnCourse {
+  padding-top: 22px;
+  display: grid;
+  gap: 22px;
+}
+
+.learnCourseHeader {
+  display: grid;
+  gap: 8px;
+}
+
+.learnCourseHeader h1 {
+  margin: 0;
+  font-size: clamp(24px, 3.6vw, 34px);
+}
+
+.learnCourseHeader p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.learnBack {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.learnCourseSkills a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.learnCourseBody {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+  display: grid;
+  gap: 18px;
+}
+
+.markdownView {
+  line-height: 1.8;
+  font-size: 15px;
+}
+
+.markdownView h2,
+.markdownView h3,
+.markdownView h4 {
+  margin: 18px 0 8px;
+  line-height: 1.35;
+}
+
+.markdownView h2 {
+  font-size: 20px;
+}
+
+.markdownView h3 {
+  font-size: 17px;
+}
+
+.markdownView p,
+.markdownView ul,
+.markdownView ol {
+  margin: 8px 0;
+}
+
+.markdownView a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.markdownView code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #eef3f6;
+  font-size: 0.92em;
+}
+
+.markdownView pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #17324a;
+  color: #f3f7fa;
+}
+
+.markdownView pre code {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.markdownView blockquote {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--yellow);
+  border-radius: 8px;
+  background: var(--cream);
+}
+
+.markdownTableWrap {
+  overflow-x: auto;
+}
+
+.markdownView table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.markdownView th,
+.markdownView td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdownView th {
+  background: var(--sky);
+}
+
+.learnAgentView {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.learnAgentViewBody {
+  width: 100%;
+  padding: 16px 18px;
+  border: 2px dashed var(--sky-strong);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.learnAgentViewNote {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.learnPanel {
+  padding: 22px 24px;
+  border: 2px solid var(--yellow);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 16px;
+}
+
+.learnPanel h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.learnPanel p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.learnAgentPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.learnAgentPicker button {
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.learnAgentPicker button span,
+.learnAgentSingle span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.learnAgentPicker button.isSelected {
+  border-color: var(--yellow-dark);
+  background: var(--cream);
+}
+
+.learnAgentSingle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.learnStep {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.learnPrompt {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.learnInlineButton {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.learnInlineButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.learnManual {
+  width: 100%;
+  font-size: 13px;
+}
+
+.learnManual summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.learnManual ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.learnManual li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.learnRolePicker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.learnRolePicker legend {
+  margin-bottom: 8px;
+  font-weight: 800;
+}
+
+.learnRolePicker label {
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.learnRolePicker label.isSelected {
+  border-color: var(--yellow-dark);
+  background: var(--cream);
+}
+
+.learnRolePicker input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.learnRolePicker span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.learnCelebrate {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #e5f6ec;
+}
+
+.learnPassed {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #eef8f2;
+}
+
+.learnProblem {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fff1e8;
+  color: #7c2d12;
+}
+
+.learnRateRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.learnStars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.learnStar {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 22px;
+  line-height: 1;
+  color: #d5dbe0;
+  cursor: pointer;
+}
+
+.learnStar.isOn {
+  color: var(--yellow-dark);
+}
+
+.learnExempt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.learnNotice {
+  color: #b42318;
+  font-size: 14px;
+}
+
+.learnActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.skillCard {
+  position: relative;
+}
+
+.skillCard .skillLikeButton {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.skillLikeButton {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.skillLikeButton.isLiked {
+  border-color: var(--yellow-dark);
+  background: var(--cream);
+}
+
+.skillFacts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 18px;
+  font-size: 14px;
+}
+
+.skillFacts dt {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.skillFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.skillFacts a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.skillCommit {
+  color: var(--muted);
+}
+
+.skillLicenseNote {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff7e0;
+  color: #7a5200;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.skillSafety {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lessonLights {
+  width: 100%;
+}
+
+.agentReadinessStep.isFailed {
+  border-color: rgba(194, 65, 12, 0.3);
+  background: #fff1e8;
+  color: #9a3412;
+}
+
+.agentReadinessStep.isFailed .agentReadinessDot {
+  background: #c2410c;
+}
+
+.lessonLightNotes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.familyLearningAgent {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.familyLearningAgent h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.familyLearningBlock h4 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.familyLearningBlock ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.familyLearningBlock li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.familyLearningBlock li.familyLearningSkill {
+  display: grid;
+  justify-items: start;
+}
+
+.familyLearningSkillRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.familyLearningBlock a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.familyLearningStatus {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eef1f3;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.familyLearningStatus.is-passed,
+.familyLearningStatus.is-installed {
+  background: #e5f6ec;
+  color: #1f6443;
+}
+
+.familyLearningStatus.is-learned {
+  background: var(--cream);
+  color: var(--yellow-dark);
+}
+
+.familyLearningStatus.is-failed,
+.familyLearningStatus.is-unsuitable,
+.familyLearningStatus.is-install_failed {
+  background: #fff1e8;
+  color: #9a3412;
+}
+
+@media (max-width: 760px) {
+  .learnShell {
+    width: calc(100% - 24px);
+    padding-top: 18px;
+  }
+
+  .learnTopbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .learnCourseBody,
+  .learnPanel {
+    padding: 16px;
+  }
+
+  .learnRolePicker {
+    grid-template-columns: 1fr;
+  }
+
+  .skillFacts {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .skillFacts dd {
+    margin-bottom: 8px;
+  }
+}

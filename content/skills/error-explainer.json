@@ -1,0 +1,21 @@
+{
+  "name": "报错翻译官",
+  "summary": "把 429、401 这类看不懂的报错翻译成大白话：什么意思、为什么、下一步怎么办。",
+  "description": "AI 幼儿园自制的 Skill。你把报错文字（记得去掉密钥）发给宝宝，它会告诉你这是谁的问题、最可能的原因，以及你现在该做什么。",
+  "tags": [
+    "报错",
+    "429",
+    "排错",
+    "新手"
+  ],
+  "suitableAgents": [
+    "Codex",
+    "Claude Code",
+    "OpenClaw",
+    "Hermes"
+  ],
+  "origin": "official",
+  "license": "MIT",
+  "author": "OC Kindergarten",
+  "sortOrder": 30
+}

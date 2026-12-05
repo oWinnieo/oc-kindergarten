@@ -3526,6 +3526,12 @@ export default function ClassroomSimulation({
         ) : (
           <CasdoorSignInButton callbackUrl="/" label="登录" className="parentEntryLink" />
         )}
+        <a className="parentEntryLink" href="/learn">
+          新手学习区
+        </a>
+        <a className="parentEntryLink" href="/skills">
+          Skill 分享区
+        </a>
         <a className="parentEntryLink" href="/beta-guide">
           内测指南
         </a>
@@ -3619,6 +3625,8 @@ export default function ClassroomSimulation({
               ) : (
                 <CasdoorSignInButton callbackUrl="/" label="登录 / 注册" className="parentEntryLink" />
               )}
+              <a className="parentEntryLink" href="/learn">新手学习区</a>
+              <a className="parentEntryLink" href="/skills">Skill 分享区</a>
               <a className="parentEntryLink" href="/beta-guide">内测指南</a>
               <a className="parentEntryLink" href="/privacy">隐私政策</a>
               {isAdmin ? (

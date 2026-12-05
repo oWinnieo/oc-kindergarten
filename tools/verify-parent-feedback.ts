@@ -90,6 +90,10 @@ assert.equal(
   false,
 );
 assert.deepEqual(parseFeedbackContext({ path: 'https://evil', viewMode: '4d', readiness: 'a\u0000b' }), { readiness: 'a b' });
+assert.deepEqual(
+  parseFeedbackContext({ courseSlug: 'word-pdf-images', skillSlug: 'Bad Slug!' }),
+  { courseSlug: 'word-pdf-images' },
+);
 
 // 4. 老师处理：状态枚举、回复与内部备注。
 assert.deepEqual(parseAdminFeedbackPatch({ status: 'resolved', teacherReply: ' 已修复 ', internalNote: '' }), {

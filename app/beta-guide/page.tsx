@@ -48,6 +48,7 @@ export default function BetaGuidePage() {
         <nav aria-label="入园指南导航">
           <a href="/">教室</a>
           <a href="/family">我的宝宝团</a>
+          <a href="/learn">新手学习区</a>
           <a href="/onboarding/parent">开始入园</a>
         </nav>
       </header>

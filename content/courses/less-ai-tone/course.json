@@ -1,0 +1,21 @@
+{
+  "title": "写文档去 AI 味",
+  "summary": "用 AI 写的文章总有一股「AI 味」？让宝宝学会先检测、再按你的意思改写，读起来更像人写的。",
+  "kind": "capability",
+  "sortOrder": 40,
+  "estimatedMinutes": 20,
+  "tags": [
+    "写作",
+    "文档",
+    "去AI味",
+    "润色"
+  ],
+  "suitableAgents": [
+    "Codex",
+    "Claude Code",
+    "OpenClaw 等能读写文件的宝宝"
+  ],
+  "skills": [
+    "lieflat-less-ai-tone"
+  ]
+}
