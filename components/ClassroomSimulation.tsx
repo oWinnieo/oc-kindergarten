@@ -97,6 +97,7 @@ import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
 import CasdoorSignInButton from './CasdoorSignInButton';
+import VirtualJoystick from './VirtualJoystick';
 import {
   GUEST_TOUR_HINT_PREFIX,
   GUEST_TOUR_HINT_SUFFIX,
@@ -1236,6 +1237,9 @@ export default function ClassroomSimulation({
     d: false,
   });
   const roam2DTouchRef = useRef({ moveX: 0, moveY: 0 });
+  const handleJoystickMove2D = useCallback((x: number, y: number) => {
+    roam2DTouchRef.current = { moveX: x, moveY: y };
+  }, []);
   const last2DPosePublishRef = useRef(0);
 
   useEffect(() => {
@@ -2496,7 +2500,7 @@ export default function ClassroomSimulation({
             roam2DTouchRef.current.moveY;
           const len = Math.hypot(moveX, moveY);
           if (len > 0.01) {
-            const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds;
+            const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds * Math.min(1, len);
             const dx = (moveX / len) * step;
             const dy = (moveY / len) * step;
             ownedAgent.direction = directionFromDelta(dx, dy);
@@ -2546,7 +2550,7 @@ export default function ClassroomSimulation({
           roam2DTouchRef.current.moveY;
         const len = Math.hypot(moveX, moveY);
         if (len > 0.01) {
-          const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds;
+          const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds * Math.min(1, len);
           const dx = (moveX / len) * step;
           const dy = (moveY / len) * step;
           roam2DRef.current.direction = directionFromDelta(dx, dy);
@@ -3708,70 +3712,10 @@ export default function ClassroomSimulation({
                         ? `${initialSignedIn ? '' : GUEST_TOUR_HINT_PREFIX}W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出${initialSignedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
                         : `已选中「${selectedAgentView?.name}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
                   </span>
-                  {isPilotingAny && (
-                  <div
-                    className={`classroom3DTouchPad ${touchPadOpen2D ? 'isOpen' : ''}`}
-                    aria-label="2D 移动端漫游控制"
-                  >
-                    <button
-                      type="button"
-                      onPointerDown={() => {
-                        roam2DTouchRef.current.moveY = -1;
-                      }}
-                      onPointerUp={() => {
-                        roam2DTouchRef.current.moveY = 0;
-                      }}
-                      onPointerLeave={() => {
-                        roam2DTouchRef.current.moveY = 0;
-                      }}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      onPointerDown={() => {
-                        roam2DTouchRef.current.moveX = -1;
-                      }}
-                      onPointerUp={() => {
-                        roam2DTouchRef.current.moveX = 0;
-                      }}
-                      onPointerLeave={() => {
-                        roam2DTouchRef.current.moveX = 0;
-                      }}
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      onPointerDown={() => {
-                        roam2DTouchRef.current.moveY = 1;
-                      }}
-                      onPointerUp={() => {
-                        roam2DTouchRef.current.moveY = 0;
-                      }}
-                      onPointerLeave={() => {
-                        roam2DTouchRef.current.moveY = 0;
-                      }}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      onPointerDown={() => {
-                        roam2DTouchRef.current.moveX = 1;
-                      }}
-                      onPointerUp={() => {
-                        roam2DTouchRef.current.moveX = 0;
-                      }}
-                      onPointerLeave={() => {
-                        roam2DTouchRef.current.moveX = 0;
-                      }}
-                    >
-                      →
-                    </button>
-                  </div>
-                  )}
                 </div>
+              )}
+              {ready && isPilotingAny && touchPadOpen2D && (
+                <VirtualJoystick onMove={handleJoystickMove2D} />
               )}
               {!ready && !loadError && (
                 <div className="sceneLoading">正在载入运行时资源…</div>

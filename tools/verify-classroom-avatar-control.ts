@@ -14,6 +14,12 @@ import {
   resolveKeyboardControlAction,
   shouldAutoReleaseOnEvent,
 } from '../lib/classroom-avatar-control';
+import {
+  JOYSTICK_DEADZONE,
+  JOYSTICK_RADIUS_PX,
+  clampJoystickOrigin,
+  joystickVector,
+} from '../lib/virtual-joystick';
 
 const owned = new Set(['baby-1', 'baby-2', 'baby-3']);
 
@@ -253,6 +259,28 @@ assert.deepEqual(
   assert.ok(guide.includes('{OWNERSHIP_REFRESH_TIP}'));
 }
 
+// Virtual joystick math (mobile)
+{
+  const idle = joystickVector(0, 0);
+  assert.deepEqual([idle.x, idle.y, idle.knobX, idle.knobY], [0, 0, 0, 0]);
+  const tiny = joystickVector(JOYSTICK_RADIUS_PX * JOYSTICK_DEADZONE * 0.5, 0);
+  assert.equal(tiny.x, 0, 'inside deadzone outputs no movement');
+  const full = joystickVector(JOYSTICK_RADIUS_PX * 3, 0);
+  assert.ok(Math.abs(full.x - 1) < 1e-9 && full.y === 0, 'beyond radius clamps to full speed');
+  assert.equal(full.knobX, JOYSTICK_RADIUS_PX, 'knob stays on the rim');
+  const diag = joystickVector(JOYSTICK_RADIUS_PX, JOYSTICK_RADIUS_PX);
+  assert.ok(Math.abs(Math.hypot(diag.x, diag.y) - 1) < 1e-9, 'diagonal is normalized');
+  assert.ok(diag.x > 0 && diag.y > 0, 'screen-down is positive y');
+  const half = joystickVector(0, -JOYSTICK_RADIUS_PX * 0.56);
+  assert.ok(half.y < 0 && Math.abs(half.y) > 0.4 && Math.abs(half.y) < 0.6, 'partial push gives partial speed');
+  const bad = joystickVector(Number.NaN, 4);
+  assert.deepEqual([bad.x, bad.y], [0, 0]);
+  assert.equal(clampJoystickOrigin(0, 0, 400), JOYSTICK_RADIUS_PX + 8);
+  assert.equal(clampJoystickOrigin(400, 0, 400), 400 - JOYSTICK_RADIUS_PX - 8);
+  assert.equal(clampJoystickOrigin(200, 0, 400), 200);
+  assert.equal(clampJoystickOrigin(50, 0, 60), 30, 'too-small zone centers the stick');
+}
+
 console.log(
-  'Classroom avatar control regression passed: ownership, WASD takeover, non-hijacking scroll keys, gait toggle, AI auto-release, and local/social presence seam',
+  'Classroom avatar control regression passed: ownership, WASD takeover, non-hijacking scroll keys, gait toggle, AI auto-release, local/social presence seam, and virtual joystick math',
 );

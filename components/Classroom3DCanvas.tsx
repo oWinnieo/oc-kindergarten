@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import AgentSpeechBubble from './AgentSpeechBubble';
+import VirtualJoystick from './VirtualJoystick';
 import type { AgentMessageVisibility } from '@/lib/agent-event-contract';
 import type {
   AgentAppearancePreset,
@@ -707,6 +708,13 @@ export default function Classroom3DCanvas({
     space: false,
   });
   const touchInputRef = useRef({ moveX: 0, moveZ: 0, jump: false });
+  const handleJoystickMove = useCallback((x: number, y: number) => {
+    touchInputRef.current.moveX = x;
+    touchInputRef.current.moveZ = -y;
+  }, []);
+  const handleJoystickJump = useCallback(() => {
+    touchInputRef.current.jump = true;
+  }, []);
   const resetCameraFnRef = useRef<() => void>(() => {});
   const recenterRoamerCameraFnRef = useRef<() => void>(() => {});
 
@@ -2537,79 +2545,11 @@ export default function Classroom3DCanvas({
                 ? `${signedIn ? '' : GUEST_TOUR_HINT_PREFIX}W/A/S/D 移动 · Shift 切步态 · Space 跳跃上桌 · 拖拽转视角 · 滚轮/双指拉近拉远 · Esc 退出${signedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
                 : `已选中「${selectedLabel}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
           </span>
-          {isPiloting && (
-            <div
-              className={`classroom3DTouchPad ${touchPadOpen ? 'isOpen' : ''}`}
-              aria-label="移动端漫游控制"
-            >
-            <button
-              type="button"
-              onPointerDown={() => {
-                touchInputRef.current.moveZ = 1;
-              }}
-              onPointerUp={() => {
-                touchInputRef.current.moveZ = 0;
-              }}
-              onPointerLeave={() => {
-                touchInputRef.current.moveZ = 0;
-              }}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => {
-                touchInputRef.current.moveX = -1;
-              }}
-              onPointerUp={() => {
-                touchInputRef.current.moveX = 0;
-              }}
-              onPointerLeave={() => {
-                touchInputRef.current.moveX = 0;
-              }}
-            >
-              ←
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => {
-                touchInputRef.current.moveZ = -1;
-              }}
-              onPointerUp={() => {
-                touchInputRef.current.moveZ = 0;
-              }}
-              onPointerLeave={() => {
-                touchInputRef.current.moveZ = 0;
-              }}
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              onPointerDown={() => {
-                touchInputRef.current.moveX = 1;
-              }}
-              onPointerUp={() => {
-                touchInputRef.current.moveX = 0;
-              }}
-              onPointerLeave={() => {
-                touchInputRef.current.moveX = 0;
-              }}
-            >
-              →
-            </button>
-            <button
-              type="button"
-              className="isJump"
-              onPointerDown={() => {
-                touchInputRef.current.jump = true;
-              }}
-            >
-              跳
-            </button>
-          </div>
-          )}
         </div>
+      )}
+
+      {isPiloting && touchPadOpen && (
+        <VirtualJoystick onMove={handleJoystickMove} onJump={handleJoystickJump} />
       )}
 
       {!modelsLoaded && (
