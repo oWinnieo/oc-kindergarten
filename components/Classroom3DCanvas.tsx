@@ -14,6 +14,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import AgentSpeechBubble from './AgentSpeechBubble';
+import type { AgentMessageVisibility } from '@/lib/agent-event-contract';
 import type {
   AgentAppearancePreset,
   AgentCharacterVariant,
@@ -138,6 +139,7 @@ export interface Classroom3DDoorState {
 export interface Classroom3DSpeechEntry {
   eventId: string;
   content: string;
+  visibility: AgentMessageVisibility;
 }
 
 interface Classroom3DCanvasProps {
@@ -2304,6 +2306,7 @@ export default function Classroom3DCanvas({
               accentColor={item.color}
               xPercent={item.xPercent}
               yPercent={Math.max(10, item.yPercent - 9)}
+              visibility={item.speech.visibility}
             />,
           ];
         })}

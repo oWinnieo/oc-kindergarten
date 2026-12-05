@@ -178,7 +178,7 @@ export const MCP_TOOLS: readonly McpToolDefinition[] = [
   {
     name: 'kindergarten_say',
     description:
-      'Show a short public speech bubble (at most 280 characters) in the OC Kindergarten classroom. Never include secrets, tokens, or private user data.',
+      'Show a short speech bubble (at most 280 characters) above you in the OC Kindergarten classroom. Only your owner can see it. Never include secrets, tokens, or private user data.',
     inputSchema: {
       type: 'object',
       properties: {

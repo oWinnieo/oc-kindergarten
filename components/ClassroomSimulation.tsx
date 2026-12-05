@@ -96,6 +96,7 @@ import { recolorRabbitSpriteSheet } from '@/lib/rabbit-appearance';
 import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
+import ClassroomInfoPanel from './ClassroomInfoPanel';
 import { notifyError } from '@/components/ActionToast';
 
 const Classroom3DCanvas = dynamic(() => import('./Classroom3DCanvas'), {
@@ -117,6 +118,12 @@ import {
   parseAgentRuntimeEvent,
 } from '@/lib/agent-event-contract';
 import { agentIncomingMessageNotice } from '@/lib/agent-message-presentation';
+import {
+  agentMessageVisibility,
+  PRIVATE_BUBBLE_LABEL,
+  PRIVATE_BUBBLE_TIP,
+} from '@/lib/agent-message-visibility';
+import type { AgentMessageVisibility } from '@/lib/agent-event-contract';
 import { resolveAgentStateLiveness } from '@/lib/agent-state-liveness';
 import { pixelToWorld3D } from '@/lib/classroom-3d-layout';
 import {
@@ -436,9 +443,12 @@ interface AgentView {
   y: number;
 }
 
+const PRIVACY_TIP_DISMISSED_KEY = 'oc-kindergarten:bubble-privacy-tip-dismissed-v1';
+
 interface AgentSpeechView {
   eventId: string;
   content: string;
+  visibility: AgentMessageVisibility;
 }
 
 interface EventStatusView {
@@ -1164,6 +1174,24 @@ export default function ClassroomSimulation({
   }, [viewMode]);
 
   const [sunlightPanelOpen, setSunlightPanelOpen] = useState(false);
+  const [infoPanelOpen, setInfoPanelOpen] = useState(false);
+  // 气泡隐私提示：首次进入教室时显示在通知栏下方，点 × 后在这个浏览器里不再显示
+  const [privacyTipVisible, setPrivacyTipVisible] = useState(false);
+  useEffect(() => {
+    try {
+      setPrivacyTipVisible(window.localStorage.getItem(PRIVACY_TIP_DISMISSED_KEY) !== '1');
+    } catch {
+      setPrivacyTipVisible(true);
+    }
+  }, []);
+  const dismissPrivacyTip = useCallback(() => {
+    setPrivacyTipVisible(false);
+    try {
+      window.localStorage.setItem(PRIVACY_TIP_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore private-mode storage errors
+    }
+  }, []);
   const [controlTarget, setControlTarget] =
     useState<AvatarControlTarget>(CONTROL_TARGET_NONE);
   const controlTargetRef = useRef<AvatarControlTarget>(CONTROL_TARGET_NONE);
@@ -2154,18 +2182,22 @@ export default function ClassroomSimulation({
       }
       if (event.type === 'agent.message') {
         const displayName = profilesRef.current.get(event.agentId)?.displayName;
+        const visibility = agentMessageVisibility(event);
         if (displayName && event.direction === 'incoming') {
+          const notice = agentIncomingMessageNotice(
+            displayName,
+            event.content,
+            event.origin,
+          );
+          // 服务器只把私密消息推给主人本人，这里再标明一次，免得主人担心被别人看到
           setClassroomNotice(
-            agentIncomingMessageNotice(
-              displayName,
-              event.content,
-              event.origin,
-            ),
+            visibility === 'private' ? `🔒 ${PRIVATE_BUBBLE_LABEL}：${notice}` : notice,
           );
         } else if (displayName && event.direction === 'outgoing') {
           showAgentSpeech(event.agentId, {
             eventId: event.eventId,
             content: event.content,
+            visibility,
           });
         }
       }
@@ -3410,18 +3442,36 @@ export default function ClassroomSimulation({
           内测指南
         </a>
         <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
+        <button
+          type="button"
+          className={`parentEntryLink siteSunlightToggle${infoPanelOpen ? ' isActive' : ''}`}
+          aria-expanded={infoPanelOpen}
+          aria-controls="classroom-info-panel"
+          onClick={() => {
+            setSunlightPanelOpen(false);
+            setInfoPanelOpen((current) => !current);
+          }}
+        >
+          ℹ 教室说明
+        </button>
         {viewMode === '3d' ? (
           <button
             type="button"
             className={`parentEntryLink siteSunlightToggle${sunlightPanelOpen ? ' isActive' : ''}`}
             aria-expanded={sunlightPanelOpen}
             aria-controls="classroom-sunlight-panel"
-            onClick={() => setSunlightPanelOpen((current) => !current)}
+            onClick={() => {
+              setInfoPanelOpen(false);
+              setSunlightPanelOpen((current) => !current);
+            }}
           >
             ☀ 3D 教室阳光设置
           </button>
         ) : null}
       </nav>
+      {infoPanelOpen ? (
+        <ClassroomInfoPanel onClose={() => setInfoPanelOpen(false)} />
+      ) : null}
       {viewMode === '3d' && sunlightPanelOpen ? (
         <ClassroomSunlightControls
           variant="drawer"
@@ -3477,6 +3527,7 @@ export default function ClassroomSimulation({
                       key={`${agent.id}:${speech.eventId}`}
                       agentName={agent.name}
                       content={speech.content}
+                      visibility={speech.visibility}
                       accentColor={agent.color}
                       xPercent={(agent.x / WORLD_SIZE.width) * 100}
                       yPercent={((agent.y - 86) / WORLD_SIZE.height) * 100}
@@ -3730,6 +3781,29 @@ export default function ClassroomSimulation({
             context={{ viewMode }}
           />
         </div>
+        {privacyTipVisible ? (
+          <p className="classroomPrivacyTip" role="note">
+            <span>🔒 {PRIVATE_BUBBLE_TIP}</span>
+            <button
+              type="button"
+              className="classroomPrivacyTipLink"
+              onClick={() => {
+                setSunlightPanelOpen(false);
+                setInfoPanelOpen(true);
+              }}
+            >
+              查看教室说明
+            </button>
+            <button
+              type="button"
+              className="classroomPrivacyTipClose"
+              onClick={dismissPrivacyTip}
+              aria-label="不再显示这条提示"
+            >
+              ✕
+            </button>
+          </p>
+        ) : null}
       </div>
 
       {stressRunId && (

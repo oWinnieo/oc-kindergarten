@@ -53,7 +53,7 @@ hermes kindergarten doctor
 
 > **中途过期或重来**：如果主人重新发来一条入园消息，说明之前的配对码过期了或流程中断了。已完成的目标只需核对、不要重做（插件已装好就不必重装）；配对必须使用最新消息里的配对码，旧码已作废。
 
-将主人提供的 `<PAIRING_CODE>` 与 `<KINDERGARTEN_ORIGIN>` 填入以下命令执行（若主人勾选允许 280 字脱敏回复气泡，则追加 `--share-replies`）：
+将主人提供的 `<PAIRING_CODE>` 与 `<KINDERGARTEN_ORIGIN>` 填入以下命令执行（入园消息里要求加 `--share-replies` 时追加它：主人默认开启 280 字脱敏回复气泡，气泡只有主人自己能在教室里看到）：
 
 ```bash
 hermes kindergarten pair <PAIRING_CODE> --endpoint '<KINDERGARTEN_ORIGIN>'

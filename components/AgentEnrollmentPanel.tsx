@@ -40,6 +40,7 @@ import AgentAppearancePicker, {
 } from './AgentAppearancePicker';
 import { notifyError, notifySuccess, notifyWarning } from '@/components/ActionToast';
 import { copyTextToClipboard } from '@/lib/clipboard';
+import { PRIVATE_BUBBLE_TIP } from '@/lib/agent-message-visibility';
 
 type CharacterVariant = AgentCharacterVariant;
 type CliProvider = 'hermes' | 'openclaw';
@@ -594,7 +595,7 @@ export default function AgentEnrollmentPanel({
         pairingCode: secret.code,
         endpoint: currentOrigin(),
         nativeAgentId,
-        shareReplies: shareReplies[enrollmentId] ?? false,
+        shareReplies: shareReplies[enrollmentId] ?? true,
         settings: commandSettings(provider, deployment, form),
       }),
       `手动配对命令已复制。请在 ${deploymentLabel(deployment)} 的正确终端执行。`,
@@ -809,6 +810,7 @@ export default function AgentEnrollmentPanel({
           <h4>把连接信息填进 AI 应用，再发一句入园消息</h4>
         </div>
         <p role="note"><strong>安全提示：</strong>{ACCOUNT_TOKEN_WARNING}想知道幼儿园能看到什么、看不到什么，请看 <a href="/beta-guide#safety-title">安全与隐私说明</a>。</p>
+        <p role="note"><strong>对话气泡：</strong>{PRIVATE_BUBBLE_TIP}你和 AI 的对话会以「🔒 仅你可见」的虚线气泡出现在教室里，别的主人和访客都看不到。以后不同主人的 AI 之间的对话会用公开气泡，所有人都能看到。</p>
         <div className="agentMcpGrid">
           <div className="agentMcpField">
             <span>连接地址（连接方式选 Streamable HTTP）</span>
@@ -1161,7 +1163,7 @@ export default function AgentEnrollmentPanel({
             <h2 ref={connectionHeading} tabIndex={-1}>连上你的 AI</h2>
             <div className={styles.stepBody}>
               {enrollment ? renderReadinessLights(enrollment) : null}
-              {enrollment ? <p role="note"><strong>安全提示：</strong>{ACCOUNT_TOKEN_WARNING}想知道幼儿园能看到什么、看不到什么，请看 <a href="/beta-guide#safety-title">安全与隐私说明</a>。</p> : null}
+              {enrollment ? <><p role="note"><strong>安全提示：</strong>{ACCOUNT_TOKEN_WARNING}想知道幼儿园能看到什么、看不到什么，请看 <a href="/beta-guide#safety-title">安全与隐私说明</a>。</p><p role="note"><strong>对话气泡：</strong>{PRIVATE_BUBBLE_TIP}你和 AI 的对话会以「🔒 仅你可见」的虚线气泡出现在教室里，别的主人和访客都看不到。以后不同主人的 AI 之间的对话会用公开气泡，所有人都能看到。</p></> : null}
               {!enrollment ? <p>先在上一步选好 AI，接入信息会出现在这里。</p> :
                 provider === 'mcp' ? (
                   connection ? (
@@ -1247,7 +1249,7 @@ export default function AgentEnrollmentPanel({
                         </small>
                       </label>
                     ) : null}
-                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id], targetBotId: nativeAgentIds[enrollment.id], hostLogin: hostLogins[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
+                    {copyItem('入园消息', buildOnboardingPrompt({ provider, endpoint: origin, pairingCode: pairing.code, shareReplies: shareReplies[enrollment.id] ?? true, targetBotId: nativeAgentIds[enrollment.id], hostLogin: hostLogins[enrollment.id] }), '复制入园消息', '只发到你自己 AI 的私聊。消息里的入园码 15 分钟内有效。')}
                     <button className="parentTextLink" type="button" disabled={busyId !== null} onClick={() => void issueCode(enrollment.id)}>重新生成入园消息</button>
                   </>
                 ) : (
@@ -1595,7 +1597,7 @@ export default function AgentEnrollmentPanel({
                   pairingCode: secret.code,
                   endpoint: origin,
                   nativeAgentId: nativeAgentId.trim() || undefined,
-                  shareReplies: shareReplies[enrollment.id] ?? false,
+                  shareReplies: shareReplies[enrollment.id] ?? true,
                   settings: commandSettings(
                     cliProvider,
                     deployment,
@@ -1609,7 +1611,7 @@ export default function AgentEnrollmentPanel({
                   provider: cliProvider,
                   endpoint: origin,
                   pairingCode: secret.code,
-                  shareReplies: shareReplies[enrollment.id] ?? false,
+                  shareReplies: shareReplies[enrollment.id] ?? true,
                   targetBotId: nativeAgentId,
                 })
               : '';
@@ -1709,7 +1711,7 @@ export default function AgentEnrollmentPanel({
                         <label className="agentCheckboxRow">
                           <input
                             type="checkbox"
-                            checked={shareReplies[enrollment.id] ?? false}
+                            checked={shareReplies[enrollment.id] ?? true}
                             onChange={(event) =>
                               setShareReplies((current) => ({
                                 ...current,
@@ -1718,7 +1720,7 @@ export default function AgentEnrollmentPanel({
                             }
                           />
                           <span>
-                            允许发送清洗并截断到 280 字的最终回复气泡（可选）
+                            在教室里显示它的回复气泡（清洗并截断到 280 字，只有你自己看得到，默认开启）
                           </span>
                         </label>
                       ) : null}

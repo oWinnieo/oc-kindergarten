@@ -30,6 +30,7 @@
     "./verify-test-agent-purge.ts",
     "./verify-parent-feedback.ts",
     "./verify-classroom-skins.ts",
-    "./verify-user-facing-error.ts"
+    "./verify-user-facing-error.ts",
+    "./verify-message-visibility.ts"
   ]
 }
