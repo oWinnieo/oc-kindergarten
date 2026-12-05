@@ -1,6 +1,6 @@
 # OC Kindergarten Development Plan
 
-## Product plan (v2, 2026-12-05)
+## Product plan (v3, 2026-12-05)
 
 Product positioning, course system, Skill system / Skill Hub, real-Agent
 classroom status and the staged roadmap live in
@@ -8,6 +8,9 @@ classroom status and the staged roadmap live in
 (Chinese). v2 repositions the baby as the owner's real AI "little butler":
 feature lessons ship a Skill that installs onto the owner's enrolled Agent,
 and the classroom mirrors the Agent's live busy / error / offline state.
+v3 sets Phase 1: beginner area + expert forum + Skill Hub (GitHub import,
+search, likes), component-based lessons with owner / Agent views, and
+install / uninstall / failure feedback on one runtime.
 
 ## In progress: universal Agent onboarding (one-click enrollment)
 
