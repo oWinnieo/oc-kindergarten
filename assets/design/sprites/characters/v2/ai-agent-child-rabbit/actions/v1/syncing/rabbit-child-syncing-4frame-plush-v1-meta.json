@@ -1,0 +1,69 @@
+{
+  "character": "ai-agent-child-rabbit",
+  "action": "syncing",
+  "version": "plush-v1",
+  "status": "approved",
+  "approved_on": "2026-12-02",
+  "frame_size": [
+    48,
+    64
+  ],
+  "anchor": [
+    24,
+    64
+  ],
+  "strip": {
+    "path": "rabbit-child-syncing-4frame-plush-v1-strip-48x64.png",
+    "size": [
+      192,
+      64
+    ],
+    "sha256": "7461c1734e52b0daa42bff99724769d82de3c82dfbbee70a8dd8644f8e9f816a"
+  },
+  "grid_2x2": {
+    "path": "rabbit-child-syncing-4frame-plush-v1-2x2-48x64.png",
+    "size": [
+      96,
+      128
+    ],
+    "sha256": "224a61819ab8d2bf33dfe674bce3518aed0251c04913ea0fb15db801c0732942"
+  },
+  "frames": [
+    {
+      "frame": 1,
+      "path": "frames/rabbit-child-syncing-plush-v1-1-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "93edd6564ff6d5a8a3d8bfa82f7c11f829f39c71f6f659b82c414a23fd9245ba"
+    },
+    {
+      "frame": 2,
+      "path": "frames/rabbit-child-syncing-plush-v1-2-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "e7af994dc0bb2a6493ecb6923495b3627fca968b5479a3022d96b56156d95a2c"
+    },
+    {
+      "frame": 3,
+      "path": "frames/rabbit-child-syncing-plush-v1-3-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "3342330d70684057991c97f784ce88465cacfd52733e80a57bd388da84e38afd"
+    },
+    {
+      "frame": 4,
+      "path": "frames/rabbit-child-syncing-plush-v1-4-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "397a64fb1ffc18d1219461f9a2aaca27ef171e1570e0196a0c8891c891bf1b56"
+    }
+  ]
+}

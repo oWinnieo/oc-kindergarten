@@ -21,8 +21,8 @@ import { stressAgentPrefix } from './stress-test-contract';
 
 const OUTBOX_AGENT_REGISTRY = 'agent.registry';
 
-const STRESS_COLORS = ['#3b82a0', '#d56b52', '#6f8a3c'] as const;
-const STRESS_VARIANTS = ['boy', 'girl', 'genderless'] as const;
+const STRESS_COLORS = ['#3b82a0', '#d56b52', '#6f8a3c', '#d88e94'] as const;
+const STRESS_VARIANTS = ['boy', 'girl', 'genderless', 'rabbit'] as const;
 
 export interface StressRunStatus {
   runId: string;

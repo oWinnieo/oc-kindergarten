@@ -534,28 +534,6 @@ button:focus-visible {
   line-height: 1.65;
 }
 
-.parentBetaChoice {
-  display: flex !important;
-  grid-template-columns: none;
-  align-items: flex-start;
-  gap: 10px !important;
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.82);
-}
-
-.parentForm .parentBetaChoice > input {
-  width: 18px;
-  min-height: 18px;
-  margin: 2px 0 0;
-  padding: 0;
-  flex: 0 0 18px;
-}
-
-.parentForm .parentBetaChoice > span {
-  line-height: 1.55;
-}
-
 .parentFormActions {
   display: flex;
   align-items: center;
@@ -1040,6 +1018,12 @@ button:focus-visible {
   box-shadow: 0 0 0 2px rgba(41, 125, 182, 0.1);
 }
 
+.agentAppearanceOptions > label.isDisabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  background: rgba(244, 247, 250, 0.85);
+}
+
 .agentAppearanceOptions input,
 .agentConfirmForm .agentAppearanceOptions input {
   position: absolute;
@@ -1336,7 +1320,7 @@ button:focus-visible {
   border-radius: 8px;
   padding: 18px;
   display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.25fr) auto;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(0, 1.25fr);
   align-items: center;
   gap: 20px;
   background: rgba(255, 255, 255, 0.82);
@@ -1381,14 +1365,20 @@ button:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.familyBehaviorControl {
+.familyAgentActions,
+.familyBehaviorControl,
+.familyAgentLifecycle {
   display: grid;
-  grid-template-columns: repeat(3, minmax(72px, 1fr));
   gap: 6px;
 }
 
+.familyBehaviorControl,
+.familyAgentLifecycle {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .familyBehaviorControl button {
-  height: 38px;
+  min-height: 38px;
   border: 1px solid rgba(23, 50, 74, 0.16);
   border-radius: 6px;
   background: #fff;
@@ -1411,12 +1401,6 @@ button:focus-visible {
   opacity: 0.48;
 }
 
-.familyAgentLifecycle {
-  width: 104px;
-  display: grid;
-  gap: 7px;
-}
-
 .familyAgentLifecycle .parentSecondaryAction {
   width: 100%;
   min-height: 38px;
@@ -1428,7 +1412,7 @@ button:focus-visible {
 }
 
 .familyArchiveAction {
-  min-height: 32px;
+  min-height: 38px;
   border: 0;
   padding: 4px 8px;
   background: transparent;
@@ -2254,7 +2238,8 @@ button:focus-visible {
   .siteQuickLinks {
     right: 12px;
     left: 12px;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
   .parentEntryLink {
@@ -2433,15 +2418,6 @@ button:focus-visible {
 
   .familyParentEditActions > button {
     flex: 1;
-  }
-
-  .familyBehaviorControl {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .familyAgentLifecycle {
-    width: 100%;
-    grid-template-columns: 1fr;
   }
 
   .familyAgentEditForm {
@@ -3117,6 +3093,12 @@ button:focus-visible {
   box-shadow: 0 0 0 2px rgba(41, 125, 182, 0.22), 0 6px 16px rgba(23, 50, 74, 0.22);
 }
 
+.classroom3DNameTag.isControlled {
+  background: #17324a;
+  color: #fffdf6;
+  box-shadow: 0 0 0 2.5px rgba(249, 200, 70, 0.72), 0 6px 18px rgba(23, 50, 74, 0.28);
+}
+
 .classroom3DHud {
   position: absolute;
   z-index: 16;
@@ -3153,6 +3135,10 @@ button:focus-visible {
   color: #fff;
 }
 
+.classroom3DMobileOnly {
+  display: none;
+}
+
 .classroom3DRoamHint {
   position: absolute;
   z-index: 16;
@@ -3169,6 +3155,11 @@ button:focus-visible {
   font-size: 11px;
   font-weight: 700;
   backdrop-filter: blur(10px);
+}
+
+.classroom3DRoamHint.isSubtle {
+  background: rgba(23, 50, 74, 0.68);
+  pointer-events: none;
 }
 
 .classroom3DTouchPad {
@@ -3251,6 +3242,44 @@ button:focus-visible {
   color: var(--agent-speech-accent);
   font-size: 10px;
   font-weight: 900;
+}
+
+.agentSpeechBubbleHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.agentSpeechBubbleScope {
+  flex: none;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* 私密气泡：主人和自家 Agent 的对话，只有主人看得到。虚线边框 + 淡紫底 + 🔒 标签 */
+.agentSpeechBubble.isPrivate {
+  border-style: dashed;
+  background: rgba(246, 241, 255, 0.98);
+}
+
+.agentSpeechBubble.isPrivate::after {
+  border-color: rgb(246, 241, 255) transparent transparent;
+}
+
+.agentSpeechBubble.isPrivate .agentSpeechBubbleScope {
+  background: #ebe2ff;
+  color: #5b3fa8;
+}
+
+/* 公开气泡：以后不同主人的 Agent 之间的对话，所有人都能看到。实线边框 + 白底 + 📣 标签 */
+.agentSpeechBubble.isPublic .agentSpeechBubbleScope {
+  background: #e3f4e8;
+  color: #23733d;
 }
 
 @keyframes agentSpeechEnter {
@@ -3651,6 +3680,10 @@ button:focus-visible {
     font-size: 11px;
   }
 
+  .classroom3DMobileOnly {
+    display: inline-flex;
+  }
+
   .classroom3DRoamHint {
     left: 8px;
     bottom: 44px;
@@ -3660,11 +3693,19 @@ button:focus-visible {
     gap: 6px;
   }
 
+  .classroom3DRoamHint.isSubtle {
+    display: none;
+  }
+
+  .classroom3DRoamHint:not(:has(.classroom3DTouchPad.isOpen)) {
+    display: none;
+  }
+
   .classroom3DRoamHint > span {
     display: none;
   }
 
-  .classroom3DTouchPad {
+  .classroom3DTouchPad.isOpen {
     display: inline-flex;
   }
 
@@ -3742,5 +3783,3301 @@ button:focus-visible {
   .utilityButton,
   .agentCommands button {
     transition: none;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 3D Classroom Sunlight Settings (/family & 3D HUD compact popover)          */
+/* -------------------------------------------------------------------------- */
+
+.familySunlightCard {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255, 253, 247, 0.96), rgba(247, 251, 255, 0.96));
+  box-shadow: 0 10px 26px rgba(23, 50, 74, 0.06);
+}
+
+.familySunlightVisual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(23, 50, 74, 0.08);
+  text-align: center;
+}
+
+.sunlightCompassSvg {
+  width: 128px;
+  height: 128px;
+  flex-shrink: 0;
+}
+
+.familySunlightMeta {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+
+.familySunlightMeta strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.familySunlightMeta p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted, #4f677f);
+}
+
+.sunlightStatusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(246, 184, 59, 0.18);
+  color: #8b5c06;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.familySunlightForm {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.sunlightModeSwitch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sunlightModeSwitch button {
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 11px;
+  padding: 9px 12px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sunlightModeSwitch button:hover {
+  border-color: var(--blue);
+}
+
+.sunlightModeSwitch button.isSelected {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.sunlightAutoPanel {
+  display: grid;
+  gap: 12px;
+}
+
+.sunlightAutoPanel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.sunlightAutoStats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.sunlightAutoStats > div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(23, 50, 74, 0.08);
+}
+
+.sunlightAutoStats dt {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #5c748b);
+  margin-bottom: 3px;
+}
+
+.sunlightAutoStats dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.sunlightCustomPanel {
+  display: grid;
+  gap: 12px;
+}
+
+.sunlightSliders {
+  display: grid;
+  gap: 10px;
+}
+
+.sunlightSliderField {
+  display: grid;
+  gap: 5px;
+}
+
+.sunlightSliderField span {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sunlightSliderField strong {
+  color: var(--blue);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sunlightSliderField input[type='range'] {
+  width: 100%;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+
+.sunlightPresetRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted, #5c748b);
+}
+
+.sunlightPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sunlightPresets button {
+  border: 1px solid rgba(23, 50, 74, 0.15);
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sunlightPresets button:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.sunlightPresets button.isSelected,
+.sunlightPresets button.isSelected:hover {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(41, 125, 182, 0.22);
+}
+
+.sunlightSyncHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #5c748b);
+}
+
+/* Compact 3D HUD sunlight popover */
+.sunlightPopover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: min(320px, calc(100vw - 24px));
+  padding: 13px 14px;
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 16px;
+  background: rgba(255, 253, 248, 0.96);
+  box-shadow: 0 14px 34px rgba(23, 50, 74, 0.22);
+  color: var(--ink);
+  backdrop-filter: blur(12px);
+  display: grid;
+  gap: 10px;
+  z-index: 24;
+}
+
+.sunlightPopoverHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sunlightPopoverHeader > div {
+  display: grid;
+  gap: 1px;
+}
+
+.sunlightPopoverHeader strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.sunlightPopoverHeader span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #5c748b);
+}
+
+.sunlightPopoverClose {
+  border: none;
+  background: rgba(23, 50, 74, 0.08);
+  color: var(--ink);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sunlightAutoSummary {
+  display: grid;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.sunlightAutoSummary p {
+  margin: 0;
+}
+
+.sunlightReadoutChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sunlightReadoutChips span {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(41, 125, 182, 0.1);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sunlightPopoverFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px solid rgba(23, 50, 74, 0.08);
+}
+
+.sunlightPopoverFooter a {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--blue);
+  text-decoration: none;
+}
+
+.sunlightPopoverFooter a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .familySunlightCard {
+    grid-template-columns: 1fr;
+  }
+
+  .sunlightModeSwitch {
+    grid-template-columns: 1fr;
+  }
+}
+
+.familySunlightSection.isClassroomInline {
+  margin-top: 8px;
+  padding-bottom: 16px;
+}
+
+.familySunlightSection.isClassroomInline .familySectionHeading {
+  margin-bottom: 10px;
+}
+
+.familySunlightSection.isClassroomInline .familySunlightCard {
+  padding: 16px 18px;
+}
+
+/* Top-left collapsible 3D sunlight drawer on homepage */
+.siteSunlightToggle {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: inherit;
+}
+
+.siteSunlightToggle.isActive {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.siteSunlightToggle.isActive:hover {
+  background: var(--blue);
+  color: #fff;
+}
+
+.sunlightDrawerPanel {
+  position: fixed;
+  z-index: 42;
+  top: 58px;
+  left: 14px;
+  width: min(410px, calc(100vw - 28px));
+  max-height: calc(100dvh - 74px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 20px;
+  background: rgba(255, 253, 248, 0.96);
+  box-shadow: 0 20px 54px rgba(23, 50, 74, 0.22);
+  backdrop-filter: blur(14px);
+}
+
+.sunlightDrawerPanel .familySectionHeading {
+  margin-bottom: 12px;
+}
+
+.sunlightDrawerPanel .familySectionHeading h2 {
+  font-size: 17px;
+}
+
+.sunlightDrawerPanel .familySunlightCard {
+  grid-template-columns: 1fr;
+  gap: 12px;
+  padding: 12px;
+  box-shadow: none;
+}
+
+.sunlightDrawerPanel .familySunlightVisual {
+  flex-direction: row;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 10px 12px;
+}
+
+.sunlightDrawerPanel .sunlightCompassSvg {
+  width: 92px;
+  height: 92px;
+}
+
+.sunlightDrawerPanel .familySunlightMeta {
+  justify-items: start;
+}
+
+.sunlightDrawerActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sunlightDrawerLink {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--blue);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sunlightDrawerLink:hover {
+  text-decoration: underline;
+}
+
+/* Stage 1: Universal MCP & One-Click Onboarding */
+.agentProviderCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.agentProviderCard {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1.5px solid rgba(23, 50, 74, 0.14);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.agentProviderCard:hover {
+  border-color: rgba(23, 100, 142, 0.38);
+}
+
+.agentProviderCard.isSelected {
+  border-color: #1c78a8;
+  background: linear-gradient(135deg, #f3fbff, #faf7ff);
+  box-shadow: 0 4px 14px rgba(28, 120, 168, 0.1);
+}
+
+.agentProviderCard input[type='radio'] {
+  width: 16px;
+  min-height: 16px;
+  margin-top: 3px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.agentProviderCard > span {
+  display: grid;
+  gap: 4px;
+}
+
+.agentProviderCard strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.agentProviderCard small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.agentPromptBox {
+  border: 1px solid rgba(28, 120, 168, 0.22);
+  background: linear-gradient(135deg, #f4fbff, #f9f6ff);
+}
+
+.agentPromptBox h4 {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.agentPairingHeaderRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.agentCheckboxRow {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.agentCheckboxRow input[type='checkbox'] {
+  width: 16px;
+  min-height: 16px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.agentPromptPreview {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(23, 50, 74, 0.14);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.agentMcpGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.agentMcpField {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.agentMcpField > span {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.agentManualDetails {
+  margin-top: 12px;
+  border: 1px dashed rgba(23, 50, 74, 0.2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.agentManualDetails > summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.agentManualBody {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.betaGuideQuickSteps {
+  margin-top: 22px;
+  padding: 24px;
+  border: 1px solid rgba(28, 120, 168, 0.22);
+  border-radius: 20px;
+  background: linear-gradient(135deg, #f4fbff, #faf7ff);
+  display: grid;
+  gap: 16px;
+}
+
+.betaGuideQuickSteps h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.betaGuideQuickList {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.betaGuideQuickList li strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.betaGuideQuickList li p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.betaGuideManualDetails {
+  margin-top: 22px;
+  padding: 16px 20px;
+  border: 1px dashed rgba(23, 50, 74, 0.22);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.betaGuideManualDetails > summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.betaGuideManualBody {
+  margin-top: 16px;
+  display: grid;
+  gap: 16px;
+}
+
+@media (max-width: 780px) {
+  .agentProviderCards,
+  .agentMcpGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sunlightLampRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(23, 50, 74, 0.1);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sunlightLampToggle {
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #f2f5f8;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.sunlightLampToggle:hover {
+  border-color: var(--blue);
+}
+
+.sunlightLampToggle.isOn {
+  border-color: #d98b16;
+  background: linear-gradient(135deg, #f8b739, #ea941a);
+  color: #fffdf6;
+  box-shadow: 0 4px 14px rgba(234, 148, 26, 0.32);
+}
+
+/* Stage 1.5: 4-step live onboarding readiness lights */
+.agentReadinessTrack {
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.88);
+  display: grid;
+  gap: 8px;
+}
+
+.agentReadinessLights {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.agentReadinessStep {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  background: #f5f7f8;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.agentReadinessStep.isDone {
+  border-color: rgba(39, 117, 79, 0.28);
+  background: #e5f6ec;
+  color: #1f6443;
+}
+
+.agentReadinessDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #c2ccd3;
+  flex-shrink: 0;
+}
+
+.agentReadinessStep.isDone .agentReadinessDot {
+  background: #27a362;
+  box-shadow: 0 0 0 3px rgba(39, 163, 98, 0.18);
+}
+
+.agentReadinessNext {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.pairingExpiredNotice {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-left: 4px solid #c2410c;
+  border-radius: 8px;
+  background: #fff1e8;
+  color: #9a3412;
+  line-height: 1.55;
+}
+
+.pairingExpiredNotice strong {
+  color: #c2410c;
+  font-weight: 800;
+}
+
+.agentHelpTip {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (max-width: 780px) {
+  .agentReadinessLights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 管理员面板：清理测试 Agent */
+.testAgentPurgeList {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.testAgentPurgeList label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.testAgentPurgeList label > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.testAgentPurgeList small,
+.testAgentPurgeList code {
+  overflow-wrap: anywhere;
+  opacity: 0.75;
+}
+
+.testAgentPurgeConfirm {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.testAgentPurgeConfirm input {
+  padding: 6px 8px;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 6px;
+  font: inherit;
+}
+
+.testAgentPurgeButton:not(:disabled) {
+  border-color: #b3261e;
+  color: #b3261e;
+}
+
+.testAgentPurgeHeading {
+  margin: 12px 0 4px;
+  font-size: 0.9rem;
+}
+
+/* 家庭页：转学/毕业（清理本机配对） */
+.familyLeaveDetails {
+  margin-top: 8px;
+}
+
+.familyLeaveDetails summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.familyLeaveDetails p {
+  margin: 6px 0;
+}
+
+.familyLeaveHint {
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.familyLeaveMessage {
+  width: 100%;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.85rem;
+  resize: vertical;
+}
+
+.familyLeaveSteps {
+  margin: 6px 0;
+  padding-left: 1.2em;
+}
+
+.familyLeaveBatch {
+  margin: 8px 0 12px;
+  padding: 8px 10px;
+  border: 1px dashed rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+}
+
+.testAgentPurgeBlocked {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(179, 38, 30, 0.1);
+  color: #b3261e;
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: normal;
+}
+
+.testAgentArchiveButton {
+  margin: 4px 0 0 0;
+  padding: 2px 10px;
+  font-size: 0.8rem;
+}
+
+/* ===== 「告诉老师」反馈 ===== */
+.classroomNoticeRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.classroomNoticeRow .classroomNotice {
+  flex: 1;
+}
+
+.classroomFeedbackTrigger {
+  flex: none;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 6px;
+  padding: 0 14px;
+  background: rgba(255, 253, 246, 0.96);
+  box-shadow: 0 8px 24px rgba(38, 74, 92, 0.1);
+  color: #c2410c;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feedbackInlineTrigger {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #c2410c;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.feedbackTrigger {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 12px;
+  background: var(--paper);
+  color: #c2410c;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feedbackBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(23, 50, 74, 0.45);
+}
+
+.feedbackDialog {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border-radius: 12px;
+  padding: 18px 20px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-align: left;
+}
+
+.feedbackDialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.feedbackDialogHeader h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.feedbackClose {
+  border: 0;
+  background: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.feedbackBody {
+  display: grid;
+  gap: 14px;
+}
+
+.feedbackCategories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.feedbackCategories legend {
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.feedbackCategories label {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.feedbackCategories label.isSelected {
+  border-color: #c2410c;
+  background: #fff1e8;
+  color: #9a3412;
+  font-weight: 700;
+}
+
+.feedbackCategories input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.feedbackField {
+  display: grid;
+  gap: 6px;
+}
+
+.feedbackField > span {
+  font-weight: 700;
+}
+
+.feedbackField textarea,
+.feedbackField select,
+.feedbackLinkRow input,
+.feedbackCategoryAdminList input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #fff;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.feedbackField small {
+  justify-self: end;
+  color: var(--muted);
+}
+
+.feedbackShotActions {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.feedbackLinkRow {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.feedbackLinkRow input {
+  flex: 1;
+}
+
+.feedbackShotList {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.feedbackShotList li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.feedbackShotThumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feedbackShotThumbs img {
+  display: block;
+  width: 120px;
+  height: 80px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.feedbackContextNote {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.feedbackContextNote ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  word-break: break-all;
+}
+
+.feedbackActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.feedbackError {
+  margin: 0;
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.feedbackSuccess {
+  margin: 0;
+  color: #15803d;
+  font-weight: 800;
+}
+
+.myFeedbackList,
+.adminFeedbackList,
+.feedbackCategoryAdminList {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.myFeedbackItem,
+.adminFeedbackCard {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fff;
+}
+
+.myFeedbackMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.myFeedbackMeta time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.myFeedbackMessage {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feedbackStatus {
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.feedbackStatus.status-open {
+  background: #fff1e8;
+  color: #c2410c;
+}
+
+.feedbackStatus.status-in_progress {
+  background: var(--sky);
+  color: var(--blue);
+}
+
+.feedbackStatus.status-resolved {
+  background: #e7f7ee;
+  color: #15803d;
+}
+
+.feedbackReply {
+  margin-top: 10px;
+  border-left: 4px solid var(--mint);
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #f1fbf5;
+}
+
+.feedbackReply time {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.feedbackReply p {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.feedbackOpenBadge {
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: #fff1e8;
+  color: #c2410c;
+  font-weight: 800;
+}
+
+.feedbackFilter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+
+.feedbackFilter button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.feedbackFilter button.isActive {
+  border-color: var(--blue);
+  background: var(--sky);
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.adminFeedbackEditor {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+
+.feedbackCategoryAdminList li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.feedbackCategoryAdminList li input {
+  flex: 1;
+}
+
+.feedbackCategoryAdminList li.isDisabled input {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.adminFeedbackLink {
+  display: inline-block;
+  margin: 4px 0 10px;
+  font-weight: 700;
+}
+
+/* Classroom festive skin picker (nav pill + family sunlight panel) */
+.classroomSkinPicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.classroomSkinPicker select {
+  border: 1px solid rgba(23, 50, 74, 0.18);
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.classroomSkinPickerHint {
+  flex-basis: 100%;
+  color: #5e7690;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sunlightSkinRow {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(23, 50, 74, 0.1);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .classroomSkinPicker .classroomSkinPickerLabel {
+    display: none;
+  }
+}
+
+/* 全站操作结果提示条（components/ActionToast.tsx） */
+.actionToastStack {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 1100;
+  display: grid;
+  gap: 10px;
+  width: min(460px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.actionToast {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid #d5e3ec;
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 10px 28px rgba(23, 50, 74, 0.18);
+  pointer-events: auto;
+  animation: actionToastIn 0.22s ease-out;
+}
+
+.actionToast-success { border-left-color: #2f9e5b; background: #f3fbf6; }
+.actionToast-info { border-left-color: var(--blue); background: #f2f8fc; }
+.actionToast-warning { border-left-color: #d99a1e; background: #fffaf0; }
+.actionToast-error { border-left-color: #c8452f; background: #fff6f4; }
+
+.actionToastIcon {
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.actionToastBody {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.actionToastBody p {
+  margin: 0;
+}
+
+.actionToastMessage {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.actionToastDetail {
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.actionToastHint {
+  color: #5a4a44;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.actionToastReport {
+  margin: 0 2px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #c2410c;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.actionToastClose {
+  border: 0;
+  padding: 0 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.actionToastClose:hover {
+  color: var(--ink);
+}
+
+@keyframes actionToastIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actionToast { animation: none; }
+}
+
+/* 教室说明面板（复用阳光设置抽屉的外框） */
+.classroomInfoPanel {
+  display: grid;
+  gap: 14px;
+}
+
+.classroomInfoSection h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.classroomInfoSection ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.classroomInfoBubbleLegend {
+  display: grid;
+  gap: 8px;
+}
+
+.classroomInfoBubbleSample {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  border: 2px solid var(--blue);
+  border-radius: 14px;
+  padding: 8px 10px;
+  background: #fff;
+}
+
+.classroomInfoBubbleSample p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.classroomInfoBubbleSample.isPrivate {
+  border-style: dashed;
+  background: rgb(246, 241, 255);
+}
+
+.classroomInfoBubbleSample.isPrivate .agentSpeechBubbleScope {
+  background: #ebe2ff;
+  color: #5b3fa8;
+}
+
+.classroomInfoBubbleSample.isPublic .agentSpeechBubbleScope {
+  background: #e3f4e8;
+  color: #23733d;
+}
+
+.classroomInfoNote {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: rgba(23, 50, 74, 0.72);
+}
+
+/* 通知栏下方的一次性气泡隐私提示 */
+.classroomPrivacyTip {
+  margin: 8px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border: 1px dashed #b9a6ec;
+  border-radius: 12px;
+  padding: 6px 10px;
+  background: rgb(246, 241, 255);
+  color: #4a3590;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.classroomPrivacyTipLink {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--blue);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.classroomPrivacyTipClose {
+  margin-left: auto;
+  border: none;
+  background: rgba(23, 50, 74, 0.08);
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* 引导页「安全与隐私」：标题 + 分组卡片，单栏阅读 */
+.betaGuidePrivacy {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 32px 0;
+  display: grid;
+  gap: 26px;
+  scroll-margin-top: 24px;
+}
+
+.betaGuidePrivacyHeader {
+  max-width: 760px;
+}
+
+.betaGuidePrivacyHeader h2 {
+  margin: 4px 0 10px;
+  font-size: 25px;
+  letter-spacing: 0;
+}
+
+.betaGuidePrivacyHeader p:last-child {
+  margin: 0;
+  color: rgba(23, 50, 74, 0.78);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.betaGuidePrivacyGroup {
+  display: grid;
+  gap: 12px;
+}
+
+.betaGuidePrivacyGroup h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.betaGuidePrivacyGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.betaGuidePrivacyGrid li,
+.betaGuidePrivacyFeature {
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 4px 16px rgba(23, 50, 74, 0.05);
+}
+
+.betaGuidePrivacyGrid li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 6px;
+  align-content: start;
+}
+
+.betaGuidePrivacyGrid li strong {
+  align-self: center;
+  font-size: 15px;
+}
+
+.betaGuidePrivacyGrid li p {
+  grid-column: 2;
+  margin: 0;
+  color: rgba(23, 50, 74, 0.82);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.betaGuidePrivacyIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(39, 125, 185, 0.1);
+  font-size: 17px;
+}
+
+.betaGuidePrivacyFeature {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 10px;
+  border: 2px dashed #b9a6ec;
+  background: rgb(246, 241, 255);
+}
+
+.betaGuidePrivacyFeature .betaGuidePrivacyIcon {
+  background: #ebe2ff;
+}
+
+.betaGuidePrivacyFeature strong {
+  display: block;
+  margin: 5px 0 6px;
+  font-size: 15px;
+  color: #4a3590;
+}
+
+.betaGuidePrivacyFeature p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: rgba(23, 50, 74, 0.86);
+}
+
+.betaGuidePrivacyWarning {
+  margin: 0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #fff4e5;
+  border: 1px solid #f3c98b;
+  color: #7a4a0c;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .betaGuidePrivacyGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 内测资料迁移选择（入园页、我的宝宝团共用） */
+.betaMigrationChoice {
+  display: grid;
+  gap: 12px;
+}
+
+.betaMigrationIntro,
+.betaMigrationLegacy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.betaMigrationLegacy {
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #fff4e5;
+  border: 1px solid #f3c98b;
+  color: #7a4a0c;
+  font-weight: 700;
+}
+
+.betaMigrationOptions {
+  display: grid;
+  gap: 8px;
+}
+
+.betaMigrationOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+
+.betaMigrationOption.isSelected {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(39, 125, 185, 0.18);
+}
+
+.betaMigrationOption input {
+  margin-top: 3px;
+}
+
+.betaMigrationOption span {
+  display: grid;
+  gap: 3px;
+}
+
+.betaMigrationOption small {
+  color: rgba(23, 50, 74, 0.72);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.betaMigrationLists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.betaMigrationList {
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+}
+
+.betaMigrationList.isIncluded {
+  background: #eef8f1;
+  border: 1px solid #bfe3c9;
+}
+
+.betaMigrationList.isExcluded {
+  background: #f6f7f9;
+  border: 1px solid rgba(23, 50, 74, 0.12);
+}
+
+.betaMigrationList ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  line-height: 1.6;
+}
+
+.betaMigrationFootnote {
+  color: rgba(23, 50, 74, 0.66);
+}
+
+@media (max-width: 720px) {
+  .betaMigrationLists {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 「显示对话气泡」开关 */
+.classroomBubbleToggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 10px 0 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgb(246, 241, 255);
+  border: 1px dashed #b9a6ec;
+  cursor: pointer;
+}
+
+.classroomBubbleToggle input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: #5b3fa8;
+}
+
+.classroomBubbleToggle span {
+  display: grid;
+  gap: 3px;
+}
+
+.classroomBubbleToggle strong {
+  font-size: 13.5px;
+  color: #4a3590;
+}
+
+.classroomBubbleToggle small {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(23, 50, 74, 0.78);
+}
+
+/* ---------- 登录弹框（小窗口登录） ---------- */
+.authLoginBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(23, 50, 74, 0.42);
+  backdrop-filter: blur(3px);
+  animation: authLoginFade 160ms ease-out;
+}
+
+.authLoginDialog {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border: 3px solid #fff;
+  border-radius: 22px;
+  padding: 26px 24px 22px;
+  background:
+    radial-gradient(circle at 88% 0%, rgba(249, 200, 70, 0.35), transparent 9rem),
+    radial-gradient(circle at 0% 100%, rgba(99, 198, 154, 0.22), transparent 10rem),
+    var(--paper);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  color: var(--ink);
+  text-align: center;
+  animation: authLoginPop 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.authLoginClose {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(23, 50, 74, 0.06);
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.authLoginClose:hover {
+  background: rgba(23, 50, 74, 0.12);
+  color: var(--ink);
+}
+
+.authLoginHero {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  padding: 8px 14px;
+  background: var(--sky);
+  font-size: 26px;
+}
+
+.authLoginDialog h2 {
+  margin: 6px 0 8px;
+  font-size: 1.35rem;
+}
+
+.authLoginLead {
+  margin: 0 0 12px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.authLoginPoints {
+  margin: 0 0 18px;
+  border-radius: 14px;
+  padding: 10px 14px 10px 30px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.authLoginActions {
+  display: grid;
+  gap: 10px;
+}
+
+.authLoginActions .parentPrimaryAction,
+.authLoginActions .parentSecondaryAction {
+  width: 100%;
+  justify-content: center;
+}
+
+.authLoginPrimary {
+  min-height: 46px;
+  font-size: 1rem;
+}
+
+.authLoginStatus {
+  margin: 14px 0 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--sky);
+  color: var(--ink);
+  font-size: 0.9rem;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.authLoginStatusWarn {
+  background: #ffe9e3;
+}
+
+.authLoginStatusDone {
+  background: #e3f6ec;
+}
+
+.authLoginLink {
+  display: inline;
+  margin: 0 0 0 4px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.authLoginInline {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+
+.authPopupPage {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.authPopupCard {
+  width: min(360px, 100%);
+  border: 3px solid #fff;
+  border-radius: 22px;
+  padding: 28px 22px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  color: var(--ink);
+  text-align: center;
+}
+
+.authPopupCard h1 {
+  margin: 8px 0;
+  font-size: 1.25rem;
+}
+
+.authPopupCard p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.authPopupMascot {
+  font-size: 40px;
+}
+
+@keyframes authLoginFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes authLoginPop {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .authLoginBackdrop,
+  .authLoginDialog {
+    animation: none;
+  }
+}
+
+/* 未登录时的「游客参观」按钮：比普通 HUD 按钮更醒目 */
+.classroom3DHudButton.isGuestTour {
+  border-color: var(--yellow-dark);
+  background: var(--yellow);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 4px 0 var(--yellow-dark);
+}
+
+.classroom3DHudButton.isGuestTour:hover {
+  background: #ffd866;
+}
+
+/* ---------- 手机虚拟摇杆（左下浮动摇杆 + 右下跳跃键） ---------- */
+.virtualJoystickLayer {
+  display: none;
+  position: absolute;
+  z-index: 17;
+  inset: 0;
+  pointer-events: none;
+}
+
+.virtualJoystickZone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 55%;
+  height: 62%;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.virtualJoystickBase {
+  position: absolute;
+  left: 88px;
+  top: calc(100% - 96px);
+  width: 104px;
+  height: 104px;
+  margin: -52px 0 0 -52px;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 253, 246, 0.32), rgba(23, 50, 74, 0.28));
+  box-shadow: 0 6px 18px rgba(23, 50, 74, 0.22);
+  opacity: 0.55;
+  transition: opacity 120ms ease;
+}
+
+.virtualJoystickBase.isActive {
+  opacity: 0.95;
+  transition: none;
+}
+
+.virtualJoystickKnob {
+  width: 48px;
+  height: 48px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe38f, var(--yellow) 55%, var(--yellow-dark));
+  box-shadow: 0 4px 10px rgba(23, 50, 74, 0.3);
+  pointer-events: none;
+}
+
+.virtualJoystickJump {
+  position: absolute;
+  right: 22px;
+  bottom: 30px;
+  width: 68px;
+  height: 68px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffb3a4, var(--coral) 60%, #d8604b);
+  box-shadow: 0 5px 0 #c24f3b, 0 8px 16px rgba(23, 50, 74, 0.28);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.virtualJoystickJump.isPressed {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #c24f3b, 0 4px 10px rgba(23, 50, 74, 0.28);
+}
+
+@media (max-width: 760px), (pointer: coarse) {
+  .virtualJoystickLayer {
+    display: block;
+  }
+}
+
+/* ========================================================================== */
+/* 首页教室：手机全屏 + 左侧抽屉菜单                                          */
+/* ========================================================================== */
+.mobileMenuToggle,
+.mobileNoticeToast,
+.mobilePrimaryAction,
+.mobileDrawerBackdrop,
+.mobileClassroomDrawer {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .classroomHomeApp .siteQuickLinks,
+  .classroomHomeApp .viewModeSwitcher,
+  .classroomHomeApp .classroomNoticeRow,
+  .classroomHomeApp .classroomPrivacyTip,
+  .classroomHomeApp .sceneViewport .classroom3DHud {
+    display: none;
+  }
+
+  .classroomHomeApp .canvasWorkspace {
+    position: fixed;
+    z-index: 1;
+    inset: 0;
+    min-height: 0;
+    height: 100dvh;
+    padding: 0;
+    display: block;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(255, 220, 126, 0.3), transparent 18rem),
+      #d7eef9;
+  }
+
+  .classroomHomeApp .classroomStage {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+  }
+
+  .classroomHomeApp .canvasOnlyViewport,
+  .classroomHomeApp .sceneViewport {
+    width: 100%;
+    max-height: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .classroomHomeApp .sceneViewport.is3DView {
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  .classroomHomeApp .mobileMenuToggle {
+    position: fixed;
+    z-index: 40;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 10px;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 2px solid #fff;
+    border-radius: 14px;
+    background: rgba(255, 253, 246, 0.94);
+    box-shadow: 0 6px 16px rgba(23, 50, 74, 0.2);
+    color: var(--ink);
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  .classroomHomeApp .mobileNoticeToast {
+    position: fixed;
+    z-index: 39;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 62px;
+    right: 10px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 2px solid #fff;
+    border-radius: 14px;
+    padding: 8px 12px;
+    background: rgba(23, 50, 74, 0.82);
+    color: #fffdf6;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.45;
+    text-align: left;
+    backdrop-filter: blur(8px);
+  }
+
+  .classroomHomeApp .mobileNoticeToast.hasTopRightAction {
+    right: 124px;
+  }
+
+  .classroomHomeApp .mobileNoticeToast.isCollapsed {
+    right: auto;
+    width: 44px;
+    justify-content: center;
+    padding: 0;
+    background: rgba(255, 253, 246, 0.94);
+    box-shadow: 0 6px 16px rgba(23, 50, 74, 0.2);
+  }
+
+  .classroomHomeApp .mobileNoticeToast.isCollapsed .mobileNoticeText {
+    display: none;
+  }
+
+  .classroomHomeApp .mobileNoticeText {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+  }
+
+  .classroomHomeApp .mobilePrimaryAction {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    bottom: calc(22px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    max-width: calc(100vw - 40px);
+    min-height: 48px;
+    border: 3px solid #fff;
+    border-radius: 999px;
+    padding: 0 22px;
+    background: var(--yellow);
+    box-shadow: 0 5px 0 var(--yellow-dark), 0 10px 22px rgba(23, 50, 74, 0.25);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 900;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .classroomHomeApp .mobilePrimaryAction.isPiloting {
+    top: calc(10px + env(safe-area-inset-top));
+    right: 10px;
+    bottom: auto;
+    left: auto;
+    transform: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border-width: 2px;
+    background: rgba(255, 253, 246, 0.94);
+    box-shadow: 0 6px 16px rgba(23, 50, 74, 0.2);
+    font-size: 13px;
+  }
+
+  .classroomHomeApp .mobileDrawerBackdrop.isOpen {
+    position: fixed;
+    z-index: 1090;
+    inset: 0;
+    display: block;
+    background: rgba(23, 50, 74, 0.38);
+  }
+
+  .classroomHomeApp .mobileClassroomDrawer {
+    position: fixed;
+    z-index: 1100;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(80vw, 320px);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    border-radius: 0 22px 22px 0;
+    padding: calc(14px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+    background:
+      radial-gradient(circle at 100% 0%, rgba(249, 200, 70, 0.28), transparent 10rem),
+      var(--paper);
+    box-shadow: 18px 0 50px rgba(23, 50, 74, 0.25);
+    transform: translateX(-105%);
+    visibility: hidden;
+    transition: transform 220ms ease, visibility 0s linear 220ms;
+  }
+
+  .classroomHomeApp .mobileClassroomDrawer.isOpen {
+    transform: none;
+    visibility: visible;
+    transition: transform 220ms ease;
+  }
+
+  .mobileDrawerHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--ink);
+    font-size: 17px;
+  }
+
+  .mobileDrawerClose {
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(23, 50, 74, 0.07);
+    color: var(--muted);
+    font-size: 22px;
+  }
+
+  .mobileDrawerGroup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-top: 1px dashed var(--line);
+    padding-top: 12px;
+  }
+
+  .mobileDrawerGroup h3 {
+    width: 100%;
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+  }
+
+  .mobileDrawerGroup .parentEntryLink {
+    min-height: 38px;
+  }
+
+  .mobileDrawerSegment {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    border-radius: 12px;
+    padding: 3px;
+    background: var(--sky);
+  }
+
+  .mobileDrawerSegment button {
+    min-height: 38px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink);
+    font-weight: 800;
+  }
+
+  .mobileDrawerSegment button.isActive {
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(23, 50, 74, 0.15);
+  }
+
+  .mobileDrawerHudSlot {
+    width: 100%;
+  }
+
+  .mobileDrawerHudSlot .classroom3DHud {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-start;
+    max-width: none;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .mobileDrawerHudSlot .classroom3DHudButton {
+    min-height: 38px;
+    border-color: var(--line);
+    background: #fff;
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .mobileDrawerHudSlot .classroom3DHudButton.isActive,
+  .mobileDrawerHudSlot .classroom3DHudButton.isGuestTour {
+    background: var(--yellow);
+    color: var(--ink);
+  }
+
+  .mobileDrawerNotice {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .classroomHomeApp .virtualJoystickZone {
+    width: 50%;
+    height: 45%;
+  }
+
+  .classroomHomeApp .virtualJoystickBase {
+    top: calc(100% - 104px - env(safe-area-inset-bottom));
+  }
+
+  .classroomHomeApp .virtualJoystickJump {
+    bottom: calc(30px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ========================================================================== */
+/* 管理后台 /admin/classroom：调试面板常驻 + 可收起的教室预览                 */
+/* ========================================================================== */
+.adminConsoleApp.canvasApp {
+  overflow: visible;
+}
+
+.adminConsoleBar {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 20px;
+  background: rgba(255, 253, 246, 0.95);
+  backdrop-filter: blur(10px);
+}
+
+.adminConsoleTitle {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.adminConsoleNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.adminConsoleApp .canvasWorkspace {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(360px, 460px) minmax(0, 1fr);
+  align-items: start;
+  place-items: initial;
+  gap: 20px;
+  padding: 20px;
+}
+
+.adminConsoleApp .canvasWorkspace.isPreviewCollapsed {
+  grid-template-columns: minmax(0, 860px);
+  justify-content: center;
+}
+
+.adminConsoleApp .classroomStage {
+  position: sticky;
+  top: 76px;
+  width: 100%;
+  max-width: none;
+}
+
+.adminConsoleApp .classroomStage.isPreviewCollapsed {
+  display: none;
+}
+
+.adminConsoleApp .debugPanel {
+  position: static;
+  order: -1;
+  width: auto;
+  max-height: calc(100dvh - 116px);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.adminConsoleApp .canvasWorkspace.isPreviewCollapsed .debugPanel {
+  max-height: none;
+}
+
+.adminConsoleLocked {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+@media (max-width: 900px) {
+  .adminConsoleApp .canvasWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .adminConsoleApp .classroomStage {
+    position: static;
+    order: -2;
+  }
+
+  .adminConsoleApp .debugPanel {
+    max-height: none;
+    inset: auto;
+  }
+
+  .adminConsoleNav {
+    margin-left: 0;
+  }
+}
+
+/* ---------- 隐私政策 /privacy ---------- */
+.privacyShell {
+  width: min(860px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 64px;
+}
+
+.privacyPolicy {
+  margin-top: 18px;
+  border: 3px solid #fff;
+  border-radius: 24px;
+  padding: clamp(20px, 4vw, 40px);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  color: var(--ink);
+  line-height: 1.8;
+}
+
+.privacyHeader h1 {
+  margin: 4px 0 6px;
+  font-size: clamp(28px, 5vw, 38px);
+}
+
+.privacyMeta {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.privacyPolicy section {
+  border-top: 1px dashed var(--line);
+  margin-top: 22px;
+  padding-top: 18px;
+}
+
+.privacyPolicy h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.privacyPolicy h3 {
+  margin: 14px 0 4px;
+  font-size: 15px;
+}
+
+.privacyPolicy p {
+  margin: 0 0 10px;
+}
+
+.privacyPolicy ul {
+  margin: 0 0 10px;
+  padding-left: 22px;
+}
+
+.privacyPolicy li + li {
+  margin-top: 4px;
+}
+
+.privacyPolicy code {
+  border-radius: 6px;
+  padding: 1px 6px;
+  background: var(--sky);
+  font-size: 0.9em;
+}
+
+.privacyPolicy a {
+  color: var(--blue);
+}
+
+.privacyHighlights {
+  list-style: none;
+  padding: 14px 16px !important;
+  border-radius: 16px;
+  background: var(--cream);
+}
+
+.privacyEnglish {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* ---- 第一阶段：新手学习区 / Skill 分享区 / 上课亮灯 ---- */
+.learnShell {
+  width: min(1080px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 28px 0 72px;
+  color: var(--ink);
+}
+
+.learnTopbar {
+  min-height: 48px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.parentBrand.learnBrand {
+  margin-bottom: 0;
+}
+
+.learnTopbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.learnTopbar nav a,
+.learnTopbarLogin {
+  color: var(--blue);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.learnTopbar nav a[aria-current='page'] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--yellow);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+.learnIntro {
+  padding: 40px 0 26px;
+  max-width: 720px;
+}
+
+.learnIntro h1 {
+  margin: 6px 0 12px;
+  font-size: clamp(26px, 4vw, 38px);
+  line-height: 1.2;
+}
+
+.learnIntro p {
+  color: var(--muted);
+  line-height: 1.75;
+}
+
+.learnSearch {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.learnSearch input {
+  flex: 1 1 260px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  color: var(--ink);
+}
+
+.learnSearch input:focus {
+  outline: none;
+  border-color: var(--yellow);
+}
+
+.learnWelcomeCard {
+  margin-bottom: 22px;
+  padding: 20px 22px;
+  border: 2px dashed var(--yellow-dark);
+  border-radius: 20px;
+  background: var(--cream);
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.learnWelcomeCard strong {
+  font-size: 20px;
+}
+
+.learnWelcomeCard span:last-child {
+  color: var(--muted);
+}
+
+.learnWelcomeBadge {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--yellow);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.learnEmpty {
+  padding: 30px 0;
+  color: var(--muted);
+}
+
+.learnCourseGrid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.learnCourseCard {
+  height: 100%;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgba(67, 86, 94, 0.08);
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.learnCourseCard:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+.learnCourseCard strong {
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.learnCourseSummary {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.learnCourseMeta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.learnTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.learnTags span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sky);
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.learnKindBadge {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #eef1f3;
+  color: var(--muted);
+}
+
+.learnKindBadge.is-capability {
+  background: #e5f6ec;
+  color: #1f6443;
+}
+
+.learnKindBadge.is-foundation {
+  background: var(--cream);
+  color: var(--yellow-dark);
+}
+
+.learnKindBadge.is-skill {
+  background: var(--sky);
+  color: var(--blue);
+}
+
+.learnCourse {
+  padding-top: 22px;
+  display: grid;
+  gap: 22px;
+}
+
+.learnCourseHeader {
+  display: grid;
+  gap: 8px;
+}
+
+.learnCourseHeader h1 {
+  margin: 0;
+  font-size: clamp(24px, 3.6vw, 34px);
+}
+
+.learnCourseHeader p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.learnBack {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.learnCourseSkills a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.learnCourseBody {
+  padding: 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+  display: grid;
+  gap: 18px;
+}
+
+.markdownView {
+  line-height: 1.8;
+  font-size: 15px;
+}
+
+.markdownView h2,
+.markdownView h3,
+.markdownView h4 {
+  margin: 18px 0 8px;
+  line-height: 1.35;
+}
+
+.markdownView h2 {
+  font-size: 20px;
+}
+
+.markdownView h3 {
+  font-size: 17px;
+}
+
+.markdownView p,
+.markdownView ul,
+.markdownView ol {
+  margin: 8px 0;
+}
+
+.markdownView a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.markdownView code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #eef3f6;
+  font-size: 0.92em;
+}
+
+.markdownView pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #17324a;
+  color: #f3f7fa;
+}
+
+.markdownView pre code {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+
+.markdownView blockquote {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-left: 4px solid var(--yellow);
+  border-radius: 8px;
+  background: var(--cream);
+}
+
+.markdownTableWrap {
+  overflow-x: auto;
+}
+
+.markdownView table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.markdownView th,
+.markdownView td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.markdownView th {
+  background: var(--sky);
+}
+
+.learnAgentView {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.learnAgentViewBody {
+  width: 100%;
+  padding: 16px 18px;
+  border: 2px dashed var(--sky-strong);
+  border-radius: 16px;
+  background: #fff;
+}
+
+.learnAgentViewNote {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.learnPanel {
+  padding: 22px 24px;
+  border: 2px solid var(--yellow);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 16px;
+}
+
+.learnPanel h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.learnPanel p {
+  margin: 0;
+  line-height: 1.7;
+}
+
+.learnAgentPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.learnAgentPicker button {
+  padding: 10px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.learnAgentPicker button span,
+.learnAgentSingle span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.learnAgentPicker button.isSelected {
+  border-color: var(--yellow-dark);
+  background: var(--cream);
+}
+
+.learnAgentSingle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.learnStep {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.learnPrompt {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.learnInlineButton {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.learnInlineButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.learnManual {
+  width: 100%;
+  font-size: 13px;
+}
+
+.learnManual summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.learnManual ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.learnManual li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.learnRolePicker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.learnRolePicker legend {
+  margin-bottom: 8px;
+  font-weight: 800;
+}
+
+.learnRolePicker label {
+  padding: 12px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.learnRolePicker label.isSelected {
+  border-color: var(--yellow-dark);
+  background: var(--cream);
+}
+
+.learnRolePicker input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.learnRolePicker span {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.learnCelebrate {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #e5f6ec;
+}
+
+.learnPassed {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #eef8f2;
+}
+
+.learnProblem {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fff1e8;
+  color: #7c2d12;
+}
+
+.learnRateRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.learnStars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.learnStar {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 22px;
+  line-height: 1;
+  color: #d5dbe0;
+  cursor: pointer;
+}
+
+.learnStar.isOn {
+  color: var(--yellow-dark);
+}
+
+.learnExempt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.learnNotice {
+  color: #b42318;
+  font-size: 14px;
+}
+
+.learnActionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.skillCard {
+  position: relative;
+}
+
+.skillCard .skillLikeButton {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.skillLikeButton {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.skillLikeButton.isLiked {
+  border-color: var(--yellow-dark);
+  background: var(--cream);
+}
+
+.skillFacts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 10px 18px;
+  font-size: 14px;
+}
+
+.skillFacts dt {
+  color: var(--muted);
+  font-weight: 800;
+}
+
+.skillFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.skillFacts a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.skillCommit {
+  color: var(--muted);
+}
+
+.skillLicenseNote {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fff7e0;
+  color: #7a5200;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.skillSafety {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.lessonLights {
+  width: 100%;
+}
+
+.agentReadinessStep.isFailed {
+  border-color: rgba(194, 65, 12, 0.3);
+  background: #fff1e8;
+  color: #9a3412;
+}
+
+.agentReadinessStep.isFailed .agentReadinessDot {
+  background: #c2410c;
+}
+
+.lessonLightNotes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.familyLearningAgent {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+
+.familyLearningAgent h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.familyLearningBlock h4 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.familyLearningBlock ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.familyLearningBlock li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.familyLearningBlock li.familyLearningSkill {
+  display: grid;
+  justify-items: start;
+}
+
+.familyLearningSkillRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.familyLearningBlock a {
+  color: var(--blue);
+  font-weight: 700;
+}
+
+.familyLearningStatus {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #eef1f3;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.familyLearningStatus.is-passed,
+.familyLearningStatus.is-installed {
+  background: #e5f6ec;
+  color: #1f6443;
+}
+
+.familyLearningStatus.is-learned {
+  background: var(--cream);
+  color: var(--yellow-dark);
+}
+
+.familyLearningStatus.is-failed,
+.familyLearningStatus.is-unsuitable,
+.familyLearningStatus.is-install_failed {
+  background: #fff1e8;
+  color: #9a3412;
+}
+
+@media (max-width: 760px) {
+  .learnShell {
+    width: calc(100% - 24px);
+    padding-top: 18px;
+  }
+
+  .learnTopbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .learnCourseBody,
+  .learnPanel {
+    padding: 16px;
+  }
+
+  .learnRolePicker {
+    grid-template-columns: 1fr;
+  }
+
+  .skillFacts {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .skillFacts dd {
+    margin-bottom: 8px;
   }
 }

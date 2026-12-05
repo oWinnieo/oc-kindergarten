@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { OwnerAgentMoment } from '@/lib/agent-moment-owner-contract';
 import AgentMomentComposer from './AgentMomentComposer';
 import AgentMomentQrCode from './AgentMomentQrCode';
+import { copyWithFeedback, notifyError, notifySuccess } from '@/components/ActionToast';
 
 interface AgentMomentLibraryProps {
   enrollmentId: string;
@@ -70,7 +71,7 @@ export default function AgentMomentLibrary({
         setNextCursor(body.nextCursor);
         setPhase('ready');
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : '无法读取成长册');
+        setError(notifyError(caught, '无法读取成长册'));
         setPhase('error');
       }
     },
@@ -120,12 +121,14 @@ export default function AgentMomentLibrary({
       if (action === 'duplicate') {
         setItems((current) => [body.moment!, ...current]);
         setEditing(body.moment);
+        notifySuccess('已复制一份草稿，可以接着编辑。');
       } else {
         replace(body.moment);
         setEditing(null);
+        notifySuccess('这条成长瞬间已下架，分享链接不再能打开。');
       }
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '无法更新成长瞬间');
+      setError(notifyError(caught, '无法更新成长瞬间'));
     }
   };
 
@@ -193,7 +196,10 @@ export default function AgentMomentLibrary({
                           <button
                             type="button"
                             onClick={() =>
-                              void navigator.clipboard.writeText(shareUrl)
+                              void copyWithFeedback(shareUrl, '分享链接', {
+                                successHint: '可以发给朋友看看。',
+                                manualHint: '可以点开这条成长瞬间，在分享链接框里手动复制。',
+                              })
                             }
                           >
                             复制链接

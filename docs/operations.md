@@ -209,6 +209,16 @@ token 分发给内测用户。恢复本版本后既有未撤销 credential 可�
   `frontend` 与 `fullstack` 均为 `present`；站点返回 `200`，Web/PostgreSQL restart count
   和 pending outbox 均为 0。T+24h、T+48h、T+72h 只读复查已安排，外部用户独立入园仍未完成。
 
+### Pending: beta.5 persisted runtime identities (2026-12-05)
+
+- 插件仓库 `v0.5.0-beta.5`（PR #3，tag 指向 `de48dc6`）起持久化安装实例 ID，并在配对时保存
+  服务端绑定的实例 ID；从旧版升级若 `status --json` 报告 `migration_required`，需写入
+  `credentialRuntimeInstanceIds["openclaw:<agent>"]` 后 `apply`，或重新配对。
+- 2026-12-05 起入园消息与 `public/join/openclaw.md` 固定为 beta.5（此前仍为 beta.4，导致已装
+  beta.5 的主机被入园指南要求降级）。
+- **待验收**：真实 OpenClaw 主机上的 beta.4 → beta.5 升级、新装配对、Gateway 重启后绑定保持、
+  `migration_required` 迁移路径尚未在本文档记录验收结果。
+
 ### Acceptance record: 2026-07-23 (conditional beta)
 
 - 生产应用部署到 `b5fd442`，Web image digest 为
@@ -437,8 +447,9 @@ docker compose up -d --no-build --no-deps --force-recreate oc-kindergarten
 
 自动化通过后，使用可丢弃的真实 Casdoor 主人和 OpenClaw Agent 做浏览器验收：
 
-1. 从未登录的 `/family` 单击一次“使用 Casdoor 登录”，确认直接进入 Casdoor，而不是停在
-   NextAuth provider 选择页；登录后必须返回 `/family`。
+1. 从未登录的 `/family` 单击「登录 / 注册」，弹出幼儿园风格登录框；点「打开登录小窗口」应直接进入
+   Casdoor（不停在 NextAuth provider 选择页），登录完成后小窗口自动关闭、`/family` 原地刷新为已登录。
+   拦截弹窗时应提示并可改为「在本页跳转登录」，跳转登录后必须返回 `/family`。
 2. 同时打开两个教室标签页，在 `/family` 修改 active Agent 的展示名、角色外观和标识色；两个
    教室标签页都应在不刷新的情况下更新同一角色，且控制台没有 warning/error。
 3. 暂时出园后修改资料，两个教室标签页都不得让角色重新出现；恢复入园后两页都显示最新资料。

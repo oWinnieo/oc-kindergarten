@@ -12,6 +12,7 @@
   "include": [
     "./verify-openclaw-adapters.ts",
     "./verify-hermes-adapter.ts",
+    "./verify-mcp-bridge.ts",
     "./verify-agent-registry.ts",
     "./verify-agent-appearance.ts",
     "./verify-provider-binding.ts",
@@ -24,6 +25,13 @@
     "./verify-agent-moments.ts",
     "./verify-capacity-stress.ts",
     "./verify-scene-agent-selection.ts",
-    "./verify-classroom-3d-sim.ts"
+    "./verify-classroom-3d-sim.ts",
+    "./verify-classroom-avatar-control.ts",
+    "./verify-test-agent-purge.ts",
+    "./verify-parent-feedback.ts",
+    "./verify-classroom-skins.ts",
+    "./verify-user-facing-error.ts",
+    "./verify-message-visibility.ts",
+    "./verify-learning.ts"
   ]
 }

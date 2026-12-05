@@ -1,0 +1,58 @@
+{
+  "character_id": "ai-agent-child-rabbit",
+  "asset": "static",
+  "revision": "plush-v1",
+  "status": "approved",
+  "reference_concept": "assets/design/concepts/kindergarten-ai-agent-rabbit/kindergarten-ai-agent-rabbit-concept-v1-plush.png",
+  "frame_size_px": [
+    48,
+    64
+  ],
+  "anchor_px": [
+    24,
+    64
+  ],
+  "bottom_anchor_y": 62,
+  "processor": {
+    "tool": "agent-sprite-forge generate2dsprite.py process",
+    "version": "0.6.0",
+    "key": "magenta",
+    "despill_radius": 1,
+    "qa_status": "pass",
+    "opaque_key_px": 0,
+    "outer_ring_spill_fraction": 0.0,
+    "enclosed_key_pockets": 0,
+    "key_hued_px": 0
+  },
+  "normalization": {
+    "method": "premultiplied-lanczos-downscale; bottom-aligned y=62; alpha-cut=80",
+    "target_total_height_px": 57,
+    "output_bbox": [
+      7,
+      5,
+      41,
+      62
+    ],
+    "output_size_px": [
+      34,
+      57
+    ],
+    "horizontal_center_x": 24.0
+  },
+  "static": "assets/design/sprites/characters/v2/ai-agent-child-rabbit/static/rabbit-child-static-plush-v1-48x64.png",
+  "sha256": "3a99e33f763a79a40c56cd242ef78fb0ae266c3bcd64c734eba20fb006b6d8ad",
+  "qc": {
+    "size_px": [
+      48,
+      64
+    ],
+    "bbox": [
+      7,
+      5,
+      41,
+      62
+    ],
+    "visible_magenta_pixels": 0,
+    "touches_edge": false
+  }
+}

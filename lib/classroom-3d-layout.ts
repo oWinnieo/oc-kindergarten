@@ -8,11 +8,12 @@ export const CLASSROOM_3D_ROOM = {
   floorMaxX: 4.0,
   backWallZ: -1.25,
   frontEdgeZ: 2.25,
-  wallHeight: 2.45,
+  wallHeight: 2.55,
   tileMeters: 0.5,
-  roamerRadius: 0.17,
-  agentRadius: 0.16,
-  cameraMinY: 0.18,
+  roamerRadius: 0.2,
+  agentRadius: 0.2,
+  characterHeight: 0.56,
+  cameraMinY: 0.16,
   cameraMaxY: 5.4,
 } as const;
 
@@ -141,6 +142,41 @@ export const CLASSROOM_3D_FURNITURE: readonly Classroom3DFurnitureSpec[] = [
     maxZ: 1.82,
     topY: 0.48,
   },
+  {
+    id: 'reading-floor-lamp',
+    label: '阅读角落地灯',
+    actionState: null,
+    colliderKind: 'solid',
+    minX: -3.84,
+    maxX: -3.52,
+    minZ: 1.46,
+    maxZ: 1.78,
+    topY: 1.66,
+  },
+  {
+    // Little step ladder by the right picture window: Space-jump onto the low step,
+    // then onto the top platform to look out of the window
+    id: 'window-ladder-step',
+    label: '窗边小梯子（下层）',
+    actionState: null,
+    colliderKind: 'jumpable',
+    minX: 3.2,
+    maxX: 3.52,
+    minZ: 0.28,
+    maxZ: 0.82,
+    topY: 0.31,
+  },
+  {
+    id: 'window-ladder-top',
+    label: '窗边小梯子（顶层）',
+    actionState: null,
+    colliderKind: 'jumpable',
+    minX: 3.52,
+    maxX: 3.9,
+    minZ: 0.26,
+    maxZ: 0.84,
+    topY: 0.62,
+  },
 ] as const;
 
 export interface CharacterColorwayPalette {
@@ -197,6 +233,18 @@ export const CHARACTER_3D_COLORWAYS: Record<
       wheelHub: '#83c7f5',
       wheelCenter: '#2e6eb8',
     },
+    rabbit: {
+      outfitPrimary: '#f3d2cc',
+      outfitAccent: '#fdf5f1',
+      shirt: '#fdf5f1',
+      backpack: '#f3d2cc',
+      backpackAccent: '#d88e94',
+      accessoryPrimary: '#e0342e',
+      accessoryAccent: '#fdf5f1',
+      chassisAccent: '#d88e94',
+      wheelHub: '#f3d2cc',
+      wheelCenter: '#d88e94',
+    },
   },
   meadow: {
     boy: {
@@ -234,6 +282,18 @@ export const CHARACTER_3D_COLORWAYS: Record<
       chassisAccent: '#3d9685',
       wheelHub: '#86decb',
       wheelCenter: '#2f776a',
+    },
+    rabbit: {
+      outfitPrimary: '#f3d2cc',
+      outfitAccent: '#fdf5f1',
+      shirt: '#fdf5f1',
+      backpack: '#f3d2cc',
+      backpackAccent: '#d88e94',
+      accessoryPrimary: '#e0342e',
+      accessoryAccent: '#fdf5f1',
+      chassisAccent: '#d88e94',
+      wheelHub: '#f3d2cc',
+      wheelCenter: '#d88e94',
     },
   },
   berry: {
@@ -273,6 +333,18 @@ export const CHARACTER_3D_COLORWAYS: Record<
       wheelHub: '#f7a6b6',
       wheelCenter: '#a83c52',
     },
+    rabbit: {
+      outfitPrimary: '#f3d2cc',
+      outfitAccent: '#fdf5f1',
+      shirt: '#fdf5f1',
+      backpack: '#f3d2cc',
+      backpackAccent: '#d88e94',
+      accessoryPrimary: '#e0342e',
+      accessoryAccent: '#fdf5f1',
+      chassisAccent: '#d88e94',
+      wheelHub: '#f3d2cc',
+      wheelCenter: '#d88e94',
+    },
   },
 };
 
@@ -280,4 +352,5 @@ export const CHARACTER_GLB_URLS: Record<AgentCharacterVariant, string> = {
   boy: '/models/characters/boy.glb',
   girl: '/models/characters/girl.glb',
   genderless: '/models/characters/genderless.glb',
+  rabbit: '/models/characters/rabbit.glb',
 };

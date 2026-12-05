@@ -1,5 +1,45 @@
 # OC Kindergarten Development Plan
 
+## Next up: Phase 1 learning + Skill Hub (planned 2026-12-05)
+
+Engineering plan (Chinese):
+[`product/phase1-development-plan.md`](product/phase1-development-plan.md).
+Migration `0014_learning_core` (courses, skills, lesson progress, agent
+skills, likes), repo-managed course content imported on migrate, `/learn`
+and `/skills` pages, owner-marked "合格", reuse of `agent_profiles` and
+`parent_feedback`; no Agent protocol change in P0. Milestones M0–M6, with
+production launch (M6) gated on owner confirmation.
+
+## Product plan (v3, 2026-12-05)
+
+Product positioning, course system, Skill system / Skill Hub, real-Agent
+classroom status and the staged roadmap live in
+[`product/oc-kindergarten-development-plan.md`](product/oc-kindergarten-development-plan.md)
+(Chinese). v2 repositions the baby as the owner's real AI "little butler":
+feature lessons ship a Skill that installs onto the owner's enrolled Agent,
+and the classroom mirrors the Agent's live busy / error / offline state.
+v3 sets Phase 1: beginner area + expert forum + Skill Hub (GitHub import,
+search, likes), component-based lessons with owner / Agent views, and
+install / uninstall / failure feedback on one runtime.
+
+## In progress: universal Agent onboarding (one-click enrollment)
+
+Status: plan accepted on 2026-12-02; Stage 1 (Remote MCP channel + one-click
+enrollment guidance) is in progress. Full plan, compatibility matrix, stages
+and acceptance gates:
+[`agent-integrations/universal-agent-onboarding-plan.md`](agent-integrations/universal-agent-onboarding-plan.md).
+
+Summary:
+
+1. Extend by protocol family (`openclaw`, `hermes`, `mcp`, later `hooks`), not
+   by product brand; new clients such as WorkBuddy, Grok Bot, Qwen or Doubao
+   mostly need guidance and client templates only.
+2. Replace the 7-step beta guide with an "enrollment prompt" that lets the
+   Agent install and pair itself, plus a one-click MCP connection for cloud
+   Agents. The manual flow stays as a troubleshooting mode.
+3. Keep every existing safety gate: scoped credentials, one-time pairing,
+   owner confirmation before public entry, whitelisted non-sensitive events.
+
 ## Completed: Hermes H1 provider-neutral baseline and H2 plugin beta.1
 
 Status: implemented and locally accepted on 2026-08-01. The standalone local

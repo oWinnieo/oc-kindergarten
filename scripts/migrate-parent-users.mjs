@@ -4,7 +4,12 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
 export const APPLY_CONFIRMATION = 'MIGRATE_ELIGIBLE_BETA_PARENTS';
-export const MIGRATION_NOTICE_VERSION = '2026-08-02-v1';
+export const LEGACY_MIGRATION_NOTICE_VERSION = '2026-08-02-v1';
+export const MIGRATION_NOTICE_VERSION = '2026-12-05-v2';
+export const ACCEPTED_MIGRATION_NOTICE_VERSIONS = [
+  LEGACY_MIGRATION_NOTICE_VERSION,
+  MIGRATION_NOTICE_VERSION,
+];
 
 function identityKey(row) {
   return `${row.oidc_issuer}\u0000${row.oidc_subject}`;
@@ -145,6 +150,7 @@ export async function runParentUserMigration({
         parent.updated_at,
         beta.cohort,
         beta.notice_version,
+        beta.migration_scope,
         beta.acknowledged_at,
         beta.created_at AS beta_created_at,
         beta.updated_at AS beta_updated_at
@@ -153,7 +159,7 @@ export async function runParentUserMigration({
         ON beta.parent_user_id = parent.id
       WHERE beta.migration_eligible = TRUE
         AND beta.acknowledged_at IS NOT NULL
-        AND beta.notice_version = ${MIGRATION_NOTICE_VERSION}
+        AND beta.notice_version = ANY(${ACCEPTED_MIGRATION_NOTICE_VERSIONS}::text[])
       ORDER BY parent.id
     `;
     const targetRows = await target`
@@ -191,9 +197,10 @@ export async function runParentUserMigration({
         await transaction`
           INSERT INTO beta_participants (
             parent_user_id, cohort, migration_eligible, notice_version,
-            acknowledged_at, created_at, updated_at
+            migration_scope, acknowledged_at, created_at, updated_at
           ) VALUES (
             ${row.id}::uuid, ${row.cohort}, TRUE, ${row.notice_version},
+            ${row.notice_version === MIGRATION_NOTICE_VERSION ? row.migration_scope : 'profile'},
             ${row.acknowledged_at}, ${row.beta_created_at}, ${row.beta_updated_at}
           )
         `;
@@ -206,7 +213,7 @@ export async function runParentUserMigration({
               ON target_beta.parent_user_id = target_parent.id
             WHERE target_parent.id = ANY(${plan.inserts.map((row) => row.id)}::uuid[])
               AND target_beta.migration_eligible = TRUE
-              AND target_beta.notice_version = ${MIGRATION_NOTICE_VERSION}
+              AND target_beta.notice_version = ANY(${ACCEPTED_MIGRATION_NOTICE_VERSIONS}::text[])
           `
         : [{ count: 0 }];
       insertedCount = verification[0]?.count ?? 0;

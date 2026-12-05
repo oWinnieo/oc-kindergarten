@@ -9,6 +9,7 @@ export const AGENT_EVENT_SCHEMA_VERSION = 1 as const;
 export const AGENT_EVENT_SOURCES = [
   'openclaw',
   'hermes',
+  'mcp',
   'command',
   'mock',
   'replay',
@@ -24,6 +25,13 @@ export const AGENT_MESSAGE_SENDER_ROLES = [
   'unknown',
 ] as const;
 export const CLASSROOM_SCENE_POINT_IDS = [CLASSROOM_ENTRANCE_ID] as const;
+/**
+ * 消息气泡的可见范围。
+ * - private（默认）：主人和自家 Agent 之间的对话，只推给这个 Agent 的主人。
+ * - public：预留给以后不同主人的 Agent 之间的对话，教室里所有人都能看到。
+ * Runtime 适配器（OpenClaw / Hermes / MCP）只产生 private 消息。
+ */
+export const AGENT_MESSAGE_VISIBILITIES = ['private', 'public'] as const;
 
 export type AgentEventSource = (typeof AGENT_EVENT_SOURCES)[number];
 export type AgentPresenceAction = (typeof AGENT_PRESENCE_ACTIONS)[number];
@@ -34,6 +42,7 @@ export type AgentMessageConversationType =
 export type AgentMessageSenderRole =
   (typeof AGENT_MESSAGE_SENDER_ROLES)[number];
 export type ClassroomScenePointId = (typeof CLASSROOM_SCENE_POINT_IDS)[number];
+export type AgentMessageVisibility = (typeof AGENT_MESSAGE_VISIBILITIES)[number];
 
 export interface AgentMessageOrigin {
   channel: AgentMessageChannel;
@@ -69,6 +78,8 @@ export interface AgentMessageEvent extends AgentEventBase {
   direction: AgentMessageDirection;
   content: string;
   origin?: AgentMessageOrigin;
+  /** 不写时按 private 处理 */
+  visibility?: AgentMessageVisibility;
 }
 
 export type AgentRuntimeEvent =
@@ -165,6 +176,12 @@ export function parseAgentRuntimeEvent(input: unknown): AgentEventParseResult {
     }
     if (Array.from(input.content).length > 280) {
       return { ok: false, error: 'message content 不能超过 280 个字符' };
+    }
+    if (
+      input.visibility !== undefined &&
+      !includesValue(AGENT_MESSAGE_VISIBILITIES, input.visibility)
+    ) {
+      return { ok: false, error: 'message visibility 只能是 private 或 public' };
     }
     if (input.origin !== undefined) {
       if (!isRecord(input.origin)) {

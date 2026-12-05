@@ -58,6 +58,19 @@ if (legacyAppearance.ok) {
   assert.equal(legacyAppearance.profile.appearancePreset, 'classic');
 }
 
+const rabbitProfile = parseAgentProfileInput({
+  ...ownerProfile,
+  agentId: 'owner-42:bunny',
+  displayName: '小绒兔',
+  characterVariant: 'rabbit',
+  appearancePreset: 'classic',
+});
+assert.equal(rabbitProfile.ok, true);
+if (rabbitProfile.ok) {
+  assert.equal(rabbitProfile.profile.characterVariant, 'rabbit');
+  assert.equal(rabbitProfile.profile.appearancePreset, 'classic');
+}
+
 assert.equal(
   parseAgentProfileInput({ ...ownerProfile, ownerId: undefined }).ok,
   false,

@@ -66,6 +66,15 @@ export interface EnrolledAgentSummary extends ProviderAgentDraft {
   updatedAt: string;
 }
 
+export interface AgentEnrollmentReadiness {
+  credentialIssued: boolean;
+  agentConnected: boolean;
+  draftSubmitted: boolean;
+  ownerConfirmed: boolean;
+  liveEventReceived: boolean;
+  nextStep: string;
+}
+
 export interface AgentEnrollmentView {
   id: string;
   status: AgentEnrollmentStatus;
@@ -80,6 +89,77 @@ export interface AgentEnrollmentView {
   createdAt: string;
   updatedAt: string;
   agent?: EnrolledAgentSummary;
+  readiness?: AgentEnrollmentReadiness;
+}
+
+export function hasCustomizedMcpDraft(
+  draft: ProviderAgentDraft | undefined,
+): boolean {
+  if (!draft) return false;
+  if (draft.displayName && draft.displayName.trim() !== 'MCP 宝宝') {
+    return true;
+  }
+  if (draft.role && draft.role.trim().length > 0) return true;
+  if (draft.personalitySummary && draft.personalitySummary.trim().length > 0) {
+    return true;
+  }
+  if (draft.capabilities && draft.capabilities.length > 0) return true;
+  return false;
+}
+
+export function computeEnrollmentReadiness(input: {
+  provider?: AgentProvider;
+  status: AgentEnrollmentStatus;
+  draftProfile?: ProviderAgentDraft;
+  hasUsedCredential?: boolean;
+  hasLiveEvent?: boolean;
+}): AgentEnrollmentReadiness {
+  const isMcp = input.provider === 'mcp';
+  const credentialIssued = input.status !== 'draft';
+  const agentConnected = isMcp
+    ? Boolean(input.hasUsedCredential) || input.status === 'active' || input.status === 'suspended'
+    : input.status === 'pending_parent_confirmation' ||
+      input.status === 'active' ||
+      input.status === 'suspended';
+  const draftSubmitted = isMcp
+    ? hasCustomizedMcpDraft(input.draftProfile) || input.status === 'active' || input.status === 'suspended'
+    : agentConnected;
+  const ownerConfirmed = input.status === 'active';
+  const liveEventReceived = ownerConfirmed && Boolean(input.hasLiveEvent);
+
+  let nextStep: string;
+  if (input.status === 'archived') {
+    nextStep = '该 Agent 已归档。';
+  } else if (input.status === 'suspended') {
+    nextStep = '已暂停入园，可在“我的宝宝团”中随时恢复。';
+  } else if (!credentialIssued) {
+    nextStep = isMcp
+      ? '点「准备连接信息」。'
+      : '点「生成入园消息」。';
+  } else if (!agentConnected) {
+    nextStep = isMcp
+      ? '把连接地址和密钥填进 AI 应用的连接器，再发送入园消息。'
+      : '把入园消息发给你的 AI，等它回复配好了。';
+  } else if (!ownerConfirmed) {
+    nextStep = isMcp && !draftSubmitted
+      ? 'AI 已连上！可以等它自我介绍，也可以现在就起名、选造型，点「确认入园」。'
+      : 'AI 已连上，请给它起名、选造型，点「确认入园」。';
+  } else if (!liveEventReceived) {
+    nextStep = isMcp
+      ? '已确认入园！让 AI 干点活，教室里的宝宝动起来就全部完成了。'
+      : '已确认入园！跟 AI 聊一句，教室里的宝宝动起来就全部完成了。';
+  } else {
+    nextStep = '全部完成！宝宝已经在教室里了。';
+  }
+
+  return {
+    credentialIssued,
+    agentConnected,
+    draftSubmitted,
+    ownerConfirmed,
+    liveEventReceived,
+    nextStep,
+  };
 }
 
 export interface RuntimeEnrollmentPairingInput {

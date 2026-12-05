@@ -7,6 +7,7 @@ import {
   type MutableRefObject,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -84,8 +85,33 @@ import berryGirlErrorUrl from '@/assets/design/sprites/characters/v2/colorways/v
 import berryGirlResearchingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/researching/girl-child-researching-berry-v1-strip-48x64.png';
 import berryGirlSyncingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/syncing/girl-child-syncing-berry-v1-strip-48x64.png';
 import berryGirlWritingUrl from '@/assets/design/sprites/characters/v2/colorways/v1/berry/ai-agent-child-girl/actions/v1/writing/girl-child-writing-berry-v1-strip-48x64.png';
+import rabbitIdleUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/idle/rabbit-child-idle-plush-v1-strip-48x64.png';
+import rabbitMoveUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/moving/v1/rabbit-child-move-8dir-4frame-plush-v1-48x64.png';
+import rabbitExecutingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/executing/rabbit-child-executing-4frame-plush-v1-strip-48x64.png';
+import rabbitErrorUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/error/rabbit-child-error-4frame-plush-v1-strip-48x64.png';
+import rabbitResearchingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/researching/rabbit-child-researching-4frame-plush-v1-strip-48x64.png';
+import rabbitSyncingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/syncing/rabbit-child-syncing-4frame-plush-v1-strip-48x64.png';
+import rabbitWritingUrl from '@/assets/design/sprites/characters/v2/ai-agent-child-rabbit/actions/v1/writing/rabbit-child-writing-4frame-plush-v1-strip-48x64.png';
+import { recolorRabbitSpriteSheet } from '@/lib/rabbit-appearance';
 import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
+import ClassroomSunlightControls from './ClassroomSunlightControls';
+import CasdoorSignInButton from './CasdoorSignInButton';
+import VirtualJoystick from './VirtualJoystick';
+import PortalOrInline from './PortalOrInline';
+import { MOBILE_CLASSROOM_QUERY, useMediaQuery } from '@/lib/use-media-query';
+import {
+  GUEST_TOUR_HINT_PREFIX,
+  GUEST_TOUR_HINT_SUFFIX,
+  visitorRoamLabel,
+  visitorRoamTitle,
+} from '@/lib/classroom-visitor-copy';
+import ClassroomInfoPanel from './ClassroomInfoPanel';
+import {
+  loadShowChatBubbles,
+  subscribeShowChatBubbles,
+} from '@/lib/classroom-bubble-preference';
+import { notifyError } from '@/components/ActionToast';
 
 const Classroom3DCanvas = dynamic(() => import('./Classroom3DCanvas'), {
   ssr: false,
@@ -106,7 +132,27 @@ import {
   parseAgentRuntimeEvent,
 } from '@/lib/agent-event-contract';
 import { agentIncomingMessageNotice } from '@/lib/agent-message-presentation';
+import {
+  agentMessageVisibility,
+  PRIVATE_BUBBLE_LABEL,
+  PRIVATE_BUBBLE_TIP,
+} from '@/lib/agent-message-visibility';
+import type { AgentMessageVisibility } from '@/lib/agent-event-contract';
 import { resolveAgentStateLiveness } from '@/lib/agent-state-liveness';
+import { pixelToWorld3D } from '@/lib/classroom-3d-layout';
+import {
+  type AvatarControlTarget,
+  type AvatarPresenceTransport,
+  CONTROL_TARGET_NONE,
+  canTakeOverAgent,
+  createLocalAvatarPresenceTransport,
+  cycleOwnedAgentId,
+  getControlledOwnedAgentId,
+  isEditableEventTarget,
+  pickDefaultSelectedAgentId,
+  resolveKeyboardControlAction,
+  shouldAutoReleaseOnEvent,
+} from '@/lib/classroom-avatar-control';
 import {
   CLASSROOM_SNAPSHOT_END_EVENT,
   CLASSROOM_SNAPSHOT_EVENT,
@@ -150,12 +196,50 @@ import {
   TILE_SIZE,
   tileToAnchor,
   WALKABILITY,
+  isTileWalkable,
+  setDecorBlockedTiles,
   WORLD_SIZE,
 } from '@/lib/classroom-runtime';
+import { CLASSROOM_NOT_MINE_TIP } from '@/lib/help-tips';
+import FeedbackButton from '@/components/FeedbackButton';
+import ClassroomSkinPicker from '@/components/ClassroomSkinPicker';
+import {
+  drawClassroom2DSkinWallDecor,
+  drawClassroom2DWindow,
+  getClassroom2DSkinFloorDecor,
+} from '@/lib/classroom-2d-scene';
+import {
+  type ClassroomSkyPhase,
+  loadSunlightConfig,
+  resolveClassroomLighting,
+  SUNLIGHT_CHANGE_EVENT,
+  SUNLIGHT_STORAGE_KEY,
+} from '@/lib/classroom-3d-sunlight';
+import {
+  type ClassroomSkinId,
+  getClassroomSkin,
+  loadSkinPreference,
+  resolveClassroomSkin,
+  subscribeSkinPreference,
+} from '@/lib/classroom-skins';
 
 const FRAME_SIZE = { width: 48, height: 64 } as const;
 const MOVE_FRAME_MS = 125;
 const MOVE_SPEED_PX_PER_SECOND = 70;
+const ROAM_2D_SPEED_PX_PER_SECOND = 86;
+const ROAM_2D_SPAWN: Point = { x: 256, y: 168 };
+const ROAM_2D_VARIANTS: readonly CharacterId[] = [
+  'rabbit',
+  'boy',
+  'girl',
+  'genderless',
+];
+const ROAM_2D_VARIANT_LABELS: Record<CharacterId, string> = {
+  boy: '男孩',
+  girl: '女孩',
+  genderless: '无性别',
+  rabbit: '小兔子',
+};
 const DOOR_POSITION = { x: 296, y: 0 } as const;
 const DOOR_TRANSITION_MS = 360;
 const DOOR_OPEN_HOLD_MS = 1500;
@@ -173,6 +257,48 @@ const ADMIN_ONLY_TEST_AGENT_IDS = new Set([
   'agent-bloom',
   'agent-spark',
 ]);
+
+const TEST_AGENT_PURGE_CONFIRMATION = '确认删除';
+
+interface PurgeableAgentView {
+  agentId: string;
+  displayName: string;
+  source: string;
+  providers: string[];
+  parentDisplayName: string | null;
+  parentEmail: string | null;
+  enrollmentStatus: string | null;
+  presence: string | null;
+  state: string | null;
+  archived: boolean;
+  purgeEligible: boolean;
+}
+
+interface PurgeableEnrollmentView {
+  enrollmentId: string;
+  status: string;
+  provider: string | null;
+  nativeAgentId: string | null;
+  draftDisplayName: string | null;
+  parentDisplayName: string | null;
+  parentEmail: string | null;
+  purgeEligible: boolean;
+  updatedAt: string;
+}
+
+const PURGE_ENROLLMENT_STATUS_LABELS: Record<string, string> = {
+  draft: '待生成配对码',
+  awaiting_pairing: '等待配对',
+  pending_parent_confirmation: '等待确认',
+  active: '在园（无档案）',
+  suspended: '已暂停（无档案）',
+  archived: '已归档',
+};
+
+function purgeOwnerLabel(name: string | null, email: string | null): string {
+  if (name && email) return `${name}（${email}）`;
+  return name ?? email ?? '未知家长';
+}
 
 function isAdminOnlyTestAgent(agentId: string): boolean {
   return ADMIN_ONLY_TEST_AGENT_IDS.has(agentId);
@@ -278,7 +404,14 @@ type ImageKey =
   | 'berryGenderlessWriting'
   | 'berryGenderlessExecuting'
   | 'berryGenderlessError'
-  | 'berryGenderlessSyncing';
+  | 'berryGenderlessSyncing'
+  | 'rabbitIdle'
+  | 'rabbitMove'
+  | 'rabbitResearching'
+  | 'rabbitWriting'
+  | 'rabbitExecuting'
+  | 'rabbitError'
+  | 'rabbitSyncing';
 
 interface AgentSpec {
   id: string;
@@ -324,9 +457,12 @@ interface AgentView {
   y: number;
 }
 
+const PRIVACY_TIP_DISMISSED_KEY = 'oc-kindergarten:bubble-privacy-tip-dismissed-v1';
+
 interface AgentSpeechView {
   eventId: string;
   content: string;
+  visibility: AgentMessageVisibility;
 }
 
 interface EventStatusView {
@@ -336,6 +472,55 @@ interface EventStatusView {
   sequence: number;
   agentId: string;
   detail: string;
+}
+
+interface Roamer2DState {
+  active: boolean;
+  x: number;
+  y: number;
+  direction: Direction;
+  moving: boolean;
+  variant: CharacterId;
+  action: AgentTaskState;
+}
+
+function isRoam2DPointWalkable(x: number, y: number): boolean {
+  if (x < 18 || x > WORLD_SIZE.width - 18 || y < 72 || y > WORLD_SIZE.height - 6) {
+    return false;
+  }
+  const [col, row] = pointToTile({ x, y });
+  return isTileWalkable([col, row]);
+}
+
+function snapPointToWalkable2D(x: number, y: number): Point {
+  if (isRoam2DPointWalkable(x, y)) return { x, y };
+  const [startCol, startRow] = pointToTile({ x, y });
+  const maxRow = WALKABILITY.length - 1;
+  const maxCol = WALKABILITY[0].length - 1;
+  let best: Point | null = null;
+  let bestDistSq = Number.POSITIVE_INFINITY;
+  for (let radius = 0; radius <= 10; radius += 1) {
+    for (let dr = -radius; dr <= radius; dr += 1) {
+      for (let dc = -radius; dc <= radius; dc += 1) {
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== radius) continue;
+        const r = startRow + dr;
+        const c = startCol + dc;
+        if (r < 0 || r > maxRow || c < 0 || c > maxCol) continue;
+        if (!isTileWalkable([c, r])) continue;
+        const anchor = tileToAnchor([c, r]);
+        if (!isRoam2DPointWalkable(anchor.x, anchor.y)) continue;
+        const dx = anchor.x - x;
+        const dy = anchor.y - y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          best = anchor;
+        }
+      }
+    }
+    if (best) return best;
+  }
+  return { ...ROAM_2D_SPAWN };
 }
 
 interface AgentNameTagLayout {
@@ -468,6 +653,17 @@ const CHARACTER_ASSETS: Record<
         error: 'genderlessError',
       },
     },
+    rabbit: {
+      movingImage: 'rabbitMove',
+      stateImages: {
+        idle: 'rabbitIdle',
+        writing: 'rabbitWriting',
+        researching: 'rabbitResearching',
+        executing: 'rabbitExecuting',
+        syncing: 'rabbitSyncing',
+        error: 'rabbitError',
+      },
+    },
   },
   meadow: {
     boy: {
@@ -503,6 +699,17 @@ const CHARACTER_ASSETS: Record<
         error: 'meadowGenderlessError',
       },
     },
+    rabbit: {
+      movingImage: 'rabbitMove',
+      stateImages: {
+        idle: 'rabbitIdle',
+        writing: 'rabbitWriting',
+        researching: 'rabbitResearching',
+        executing: 'rabbitExecuting',
+        syncing: 'rabbitSyncing',
+        error: 'rabbitError',
+      },
+    },
   },
   berry: {
     boy: {
@@ -536,6 +743,17 @@ const CHARACTER_ASSETS: Record<
         executing: 'berryGenderlessExecuting',
         syncing: 'berryGenderlessSyncing',
         error: 'berryGenderlessError',
+      },
+    },
+    rabbit: {
+      movingImage: 'rabbitMove',
+      stateImages: {
+        idle: 'rabbitIdle',
+        writing: 'rabbitWriting',
+        researching: 'rabbitResearching',
+        executing: 'rabbitExecuting',
+        syncing: 'rabbitSyncing',
+        error: 'rabbitError',
       },
     },
   },
@@ -722,6 +940,13 @@ const IMAGE_URLS: Record<ImageKey, string> = {
   berryGenderlessExecuting: berryGenderlessExecutingUrl.src,
   berryGenderlessError: berryGenderlessErrorUrl.src,
   berryGenderlessSyncing: berryGenderlessSyncingUrl.src,
+  rabbitIdle: rabbitIdleUrl.src,
+  rabbitMove: rabbitMoveUrl.src,
+  rabbitResearching: rabbitResearchingUrl.src,
+  rabbitWriting: rabbitWritingUrl.src,
+  rabbitExecuting: rabbitExecutingUrl.src,
+  rabbitError: rabbitErrorUrl.src,
+  rabbitSyncing: rabbitSyncingUrl.src,
 };
 
 function createAgents(profiles: readonly AgentProfile[]): RuntimeAgent[] {
@@ -783,12 +1008,19 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 interface ClassroomSimulationProps {
   initialIsAdmin: boolean;
+  initialOwnedAgentIds?: string[];
+  initialSignedIn?: boolean;
+  /** classroom：首页教室；admin：管理后台（调试面板常驻 + 可收起的教室预览） */
+  mode?: 'classroom' | 'admin';
   stressRunId?: string;
   welcomeAgentId?: string;
 }
 
 export default function ClassroomSimulation({
   initialIsAdmin,
+  initialOwnedAgentIds = [],
+  initialSignedIn = false,
+  mode = 'classroom',
   stressRunId,
   welcomeAgentId,
 }: ClassroomSimulationProps) {
@@ -798,6 +1030,34 @@ export default function ClassroomSimulation({
   const imagesRef = useRef<Partial<Record<ImageKey, HTMLImageElement>>>({});
   const debugRef = useRef(false);
   const doorRef = useRef<DoorState>({ phase: 'closed', phaseStartedAt: 0 });
+  // 2D window scenery phase (same day / dusk / night theme as the 3D sunlight setting) & festive skin
+  const skyPhase2DRef = useRef<ClassroomSkyPhase>('day');
+  const skin2DRef = useRef<ClassroomSkinId>('default');
+  useEffect(() => {
+    const refreshScene = () => {
+      const now = new Date();
+      skyPhase2DRef.current = resolveClassroomLighting(loadSunlightConfig(), now).skyPhase;
+      skin2DRef.current = resolveClassroomSkin(loadSkinPreference(), now);
+      // Solid skin decorations (e.g. the Christmas tree) block 2D walking & pathfinding
+      setDecorBlockedTiles(
+        getClassroomSkin(skin2DRef.current).obstacles.flatMap((o) => o.tiles2D),
+      );
+    };
+    refreshScene();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === SUNLIGHT_STORAGE_KEY) refreshScene();
+    };
+    window.addEventListener(SUNLIGHT_CHANGE_EVENT, refreshScene);
+    window.addEventListener('storage', onStorage);
+    const unsubscribeSkin = subscribeSkinPreference(refreshScene);
+    const intervalId = window.setInterval(refreshScene, 60 * 1000);
+    return () => {
+      window.removeEventListener(SUNLIGHT_CHANGE_EVENT, refreshScene);
+      window.removeEventListener('storage', onStorage);
+      unsubscribeSkin();
+      window.clearInterval(intervalId);
+    };
+  }, []);
   const eventTimersRef = useRef<number[]>([]);
   const speechTimersRef = useRef(new Map<string, number>());
   const stateExpiryTimersRef = useRef(new Map<string, number>());
@@ -853,12 +1113,149 @@ export default function ClassroomSimulation({
     'joining' | 'leaving' | null
   >(null);
   const [isAdmin, setIsAdmin] = useState(initialIsAdmin);
-  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
-  const [adminPromptOpen, setAdminPromptOpen] = useState(false);
+  const isAdminConsole = mode === 'admin';
+  const [adminPanelOpen, setAdminPanelOpen] = useState(
+    () => mode === 'admin' && initialIsAdmin,
+  );
+  const [adminPreviewOpen, setAdminPreviewOpen] = useState(true);
+  const isMobileLayout = useMediaQuery(MOBILE_CLASSROOM_QUERY);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [drawerHudSlot, setDrawerHudSlot] = useState<HTMLDivElement | null>(null);
+  const [mobileNoticeExpanded, setMobileNoticeExpanded] = useState(false);
+  const [adminPromptOpen, setAdminPromptOpen] = useState(
+    () => mode === 'admin' && !initialIsAdmin,
+  );
   const [adminToken, setAdminToken] = useState('');
   const [adminAuthBusy, setAdminAuthBusy] = useState(false);
   const [adminAuthError, setAdminAuthError] = useState<string | null>(null);
+  const [purgeAgents, setPurgeAgents] = useState<PurgeableAgentView[]>([]);
+  const [purgeSelected, setPurgeSelected] = useState<Set<string>>(() => new Set());
+  const [purgeEnrollments, setPurgeEnrollments] = useState<PurgeableEnrollmentView[]>([]);
+  const [purgeEnrollmentSelected, setPurgeEnrollmentSelected] = useState<Set<string>>(() => new Set());
+  const [purgeConfirmText, setPurgeConfirmText] = useState('');
+  const [purgeBusy, setPurgeBusy] = useState(false);
+  const [purgeEnabled, setPurgeEnabled] = useState<boolean | null>(null);
+  const [purgeStatus, setPurgeStatus] = useState<string | null>(null);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
+  const [ownedAgentIds, setOwnedAgentIds] = useState<string[]>(
+    () => initialOwnedAgentIds,
+  );
+  const ownedAgentIdSet = useMemo(() => new Set(ownedAgentIds), [ownedAgentIds]);
+  const ownedAgentIdsRef = useRef<Set<string>>(ownedAgentIdSet);
+  useEffect(() => {
+    ownedAgentIdsRef.current = ownedAgentIdSet;
+  }, [ownedAgentIdSet]);
+  const refreshOwnedAgentIds = useCallback(async () => {
+    try {
+      const response = await fetch('/api/me/owned-agents', { cache: 'no-store' });
+      if (!response.ok) return;
+      const body = (await response.json()) as { agentIds?: unknown };
+      if (!Array.isArray(body.agentIds)) return;
+      const next = body.agentIds
+        .filter((id): id is string => typeof id === 'string')
+        .sort();
+      setOwnedAgentIds((current) => {
+        const sorted = current.slice().sort();
+        return sorted.length === next.length &&
+          sorted.every((id, index) => id === next[index])
+          ? current
+          : next;
+      });
+    } catch {
+      // 网络抖动时保留现有名单，下次触发再刷新。
+    }
+  }, []);
+  // 页面打开后才入园（或刚归档）的宝宝：教室名单变化、标签页重新可见时刷新归属。
+  const agentIdsKey = agentViews
+    .map((agent) => agent.id)
+    .sort()
+    .join('|');
+  useEffect(() => {
+    if (!agentIdsKey) return;
+    const timer = window.setTimeout(() => {
+      void refreshOwnedAgentIds();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [agentIdsKey, refreshOwnedAgentIds]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshOwnedAgentIds();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshOwnedAgentIds]);
+
+  const presenceTransportRef = useRef<AvatarPresenceTransport | null>(null);
+  if (!presenceTransportRef.current) {
+    presenceTransportRef.current = createLocalAvatarPresenceTransport();
+  }
+  useEffect(() => {
+    const transport = presenceTransportRef.current;
+    return () => {
+      transport?.dispose();
+    };
+  }, []);
+
   const [viewMode, setViewMode] = useState<SceneViewMode>('2d');
+  const viewModeRef = useRef<SceneViewMode>('2d');
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
+
+  const [sunlightPanelOpen, setSunlightPanelOpen] = useState(false);
+  const [infoPanelOpen, setInfoPanelOpen] = useState(false);
+  // 主人自己的显示偏好：关掉后不再显示自家宝宝的对话气泡和主人消息通知
+  const showChatBubblesRef = useRef(true);
+  useEffect(() => {
+    showChatBubblesRef.current = loadShowChatBubbles();
+    return subscribeShowChatBubbles((show) => {
+      showChatBubblesRef.current = show;
+      if (!show) setAgentSpeech({});
+    });
+  }, []);
+  // 气泡隐私提示：首次进入教室时显示在通知栏下方，点 × 后在这个浏览器里不再显示
+  const [privacyTipVisible, setPrivacyTipVisible] = useState(false);
+  useEffect(() => {
+    try {
+      setPrivacyTipVisible(window.localStorage.getItem(PRIVACY_TIP_DISMISSED_KEY) !== '1');
+    } catch {
+      setPrivacyTipVisible(true);
+    }
+  }, []);
+  const dismissPrivacyTip = useCallback(() => {
+    setPrivacyTipVisible(false);
+    try {
+      window.localStorage.setItem(PRIVACY_TIP_DISMISSED_KEY, '1');
+    } catch {
+      // Ignore private-mode storage errors
+    }
+  }, []);
+  const [controlTarget, setControlTarget] =
+    useState<AvatarControlTarget>(CONTROL_TARGET_NONE);
+  const controlTargetRef = useRef<AvatarControlTarget>(CONTROL_TARGET_NONE);
+  const [touchPadOpen2D, setTouchPadOpen2D] = useState(false);
+  const [roam2DVariant, setRoam2DVariant] = useState<CharacterId>('rabbit');
+  const [roam2DAction, setRoam2DAction] = useState<AgentTaskState>('idle');
+  const roam2DRef = useRef<Roamer2DState>({
+    active: false,
+    x: ROAM_2D_SPAWN.x,
+    y: ROAM_2D_SPAWN.y,
+    direction: 'down',
+    moving: false,
+    variant: 'rabbit',
+    action: 'idle',
+  });
+  const roam2DKeysRef = useRef({
+    w: false,
+    a: false,
+    s: false,
+    d: false,
+  });
+  const roam2DTouchRef = useRef({ moveX: 0, moveY: 0 });
+  const handleJoystickMove2D = useCallback((x: number, y: number) => {
+    roam2DTouchRef.current = { moveX: x, moveY: y };
+  }, []);
+  const last2DPosePublishRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -877,14 +1274,307 @@ export default function ClassroomSimulation({
     }
   }, []);
 
-  const handleViewModeChange = useCallback((nextMode: SceneViewMode) => {
-    setViewMode(nextMode);
-    try {
-      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
-    } catch {
-      // Ignore storage quota / privacy errors.
+  const releaseControlInternal = useCallback(
+    (options?: { notice?: string }) => {
+      const prev = controlTargetRef.current;
+      roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+      roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+      setTouchPadOpen2D(false);
+
+      if (prev.kind === 'none') return;
+
+      controlTargetRef.current = CONTROL_TARGET_NONE;
+      setControlTarget(CONTROL_TARGET_NONE);
+
+      if (prev.kind === 'visitor') {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+        return;
+      }
+
+      presenceTransportRef.current?.clearLocalPose(prev.agentId);
+      const prevAgent = agentsRef.current.find(
+        (candidate) => candidate.id === prev.agentId,
+      );
+      if (prevAgent) {
+        if (viewModeRef.current === '2d') {
+          const walkable = snapPointToWalkable2D(prevAgent.x, prevAgent.y);
+          prevAgent.x = walkable.x;
+          prevAgent.y = walkable.y;
+        }
+        prevAgent.moving = false;
+        prevAgent.path = [];
+        prevAgent.pathIndex = 0;
+        prevAgent.routeLength = 0;
+        prevAgent.onArrival = null;
+        prevAgent.targetPoint = { x: prevAgent.x, y: prevAgent.y };
+        setAgentViews(toAgentViews(agentsRef.current));
+        if (options?.notice) {
+          setClassroomNotice(options.notice);
+        }
+      }
+    },
+    [],
+  );
+
+  const handleReleaseControl = useCallback(
+    (reason?: string) => {
+      releaseControlInternal({ notice: reason });
+    },
+    [releaseControlInternal],
+  );
+
+  const handleStartOwnedControl = useCallback(
+    (agentId: string) => {
+      const targetAgent = agentsRef.current.find(
+        (candidate) => candidate.id === agentId,
+      );
+      if (
+        !targetAgent ||
+        !canTakeOverAgent(agentId, targetAgent.visible, ownedAgentIdsRef.current)
+      ) {
+        return;
+      }
+
+      const prev = controlTargetRef.current;
+      if (prev.kind === 'owned-agent' && prev.agentId === agentId) {
+        selectedAgentIdRef.current = agentId;
+        setSelectedAgentId(agentId);
+        return;
+      }
+
+      if (prev.kind === 'owned-agent') {
+        releaseControlInternal();
+      } else if (prev.kind === 'visitor') {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+      }
+
+      if (viewModeRef.current === '2d') {
+        const walkable = snapPointToWalkable2D(targetAgent.x, targetAgent.y);
+        targetAgent.x = walkable.x;
+        targetAgent.y = walkable.y;
+      }
+      targetAgent.path = [];
+      targetAgent.pathIndex = 0;
+      targetAgent.routeLength = 0;
+      targetAgent.moving = false;
+      targetAgent.onArrival = null;
+
+      selectedAgentIdRef.current = agentId;
+      setSelectedAgentId(agentId);
+      const nextTarget: AvatarControlTarget = { kind: 'owned-agent', agentId };
+      controlTargetRef.current = nextTarget;
+      setControlTarget(nextTarget);
+      setClassroomNotice(`正在本地操控「${targetAgent.name}」（按 Esc 松手停下）。`);
+    },
+    [releaseControlInternal],
+  );
+
+  const handleToggleVisitorRoam = useCallback(() => {
+    if (controlTargetRef.current.kind === 'visitor') {
+      releaseControlInternal();
+      return;
     }
+    if (controlTargetRef.current.kind === 'owned-agent') {
+      releaseControlInternal();
+    }
+    roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+    roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+    roam2DRef.current.active = viewModeRef.current === '2d';
+    roam2DRef.current.moving = false;
+    roam2DRef.current.x = ROAM_2D_SPAWN.x;
+    roam2DRef.current.y = ROAM_2D_SPAWN.y;
+    roam2DRef.current.direction = 'down';
+    const nextTarget: AvatarControlTarget = { kind: 'visitor' };
+    controlTargetRef.current = nextTarget;
+    setControlTarget(nextTarget);
+    setTouchPadOpen2D(true);
+  }, [releaseControlInternal]);
+
+  const handleCycleOwnedAgent = useCallback(() => {
+    const ownedVisibleIds = agentsRef.current
+      .filter((a) => a.visible && ownedAgentIdsRef.current.has(a.id))
+      .map((a) => a.id);
+    const nextId = cycleOwnedAgentId(ownedVisibleIds, selectedAgentIdRef.current);
+    if (!nextId) return;
+
+    if (controlTargetRef.current.kind === 'owned-agent') {
+      handleStartOwnedControl(nextId);
+      return;
+    }
+    if (controlTargetRef.current.kind === 'visitor') {
+      releaseControlInternal();
+    }
+    selectedAgentIdRef.current = nextId;
+    setSelectedAgentId(nextId);
+    const nextAgent = agentsRef.current.find((a) => a.id === nextId);
+    if (nextAgent) {
+      setClassroomNotice(`已选中「${nextAgent.name}」，直接按 W/A/S/D 即可操控。`);
+    }
+  }, [handleStartOwnedControl, releaseControlInternal]);
+
+  const handleSyncControlledAgent2DPosition = useCallback(
+    (
+      agentId: string,
+      pixelX: number,
+      pixelY: number,
+      direction: Direction,
+      moving: boolean,
+    ) => {
+      const agent = agentsRef.current.find((candidate) => candidate.id === agentId);
+      if (!agent) return;
+      agent.x = Math.max(18, Math.min(WORLD_SIZE.width - 18, pixelX));
+      agent.y = Math.max(72, Math.min(WORLD_SIZE.height - 6, pixelY));
+      agent.direction = direction;
+      agent.moving = moving;
+      agent.path = [];
+      agent.pathIndex = 0;
+      agent.onArrival = null;
+    },
+    [],
+  );
+
+  const handleViewModeChange = useCallback(
+    (nextMode: SceneViewMode) => {
+      setViewMode(nextMode);
+      viewModeRef.current = nextMode;
+      roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+      roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+      if (nextMode !== '3d') {
+        setSunlightPanelOpen(false);
+      }
+      if (controlTargetRef.current.kind === 'visitor') {
+        roam2DRef.current.active = nextMode === '2d';
+        roam2DRef.current.moving = false;
+        if (nextMode !== '2d') {
+          releaseControlInternal();
+        }
+      } else {
+        roam2DRef.current.active = false;
+        roam2DRef.current.moving = false;
+        const activeOwnedId = getControlledOwnedAgentId(controlTargetRef.current);
+        if (nextMode === '2d' && activeOwnedId) {
+          const agent = agentsRef.current.find(
+            (candidate) => candidate.id === activeOwnedId,
+          );
+          if (agent) {
+            const walkable = snapPointToWalkable2D(agent.x, agent.y);
+            agent.x = walkable.x;
+            agent.y = walkable.y;
+          }
+        }
+      }
+      try {
+        window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, nextMode);
+      } catch {
+        // Ignore storage quota / privacy errors.
+      }
+    },
+    [releaseControlInternal],
+  );
+
+  const handleCycleRoam2DVariant = useCallback(() => {
+    setRoam2DVariant((current) => {
+      const idx = ROAM_2D_VARIANTS.indexOf(current);
+      const next = ROAM_2D_VARIANTS[(idx + 1) % ROAM_2D_VARIANTS.length];
+      roam2DRef.current.variant = next;
+      return next;
+    });
   }, []);
+
+  const handleCycleRoam2DAction = useCallback(() => {
+    setRoam2DAction((current) => {
+      const idx = AGENT_TASK_STATES.indexOf(current);
+      const next = AGENT_TASK_STATES[(idx + 1) % AGENT_TASK_STATES.length];
+      roam2DRef.current.action = next;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    roam2DRef.current.variant = roam2DVariant;
+  }, [roam2DVariant]);
+
+  useEffect(() => {
+    roam2DRef.current.action = roam2DAction;
+  }, [roam2DAction]);
+
+  // 2D keyboard listener: always ready for WASD on selected owned baby; Arrows/Esc only intercepted while piloting
+  useEffect(() => {
+    if (viewMode !== '2d') return;
+
+    const getSelectedOwnedAgentId = (): string | null => {
+      const selId = selectedAgentIdRef.current;
+      if (!selId || !ownedAgentIdsRef.current.has(selId)) return null;
+      const found = agentsRef.current.find(
+        (candidate) => candidate.id === selId && candidate.visible,
+      );
+      return found ? found.id : null;
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const action = resolveKeyboardControlAction({
+        code: event.code,
+        controlTarget: controlTargetRef.current,
+        selectedOwnedAgentId: getSelectedOwnedAgentId(),
+        allowJump: false,
+        allowRecenter: false,
+        isEditableTarget: isEditableEventTarget(event.target),
+      });
+      if (action.type === 'ignore') return;
+      if (action.type === 'release') {
+        event.preventDefault();
+        releaseControlInternal();
+        return;
+      }
+      if (action.type === 'move' && action.key !== 'space') {
+        event.preventDefault();
+        if (action.autoTakeOverAgentId) {
+          handleStartOwnedControl(action.autoTakeOverAgentId);
+        }
+        roam2DKeysRef.current[action.key] = true;
+      }
+    };
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      switch (event.code) {
+        case 'KeyW':
+        case 'ArrowUp':
+          roam2DKeysRef.current.w = false;
+          break;
+        case 'KeyS':
+        case 'ArrowDown':
+          roam2DKeysRef.current.s = false;
+          break;
+        case 'KeyA':
+        case 'ArrowLeft':
+          roam2DKeysRef.current.a = false;
+          break;
+        case 'KeyD':
+        case 'ArrowRight':
+          roam2DKeysRef.current.d = false;
+          break;
+        default:
+          break;
+      }
+    };
+
+    const onBlur = () => {
+      roam2DKeysRef.current = { w: false, a: false, s: false, d: false };
+      roam2DTouchRef.current = { moveX: 0, moveY: 0 };
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [handleStartOwnedControl, releaseControlInternal, viewMode]);
 
   const handleFallbackTo2D = useCallback((reason: string) => {
     setViewMode('2d');
@@ -960,14 +1650,19 @@ export default function ClassroomSimulation({
       }
       return createAgents([profile])[0];
     });
-    setSelectedAgentId((current) =>
-      profiles.some((profile) => profile.agentId === current)
-        ? current
-        : (profiles[0]?.agentId ?? ''),
-    );
+    setSelectedAgentId((current) => {
+      const next = pickDefaultSelectedAgentId(
+        profiles.map((profile) => profile.agentId),
+        ownedAgentIdsRef.current,
+        current,
+        welcomeAgentId,
+      );
+      selectedAgentIdRef.current = next;
+      return next;
+    });
     setAgentViews(toAgentViews(agentsRef.current));
     queueMicrotask(() => drainWaitQueuesRef.current());
-  }, []);
+  }, [welcomeAgentId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -993,7 +1688,7 @@ export default function ClassroomSimulation({
     void loadProfiles().catch((error: unknown) => {
       if (cancelled) return;
       setLoadError(
-        error instanceof Error ? error.message : 'Agent Registry 载入失败',
+        notifyError(error, '教室名单载入失败'),
       );
     });
 
@@ -1065,7 +1760,7 @@ export default function ClassroomSimulation({
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        setLoadError(error instanceof Error ? error.message : '场景资源载入失败');
+        setLoadError(notifyError(error, '场景资源载入失败'));
       });
     return () => {
       cancelled = true;
@@ -1085,7 +1780,10 @@ export default function ClassroomSimulation({
     const agent = agentsRef.current.find((candidate) => candidate.id === agentId);
     if (!agent || !agent.visible) return false;
 
-    const start = pointToTile({ x: agent.x, y: agent.y });
+    const safeOrigin = snapPointToWalkable2D(agent.x, agent.y);
+    agent.x = safeOrigin.x;
+    agent.y = safeOrigin.y;
+    const start = pointToTile(safeOrigin);
     const occupiedTargets = agentsRef.current
       .filter(
         (candidate) =>
@@ -1424,6 +2122,10 @@ export default function ClassroomSimulation({
         }
       }
 
+      if (shouldAutoReleaseOnEvent(controlTargetRef.current, event, immediate)) {
+        releaseControlInternal();
+      }
+
       let applied: boolean;
       if (event.type === 'agent.state') {
         const currentTimer = stateExpiryTimersRef.current.get(event.agentId);
@@ -1521,24 +2223,36 @@ export default function ClassroomSimulation({
       }
       if (event.type === 'agent.message') {
         const displayName = profilesRef.current.get(event.agentId)?.displayName;
-        if (displayName && event.direction === 'incoming') {
+        const visibility = agentMessageVisibility(event);
+        if (visibility === 'private' && !showChatBubblesRef.current) {
+          // 主人关掉了对话气泡显示
+        } else if (displayName && event.direction === 'incoming') {
+          const notice = agentIncomingMessageNotice(
+            displayName,
+            event.content,
+            event.origin,
+          );
+          // 服务器只把私密消息推给主人本人，这里再标明一次，免得主人担心被别人看到
           setClassroomNotice(
-            agentIncomingMessageNotice(
-              displayName,
-              event.content,
-              event.origin,
-            ),
+            visibility === 'private' ? `🔒 ${PRIVATE_BUBBLE_LABEL}：${notice}` : notice,
           );
         } else if (displayName && event.direction === 'outgoing') {
           showAgentSpeech(event.agentId, {
             eventId: event.eventId,
             content: event.content,
+            visibility,
           });
         }
       }
       return true;
     },
-    [applyAgentState, applyPresenceEvent, placeAgentImmediately, showAgentSpeech],
+    [
+      applyAgentState,
+      applyPresenceEvent,
+      placeAgentImmediately,
+      releaseControlInternal,
+      showAgentSpeech,
+    ],
   );
 
   dispatchEventRef.current = dispatchAgentEvent;
@@ -1748,7 +2462,9 @@ export default function ClassroomSimulation({
       const deltaSeconds = Math.min(0.05, Math.max(0, (time - previousTime) / 1000));
       previousTime = time;
 
+      const pilotedOwnedId = getControlledOwnedAgentId(controlTargetRef.current);
       for (const agent of agentsRef.current) {
+        if (agent.id === pilotedOwnedId) continue;
         if (!agent.moving) continue;
         const waypoint = agent.path[agent.pathIndex];
         if (!waypoint) {
@@ -1784,6 +2500,89 @@ export default function ClassroomSimulation({
         }
       }
 
+      if (viewModeRef.current === '2d' && pilotedOwnedId) {
+        const ownedAgent = agentsRef.current.find(
+          (candidate) => candidate.id === pilotedOwnedId && candidate.visible,
+        );
+        if (ownedAgent) {
+          const moveX =
+            (roam2DKeysRef.current.d ? 1 : 0) -
+            (roam2DKeysRef.current.a ? 1 : 0) +
+            roam2DTouchRef.current.moveX;
+          const moveY =
+            (roam2DKeysRef.current.s ? 1 : 0) -
+            (roam2DKeysRef.current.w ? 1 : 0) +
+            roam2DTouchRef.current.moveY;
+          const len = Math.hypot(moveX, moveY);
+          if (len > 0.01) {
+            const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds * Math.min(1, len);
+            const dx = (moveX / len) * step;
+            const dy = (moveY / len) * step;
+            ownedAgent.direction = directionFromDelta(dx, dy);
+            ownedAgent.moving = true;
+            const nextX = ownedAgent.x + dx;
+            const nextY = ownedAgent.y + dy;
+            if (isRoam2DPointWalkable(nextX, ownedAgent.y)) {
+              ownedAgent.x = nextX;
+            }
+            if (isRoam2DPointWalkable(ownedAgent.x, nextY)) {
+              ownedAgent.y = nextY;
+            }
+          } else {
+            ownedAgent.moving = false;
+          }
+          if (time - last2DPosePublishRef.current > 50) {
+            last2DPosePublishRef.current = time;
+            const worldPos = pixelToWorld3D(ownedAgent.x, ownedAgent.y);
+            const transport = presenceTransportRef.current;
+            if (transport) {
+              transport.publishLocalPose({
+                agentId: ownedAgent.id,
+                mode: transport.mode,
+                x: worldPos.x,
+                y: 0,
+                z: worldPos.z,
+                yaw: 0,
+                vx: 0,
+                vz: 0,
+                grounded: true,
+                moving: ownedAgent.moving,
+                direction: ownedAgent.direction,
+                action: ownedAgent.taskState,
+                updatedAt: Date.now(),
+              });
+            }
+          }
+        }
+      } else if (viewModeRef.current === '2d' && roam2DRef.current.active) {
+        const moveX =
+          (roam2DKeysRef.current.d ? 1 : 0) -
+          (roam2DKeysRef.current.a ? 1 : 0) +
+          roam2DTouchRef.current.moveX;
+        const moveY =
+          (roam2DKeysRef.current.s ? 1 : 0) -
+          (roam2DKeysRef.current.w ? 1 : 0) +
+          roam2DTouchRef.current.moveY;
+        const len = Math.hypot(moveX, moveY);
+        if (len > 0.01) {
+          const step = ROAM_2D_SPEED_PX_PER_SECOND * deltaSeconds * Math.min(1, len);
+          const dx = (moveX / len) * step;
+          const dy = (moveY / len) * step;
+          roam2DRef.current.direction = directionFromDelta(dx, dy);
+          roam2DRef.current.moving = true;
+          const nextX = roam2DRef.current.x + dx;
+          const nextY = roam2DRef.current.y + dy;
+          if (isRoam2DPointWalkable(nextX, roam2DRef.current.y)) {
+            roam2DRef.current.x = nextX;
+          }
+          if (isRoam2DPointWalkable(roam2DRef.current.x, nextY)) {
+            roam2DRef.current.y = nextY;
+          }
+        } else {
+          roam2DRef.current.moving = false;
+        }
+      }
+
       if (time - previousUiUpdate > 160) {
         setAgentViews(toAgentViews(agentsRef.current));
         previousUiUpdate = time;
@@ -1810,6 +2609,7 @@ export default function ClassroomSimulation({
       context.clearRect(0, 0, WORLD_SIZE.width, WORLD_SIZE.height);
       context.imageSmoothingEnabled = false;
       context.drawImage(images.foundation, 0, 0);
+      drawClassroom2DWindow(context, skyPhase2DRef.current);
 
       const elapsed = Math.max(0, time - doorRef.current.phaseStartedAt);
       const transitionProgress = Math.min(1, elapsed / DOOR_TRANSITION_MS);
@@ -1831,13 +2631,14 @@ export default function ClassroomSimulation({
       context.globalAlpha = openAmount;
       context.drawImage(images.entranceDoorOpen, DOOR_POSITION.x, DOOR_POSITION.y);
       context.restore();
+      drawClassroom2DSkinWallDecor(context, skin2DRef.current, time);
 
       if (debugRef.current) {
         context.save();
         for (let row = 0; row < WALKABILITY.length; row += 1) {
           for (let column = 0; column < WALKABILITY[row].length; column += 1) {
             context.fillStyle =
-              WALKABILITY[row][column] === 1
+              isTileWalkable([column, row])
                 ? 'rgba(42, 186, 122, 0.10)'
                 : 'rgba(211, 54, 63, 0.09)';
             context.fillRect(column * 32, row * 32, 32, 32);
@@ -1880,13 +2681,40 @@ export default function ClassroomSimulation({
         stableOrder: prop.stableOrder,
         draw: () => context.drawImage(images[prop.image], prop.x, prop.y),
       }));
+      for (const decor of getClassroom2DSkinFloorDecor(skin2DRef.current)) {
+        renderables.push({
+          sortY: decor.sortY,
+          stableOrder: decor.stableOrder,
+          draw: () => decor.draw(context, time),
+        });
+      }
 
+      const active2DPilotId = getControlledOwnedAgentId(controlTargetRef.current);
       agentsRef.current.forEach((agent, index) => {
         if (!agent.visible) return;
         renderables.push({
           sortY: agent.y,
           stableOrder: 100 + index,
           draw: () => {
+            if (agent.id === active2DPilotId) {
+              context.save();
+              context.strokeStyle = agent.color;
+              context.fillStyle = 'rgba(41, 125, 182, 0.16)';
+              context.lineWidth = 1.6;
+              context.beginPath();
+              context.ellipse(
+                Math.round(agent.x),
+                Math.round(agent.y - 3),
+                12,
+                5,
+                0,
+                0,
+                Math.PI * 2,
+              );
+              context.fill();
+              context.stroke();
+              context.restore();
+            }
             const duration = agent.moving
               ? MOVE_FRAME_MS
               : STATE_FRAME_MS[agent.taskState];
@@ -1894,11 +2722,15 @@ export default function ClassroomSimulation({
             const directionRow = agent.moving
               ? DIRECTION_ORDER.indexOf(agent.direction)
               : 0;
-            const source = images[
+            const rawSource = images[
               agent.moving
                 ? agent.movingImage
                 : agent.stateImages[agent.taskState]
             ];
+            const source =
+              agent.character === 'rabbit'
+                ? recolorRabbitSpriteSheet(rawSource, agent.appearancePreset)
+                : rawSource;
             context.drawImage(
               source,
               frame * FRAME_SIZE.width,
@@ -1925,6 +2757,62 @@ export default function ClassroomSimulation({
         });
       });
 
+      if (roam2DRef.current.active) {
+        const roamer = roam2DRef.current;
+        const assets = CHARACTER_ASSETS.classic[roamer.variant];
+        renderables.push({
+          sortY: roamer.y,
+          stableOrder: 999,
+          draw: () => {
+            context.save();
+            context.strokeStyle = 'rgba(41, 125, 182, 0.82)';
+            context.fillStyle = 'rgba(41, 125, 182, 0.16)';
+            context.lineWidth = 1.5;
+            context.beginPath();
+            context.ellipse(
+              Math.round(roamer.x),
+              Math.round(roamer.y - 3),
+              11,
+              4.5,
+              0,
+              0,
+              Math.PI * 2,
+            );
+            context.fill();
+            context.stroke();
+            context.restore();
+
+            const duration = roamer.moving
+              ? MOVE_FRAME_MS
+              : STATE_FRAME_MS[roamer.action];
+            const frame = Math.floor(time / duration) % 4;
+            const directionRow = roamer.moving
+              ? DIRECTION_ORDER.indexOf(roamer.direction)
+              : 0;
+            const rawSource = images[
+              roamer.moving
+                ? assets.movingImage
+                : assets.stateImages[roamer.action]
+            ];
+            const source =
+              roamer.variant === 'rabbit'
+                ? recolorRabbitSpriteSheet(rawSource, 'classic')
+                : rawSource;
+            context.drawImage(
+              source,
+              frame * FRAME_SIZE.width,
+              directionRow * FRAME_SIZE.height,
+              FRAME_SIZE.width,
+              FRAME_SIZE.height,
+              Math.round(roamer.x - 24),
+              Math.round(roamer.y - 64),
+              FRAME_SIZE.width,
+              FRAME_SIZE.height,
+            );
+          },
+        });
+      }
+
       renderables
         .sort((first, second) =>
           first.sortY === second.sortY
@@ -1939,7 +2827,26 @@ export default function ClassroomSimulation({
           .map((agent) => ({ agentId: agent.id, agent })),
         selectedAgentIdRef.current,
       );
-      for (const { agent } of nameTagLayers) drawAgentNameTag(context, agent);
+      for (const { agent } of nameTagLayers) {
+        if (agent.id === active2DPilotId) {
+          drawAgentNameTag(context, {
+            ...agent,
+            name: `${agent.name} · 操控中`,
+          });
+        } else {
+          drawAgentNameTag(context, agent);
+        }
+      }
+      if (roam2DRef.current.active) {
+        const roamer = roam2DRef.current;
+        const roamerTagProxy = {
+          x: roamer.x,
+          y: roamer.y,
+          name: `访客 · ${ROAM_2D_VARIANT_LABELS[roamer.variant]}`,
+          color: '#297db6',
+        } as RuntimeAgent;
+        drawAgentNameTag(context, roamerTagProxy);
+      }
 
       animationFrame = window.requestAnimationFrame(render);
     };
@@ -1953,32 +2860,6 @@ export default function ClassroomSimulation({
     setAutoMode(false);
     setDebug(false);
   }, []);
-
-  const handleAdminPanelToggle = async () => {
-    if (adminPanelOpen) {
-      closeAdminPanel();
-      return;
-    }
-    if (!isAdmin) {
-      setAdminAuthError(null);
-      setAdminPromptOpen(true);
-      return;
-    }
-
-    try {
-      const response = await fetch('/api/admin/session', { cache: 'no-store' });
-      const payload = (await response.json()) as { isAdmin?: boolean };
-      if (!response.ok || !payload.isAdmin) {
-        setIsAdmin(false);
-        setAdminPromptOpen(true);
-        return;
-      }
-      setAdminPanelOpen(true);
-    } catch {
-      setAdminAuthError('暂时无法验证管理员会话，请稍后重试');
-      setAdminPromptOpen(true);
-    }
-  };
 
   const handleAdminLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -2004,7 +2885,7 @@ export default function ClassroomSimulation({
       setAdminPanelOpen(true);
     } catch (error) {
       setAdminAuthError(
-        error instanceof Error ? error.message : '管理员验证失败',
+        notifyError(error, '管理员验证失败'),
       );
     } finally {
       setAdminAuthBusy(false);
@@ -2017,6 +2898,220 @@ export default function ClassroomSimulation({
     setIsAdmin(false);
     setAdminToken('');
   };
+
+  const [openFeedbackCount, setOpenFeedbackCount] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isAdmin || !adminPanelOpen) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch('/api/admin/feedback?status=open', { cache: 'no-store' });
+        const payload = (await response.json()) as { ok?: boolean; openCount?: number };
+        if (!cancelled && response.ok && payload.ok) setOpenFeedbackCount(payload.openCount ?? 0);
+      } catch {
+        // 角标只是提示，失败时不显示数字。
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [adminPanelOpen, isAdmin]);
+
+  const loadPurgeableAgents = useCallback(async () => {
+    setPurgeError(null);
+    try {
+      const response = await fetch('/api/admin/test-agents', { cache: 'no-store' });
+      if (response.status === 404) {
+        setPurgeEnabled(false);
+        setPurgeAgents([]);
+        setPurgeEnrollments([]);
+        return;
+      }
+      const payload = (await response.json()) as {
+        agents?: PurgeableAgentView[];
+        enrollments?: PurgeableEnrollmentView[];
+        error?: string;
+      };
+      if (!response.ok || !payload.agents) {
+        throw new Error(payload.error ?? '加载入园 Agent 列表失败');
+      }
+      const agents = payload.agents;
+      const enrollments = payload.enrollments ?? [];
+      setPurgeEnabled(true);
+      setPurgeAgents(agents);
+      setPurgeEnrollments(enrollments);
+      setPurgeEnrollmentSelected((current) => {
+        const available = new Set(
+          enrollments.filter((item) => item.purgeEligible).map((item) => item.enrollmentId),
+        );
+        return new Set(Array.from(current).filter((id) => available.has(id)));
+      });
+      setPurgeSelected((current) => {
+        const available = new Set(
+          agents.filter((agent) => agent.purgeEligible).map((agent) => agent.agentId),
+        );
+        return new Set(Array.from(current).filter((agentId) => available.has(agentId)));
+      });
+    } catch (error) {
+      setPurgeError(notifyError(error, '加载入园 Agent 列表失败'));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin || !adminPanelOpen) return;
+    void loadPurgeableAgents();
+  }, [adminPanelOpen, isAdmin, loadPurgeableAgents]);
+
+  const togglePurgeAgent = useCallback((agentId: string) => {
+    setPurgeSelected((current) => {
+      const next = new Set(current);
+      if (next.has(agentId)) next.delete(agentId);
+      else next.add(agentId);
+      return next;
+    });
+  }, []);
+
+  const purgeEligibleAgents = useMemo(
+    () => purgeAgents.filter((agent) => agent.purgeEligible),
+    [purgeAgents],
+  );
+  const purgeEligibleEnrollments = useMemo(
+    () => purgeEnrollments.filter((item) => item.purgeEligible),
+    [purgeEnrollments],
+  );
+
+  const togglePurgeSelectAll = useCallback(() => {
+    setPurgeSelected((current) =>
+      current.size === purgeEligibleAgents.length && purgeEligibleAgents.length > 0
+        ? new Set()
+        : new Set(purgeEligibleAgents.map((agent) => agent.agentId)),
+    );
+  }, [purgeEligibleAgents]);
+
+  const togglePurgeEnrollment = useCallback((enrollmentId: string) => {
+    setPurgeEnrollmentSelected((current) => {
+      const next = new Set(current);
+      if (next.has(enrollmentId)) next.delete(enrollmentId);
+      else next.add(enrollmentId);
+      return next;
+    });
+  }, []);
+
+  const togglePurgeEnrollmentSelectAll = useCallback(() => {
+    setPurgeEnrollmentSelected((current) =>
+      current.size === purgeEligibleEnrollments.length && purgeEligibleEnrollments.length > 0
+        ? new Set()
+        : new Set(purgeEligibleEnrollments.map((item) => item.enrollmentId)),
+    );
+  }, [purgeEligibleEnrollments]);
+
+  const purgeSelectionCount = purgeSelected.size + purgeEnrollmentSelected.size;
+
+  const handleArchiveAgent = useCallback(
+    async (agent: PurgeableAgentView) => {
+      if (purgeBusy) return;
+      const ownerNote = agent.parentDisplayName || agent.parentEmail
+        ? '归档后家长可以在家庭页「已归档」里恢复。'
+        : '这个 Agent 不属于任何家长，归档后无法在页面上恢复。';
+      if (
+        !window.confirm(
+          `归档「${agent.displayName}」？它会离开教室并停止接收事件。${ownerNote}归档后才可以彻底删除。`,
+        )
+      ) {
+        return;
+      }
+      setPurgeBusy(true);
+      setPurgeError(null);
+      setPurgeStatus(null);
+      try {
+        const response = await fetch('/api/admin/test-agents', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'archive', agentIds: [agent.agentId] }),
+        });
+        const payload = (await response.json()) as {
+          error?: string;
+          result?: { archivedAgentIds: string[]; alreadyArchivedAgentIds: string[] };
+        };
+        if (!response.ok || !payload.result) {
+          throw new Error(payload.error ?? '归档失败');
+        }
+        setPurgeStatus(
+          payload.result.archivedAgentIds.length > 0
+            ? `已归档「${agent.displayName}」，现在可以勾选彻底删除。`
+            : `「${agent.displayName}」已经是归档状态。`,
+        );
+        await loadPurgeableAgents();
+      } catch (error) {
+        setPurgeError(notifyError(error, '归档失败'));
+      } finally {
+        setPurgeBusy(false);
+      }
+    },
+    [loadPurgeableAgents, purgeBusy],
+  );
+
+  const handlePurgeTestAgents = useCallback(async () => {
+    if (
+      purgeBusy ||
+      purgeSelected.size + purgeEnrollmentSelected.size === 0 ||
+      purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION
+    ) {
+      return;
+    }
+    setPurgeBusy(true);
+    setPurgeError(null);
+    setPurgeStatus(null);
+    try {
+      const response = await fetch('/api/admin/test-agents', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          agentIds: Array.from(purgeSelected),
+          enrollmentIds: Array.from(purgeEnrollmentSelected),
+          confirm: purgeConfirmText,
+        }),
+      });
+      const payload = (await response.json()) as {
+        error?: string;
+        result?: {
+          removedAgentIds: string[];
+          missingAgentIds: string[];
+          notArchivedAgentIds: string[];
+        };
+        enrollmentResult?: {
+          removedEnrollmentIds: string[];
+          skippedEnrollmentIds: string[];
+          notArchivedEnrollmentIds: string[];
+        };
+      };
+      if (!response.ok || !payload.result || !payload.enrollmentResult) {
+        throw new Error(payload.error ?? '彻底删除失败');
+      }
+      const { removedAgentIds, missingAgentIds, notArchivedAgentIds } = payload.result;
+      const { removedEnrollmentIds, skippedEnrollmentIds, notArchivedEnrollmentIds } =
+        payload.enrollmentResult;
+      const notArchivedCount = notArchivedAgentIds.length + notArchivedEnrollmentIds.length;
+      const parts = [
+        `已删除 ${removedAgentIds.length} 个 Agent、${removedEnrollmentIds.length} 条申请`,
+        ...(notArchivedCount > 0 ? [`${notArchivedCount} 条未归档，已拒绝删除`] : []),
+        ...(missingAgentIds.length + skippedEnrollmentIds.length > 0
+          ? [`${missingAgentIds.length + skippedEnrollmentIds.length} 条已不存在或已有档案被跳过`]
+          : []),
+      ];
+      setPurgeStatus(
+        `${parts.join('，')}。对应 OpenClaw/Hermes 需先 unpair，再用新配对码重新入园。`,
+      );
+      setPurgeSelected(new Set());
+      setPurgeEnrollmentSelected(new Set());
+      setPurgeConfirmText('');
+      await loadPurgeableAgents();
+    } catch (error) {
+      setPurgeError(notifyError(error, '删除测试 Agent 失败'));
+    } finally {
+      setPurgeBusy(false);
+    }
+  }, [loadPurgeableAgents, purgeBusy, purgeConfirmText, purgeEnrollmentSelected, purgeSelected]);
 
   const publishAdminAction = useCallback(
     async (agentId: string, state: AgentTaskState) => {
@@ -2060,7 +3155,7 @@ export default function ClassroomSimulation({
       setSceneActionStatus(`全体 Agent 已收到${STATE_CONFIG[state].label}指令`);
     } catch (error) {
       setSceneActionStatus(
-        error instanceof Error ? error.message : '全体行为指令发送失败',
+        notifyError(error, '全体行为指令发送失败'),
       );
     }
   };
@@ -2073,7 +3168,7 @@ export default function ClassroomSimulation({
       await publishAdminAction(agentId, state);
     } catch (error) {
       setSceneActionStatus(
-        error instanceof Error ? error.message : '行为指令发送失败',
+        notifyError(error, '行为指令发送失败'),
       );
     }
   };
@@ -2084,13 +3179,52 @@ export default function ClassroomSimulation({
         (agent) => agent.id === agentId && agent.visible,
       );
       if (!clickedAgent) return;
-      selectedAgentIdRef.current = agentId;
-      setSelectedAgentId(agentId);
+
+      const clickedOwned = ownedAgentIdsRef.current.has(agentId);
+      const currentControl = controlTargetRef.current;
+
+      if (currentControl.kind === 'owned-agent') {
+        if (clickedOwned) {
+          if (currentControl.agentId !== agentId) {
+            handleStartOwnedControl(agentId);
+          }
+        } else {
+          releaseControlInternal();
+          selectedAgentIdRef.current = agentId;
+          setSelectedAgentId(agentId);
+          setClassroomNotice(
+            `正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。${CLASSROOM_NOT_MINE_TIP}`,
+          );
+        }
+      } else {
+        if (currentControl.kind === 'visitor' && clickedOwned) {
+          releaseControlInternal();
+        }
+        selectedAgentIdRef.current = agentId;
+        setSelectedAgentId(agentId);
+        if (clickedOwned && currentControl.kind === 'none') {
+          setClassroomNotice(`已选中「${clickedAgent.name}」，直接按 W/A/S/D 即可操控。`);
+        } else if (!clickedOwned) {
+          setClassroomNotice(
+            `正在查看「${clickedAgent.name}」（他人宝宝仅限查看或跟随）。${CLASSROOM_NOT_MINE_TIP}`,
+          );
+        }
+      }
+
+      // 归属名单可能过期（宝宝在页面打开后才入园）：点到「他人宝宝」时顺手刷新一次。
+      if (!clickedOwned) void refreshOwnedAgentIds();
+
       if (isAdmin && adminPanelOpen) {
         setSceneActionStatus(`${clickedAgent.name} 已成为场景操作对象`);
       }
     },
-    [adminPanelOpen, isAdmin],
+    [
+      adminPanelOpen,
+      handleStartOwnedControl,
+      isAdmin,
+      refreshOwnedAgentIds,
+      releaseControlInternal,
+    ],
   );
 
   const handleTriggerPropAction = useCallback(
@@ -2113,7 +3247,7 @@ export default function ClassroomSimulation({
         );
       } catch (error) {
         setSceneActionStatus(
-          error instanceof Error ? error.message : '场景行为指令发送失败',
+          notifyError(error, '场景行为指令发送失败'),
         );
       }
     },
@@ -2247,9 +3381,34 @@ export default function ClassroomSimulation({
   const allPlayersJoined =
     expectedVisibleAgents.length > 0 &&
     expectedVisibleAgents.every((agent) => agent.visible);
+  const visibleAgentViews = agentViews.filter((agent) => agent.visible);
+  const ownedVisibleAgents = visibleAgentViews.filter((agent) =>
+    ownedAgentIdSet.has(agent.id),
+  );
   const selectedAgentView =
-    agentViews.find((agent) => agent.id === selectedAgentId && agent.visible) ??
-    agentViews.find((agent) => agent.visible);
+    visibleAgentViews.find((agent) => agent.id === selectedAgentId) ??
+    ownedVisibleAgents[0] ??
+    visibleAgentViews[0];
+  const resolvedSelectedAgentId = selectedAgentView?.id ?? '';
+  useEffect(() => {
+    if (resolvedSelectedAgentId && selectedAgentIdRef.current !== resolvedSelectedAgentId) {
+      selectedAgentIdRef.current = resolvedSelectedAgentId;
+      setSelectedAgentId(resolvedSelectedAgentId);
+    }
+  }, [resolvedSelectedAgentId]);
+
+  const controlledOwnedAgentId = getControlledOwnedAgentId(controlTarget);
+  const isPilotingOwned = controlTarget.kind === 'owned-agent';
+  const isVisitorRoam = controlTarget.kind === 'visitor';
+  const isPilotingAny = controlTarget.kind !== 'none';
+  const selectedIsOwned = Boolean(
+    selectedAgentView && ownedAgentIdSet.has(selectedAgentView.id),
+  );
+  const controlledOwnedView = controlledOwnedAgentId
+    ? visibleAgentViews.find((agent) => agent.id === controlledOwnedAgentId) ?? null
+    : null;
+  const show2DHintBar =
+    isPilotingAny || (selectedIsOwned && selectedAgentView !== undefined);
   const stressPrefix = stressRunId ? `test-${stressRunId}-` : null;
   const stressAgents = stressPrefix
     ? agentViews.filter((agent) => agent.id.startsWith(stressPrefix))
@@ -2290,9 +3449,273 @@ export default function ClassroomSimulation({
     }
   }, [agentViews, presenceTransition]);
 
+  // 手机：新提示出现时展开顶部提示条，几秒后自动收起
+  useEffect(() => {
+    if (!classroomNotice) return;
+    setMobileNoticeExpanded(true);
+    const timer = window.setTimeout(() => setMobileNoticeExpanded(false), 4500);
+    return () => window.clearTimeout(timer);
+  }, [classroomNotice]);
+
+  const hudPortalTarget = !isAdminConsole && isMobileLayout ? drawerHudSlot : null;
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+  const mobilePrimaryAction = (() => {
+    if (isPilotingAny) {
+      return {
+        label: '✋ 退出操控',
+        className: 'mobilePrimaryAction isPiloting',
+        onClick: () => handleReleaseControl(),
+      };
+    }
+    if (selectedIsOwned && selectedAgentView) {
+      const agentId = selectedAgentView.id;
+      return {
+        label: `🕹 操控 ${selectedAgentView.name}`,
+        className: 'mobilePrimaryAction',
+        onClick: () => {
+          handleStartOwnedControl(agentId);
+          setTouchPadOpen2D(true);
+        },
+      };
+    }
+    return {
+      label: initialSignedIn ? '🎒 逛一逛教室' : '🎒 游客宝宝来参观',
+      className: 'mobilePrimaryAction',
+      onClick: handleToggleVisitorRoam,
+    };
+  })();
+
   return (
-    <section className="canvasWorkspace" aria-label="OC Kindergarten 实时场景">
-      <div className="classroomStage">
+    <>
+      {isAdminConsole ? (
+        <header className="adminConsoleBar">
+          <a className="parentBrand" href="/">OC Kindergarten</a>
+          <strong className="adminConsoleTitle">管理后台</strong>
+          <nav className="adminConsoleNav" aria-label="管理后台导航">
+            <button
+              type="button"
+              className={`parentEntryLink${adminPreviewOpen ? ' isActive' : ''}`}
+              aria-expanded={adminPreviewOpen}
+              onClick={() => setAdminPreviewOpen((current) => !current)}
+            >
+              {adminPreviewOpen ? '收起教室预览' : '展开教室预览'}
+            </button>
+            {viewMode === '3d' ? (
+              <button
+                type="button"
+                className={`parentEntryLink siteSunlightToggle${sunlightPanelOpen ? ' isActive' : ''}`}
+                onClick={() => {
+                  setInfoPanelOpen(false);
+                  setSunlightPanelOpen((current) => !current);
+                }}
+              >
+                ☀ 阳光设置
+              </button>
+            ) : null}
+            <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
+            <a className="parentEntryLink" href="/admin/feedback">家长反馈</a>
+            <a className="parentEntryLink" href="/">返回教室</a>
+          </nav>
+        </header>
+      ) : (
+      <nav className="siteQuickLinks" aria-label="站点导航">
+        {initialSignedIn ? (
+          <a className="parentEntryLink" href="/family">
+            我的宝宝团
+          </a>
+        ) : (
+          <CasdoorSignInButton callbackUrl="/" label="登录" className="parentEntryLink" />
+        )}
+        <a className="parentEntryLink" href="/learn">
+          新手学习区
+        </a>
+        <a className="parentEntryLink" href="/skills">
+          Skill 分享区
+        </a>
+        <a className="parentEntryLink" href="/beta-guide">
+          内测指南
+        </a>
+        {isAdmin ? (
+          <a className="parentEntryLink" href="/admin/classroom">
+            管理后台
+          </a>
+        ) : null}
+        <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
+        <button
+          type="button"
+          className={`parentEntryLink siteSunlightToggle${infoPanelOpen ? ' isActive' : ''}`}
+          aria-expanded={infoPanelOpen}
+          aria-controls="classroom-info-panel"
+          onClick={() => {
+            setSunlightPanelOpen(false);
+            setInfoPanelOpen((current) => !current);
+          }}
+        >
+          ℹ 教室说明
+        </button>
+        {viewMode === '3d' ? (
+          <button
+            type="button"
+            className={`parentEntryLink siteSunlightToggle${sunlightPanelOpen ? ' isActive' : ''}`}
+            aria-expanded={sunlightPanelOpen}
+            aria-controls="classroom-sunlight-panel"
+            onClick={() => {
+              setInfoPanelOpen(false);
+              setSunlightPanelOpen((current) => !current);
+            }}
+          >
+            ☀ 3D 教室阳光设置
+          </button>
+        ) : null}
+      </nav>
+      )}
+      {!isAdminConsole ? (
+        <>
+          <button
+            type="button"
+            className="mobileMenuToggle"
+            aria-label="打开菜单"
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-classroom-drawer"
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            ☰
+          </button>
+          {classroomNotice ? (
+            <button
+              type="button"
+              className={`mobileNoticeToast${mobileNoticeExpanded ? '' : ' isCollapsed'}${isPilotingAny ? ' hasTopRightAction' : ''}`}
+              aria-label={mobileNoticeExpanded ? '收起提示' : '展开提示'}
+              onClick={() => setMobileNoticeExpanded((current) => !current)}
+            >
+              <span aria-hidden="true">💬</span>
+              <span className="mobileNoticeText">{classroomNotice}</span>
+            </button>
+          ) : null}
+          {ready ? (
+            <button
+              type="button"
+              className={mobilePrimaryAction.className}
+              onClick={mobilePrimaryAction.onClick}
+            >
+              {mobilePrimaryAction.label}
+            </button>
+          ) : null}
+          <div
+            className={`mobileDrawerBackdrop${mobileMenuOpen ? ' isOpen' : ''}`}
+            role="presentation"
+            onClick={closeMobileMenu}
+          />
+          <aside
+            id="mobile-classroom-drawer"
+            className={`mobileClassroomDrawer${mobileMenuOpen ? ' isOpen' : ''}`}
+            aria-label="教室菜单"
+            aria-hidden={!mobileMenuOpen}
+          >
+            <header className="mobileDrawerHeader">
+              <strong>🏫 AI 幼儿园</strong>
+              <button type="button" className="mobileDrawerClose" aria-label="关闭菜单" onClick={closeMobileMenu}>
+                ×
+              </button>
+            </header>
+            <section className="mobileDrawerGroup" aria-label="账号">
+              <h3>账号</h3>
+              {initialSignedIn ? (
+                <a className="parentEntryLink" href="/family">我的宝宝团</a>
+              ) : (
+                <CasdoorSignInButton callbackUrl="/" label="登录 / 注册" className="parentEntryLink" />
+              )}
+              <a className="parentEntryLink" href="/learn">新手学习区</a>
+              <a className="parentEntryLink" href="/skills">Skill 分享区</a>
+              <a className="parentEntryLink" href="/beta-guide">内测指南</a>
+              <a className="parentEntryLink" href="/privacy">隐私政策</a>
+              {isAdmin ? (
+                <a className="parentEntryLink" href="/admin/classroom">管理后台</a>
+              ) : null}
+            </section>
+            <section className="mobileDrawerGroup" aria-label="教室">
+              <h3>教室</h3>
+              <div className="mobileDrawerSegment" role="tablist" aria-label="教室视图切换">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === '2d'}
+                  className={viewMode === '2d' ? 'isActive' : ''}
+                  onClick={() => handleViewModeChange('2d')}
+                >
+                  2D 像素
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === '3d'}
+                  className={viewMode === '3d' ? 'isActive' : ''}
+                  onClick={() => handleViewModeChange('3d')}
+                >
+                  3D 教室
+                </button>
+              </div>
+              <button
+                type="button"
+                className="parentEntryLink"
+                onClick={() => {
+                  closeMobileMenu();
+                  setSunlightPanelOpen(false);
+                  setInfoPanelOpen(true);
+                }}
+              >
+                ℹ 教室说明
+              </button>
+              {viewMode === '3d' ? (
+                <button
+                  type="button"
+                  className="parentEntryLink"
+                  onClick={() => {
+                    closeMobileMenu();
+                    setInfoPanelOpen(false);
+                    setSunlightPanelOpen(true);
+                  }}
+                >
+                  ☀ 阳光设置
+                </button>
+              ) : null}
+              <ClassroomSkinPicker className="parentEntryLink" isAdmin={isAdmin} hideWhenReadOnly />
+            </section>
+            <section className="mobileDrawerGroup" aria-label="画面与操控">
+              <h3>画面与操控</h3>
+              <div ref={setDrawerHudSlot} className="mobileDrawerHudSlot" />
+            </section>
+            <section className="mobileDrawerGroup" aria-label="反馈">
+              <h3>反馈</h3>
+              <FeedbackButton
+                className="parentEntryLink"
+                agentId={selectedAgentView && ownedAgentIdSet.has(selectedAgentView.id) ? selectedAgentView.id : undefined}
+                context={{ viewMode }}
+              />
+            </section>
+            {classroomNotice ? (
+              <section className="mobileDrawerGroup" aria-label="最新动态">
+                <h3>最新动态</h3>
+                <p className="mobileDrawerNotice">{classroomNotice}</p>
+              </section>
+            ) : null}
+          </aside>
+        </>
+      ) : null}
+      {infoPanelOpen ? (
+        <ClassroomInfoPanel onClose={() => setInfoPanelOpen(false)} />
+      ) : null}
+      {viewMode === '3d' && sunlightPanelOpen ? (
+        <ClassroomSunlightControls
+          variant="drawer"
+          onClose={() => setSunlightPanelOpen(false)}
+        />
+      ) : null}
+      <section
+        className={`canvasWorkspace${isAdminConsole && !adminPreviewOpen ? ' isPreviewCollapsed' : ''}`}
+        aria-label="OC Kindergarten 实时场景"
+      >
+      <div className={`classroomStage${isAdminConsole && !adminPreviewOpen ? ' isPreviewCollapsed' : ''}`}>
         <div
           className={`sceneViewport canvasOnlyViewport ${viewMode === '3d' ? 'is3DView' : ''}`}
           data-view-mode={viewMode}
@@ -2340,6 +3763,7 @@ export default function ClassroomSimulation({
                       key={`${agent.id}:${speech.eventId}`}
                       agentName={agent.name}
                       content={speech.content}
+                      visibility={speech.visibility}
                       accentColor={agent.color}
                       xPercent={(agent.x / WORLD_SIZE.width) * 100}
                       yPercent={((agent.y - 86) / WORLD_SIZE.height) * 100}
@@ -2347,6 +3771,158 @@ export default function ClassroomSimulation({
                   ];
                 })}
               </div>
+              {ready && (
+                <PortalOrInline target={hudPortalTarget}>
+                <div className="classroom3DHud" aria-label="2D 教室漫游控制栏">
+                  {isPilotingOwned && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton isActive"
+                        onClick={() => handleReleaseControl()}
+                        title="停止操控并留在原地，收到新 AI 任务时自动去干活 (Esc)"
+                      >
+                        松手停下 (Esc)
+                      </button>
+                      {ownedVisibleAgents.length > 1 && (
+                        <button
+                          type="button"
+                          className="classroom3DHudButton"
+                          onClick={handleCycleOwnedAgent}
+                          title="切换操控我的下一个宝宝"
+                        >
+                          切换宝宝
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className={`classroom3DHudButton classroom3DMobileOnly ${touchPadOpen2D ? 'isActive' : ''}`}
+                        onClick={() => setTouchPadOpen2D((v) => !v)}
+                        title="展开或收起触控方向键"
+                      >
+                        {touchPadOpen2D ? '收起手柄' : '操控手柄'}
+                      </button>
+                    </>
+                  )}
+
+                  {isVisitorRoam && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton isActive"
+                        onClick={() => handleReleaseControl()}
+                      >
+                        退出漫游 (Esc)
+                      </button>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleCycleRoam2DVariant}
+                        title="切换 2D 访客角色造型"
+                      >
+                        换造型：{ROAM_2D_VARIANT_LABELS[roam2DVariant]}
+                      </button>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleCycleRoam2DAction}
+                        title="切换停下时播放的 2D 动作帧"
+                      >
+                        动作：{STATE_CONFIG[roam2DAction].label}
+                      </button>
+                    </>
+                  )}
+
+                  {!isPilotingAny && ownedVisibleAgents.length > 0 && selectedIsOwned && selectedAgentView && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={() => {
+                          handleStartOwnedControl(selectedAgentView.id);
+                          if (
+                            typeof window !== 'undefined' &&
+                            window.matchMedia('(max-width: 760px), (pointer: coarse)').matches
+                          ) {
+                            setTouchPadOpen2D(true);
+                          }
+                        }}
+                        title="直接按 W/A/S/D 也可立即操控当前选中的自家宝宝"
+                      >
+                        操控 {selectedAgentView.name}
+                      </button>
+                      {ownedVisibleAgents.length > 1 && (
+                        <button
+                          type="button"
+                          className="classroom3DHudButton"
+                          onClick={handleCycleOwnedAgent}
+                          title="切换选中的我的宝宝"
+                        >
+                          换我的宝宝
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleToggleVisitorRoam}
+                        title="以临时访客身份预览全套 2D 造型与动作"
+                      >
+                        访客试玩
+                      </button>
+                    </>
+                  )}
+
+                  {!isPilotingAny && ownedVisibleAgents.length > 0 && !selectedIsOwned && (
+                    <>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleCycleOwnedAgent}
+                        title="选中自己的宝宝（点击他人宝宝仅限查看）"
+                      >
+                        选我的宝宝
+                      </button>
+                      <button
+                        type="button"
+                        className="classroom3DHudButton"
+                        onClick={handleToggleVisitorRoam}
+                        title="以临时访客身份漫游教室"
+                      >
+                        访客试玩
+                      </button>
+                    </>
+                  )}
+
+                  {!isPilotingAny && ownedVisibleAgents.length === 0 && (
+                    <button
+                      type="button"
+                      className={`classroom3DHudButton${initialSignedIn ? '' : ' isGuestTour'}`}
+                      onClick={handleToggleVisitorRoam}
+                      title={visitorRoamTitle(initialSignedIn)}
+                    >
+                      {visitorRoamLabel(initialSignedIn)}
+                    </button>
+                  )}
+                </div>
+                </PortalOrInline>
+              )}
+              {ready && show2DHintBar && (
+                <div
+                  className={`classroom3DRoamHint ${!isPilotingAny ? 'isSubtle' : ''}`}
+                  role="status"
+                >
+                  <span>
+                    {isPilotingOwned
+                      ? `操控「${controlledOwnedView?.name ?? '我的宝宝'}」· W/A/S/D 8 方向移动 · 点自家宝宝切换 · Esc 松手停下`
+                      : isVisitorRoam
+                        ? `${initialSignedIn ? '' : GUEST_TOUR_HINT_PREFIX}W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出${initialSignedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
+                        : `已选中「${selectedAgentView?.name}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
+                  </span>
+                </div>
+              )}
+              {ready && isPilotingAny && touchPadOpen2D && (
+                <VirtualJoystick onMove={handleJoystickMove2D} />
+              )}
               {!ready && !loadError && (
                 <div className="sceneLoading">正在载入运行时资源…</div>
               )}
@@ -2357,18 +3933,58 @@ export default function ClassroomSimulation({
               doorRef={doorRef}
               debugRef={debugRef}
               selectedAgentId={selectedAgentView?.id ?? ''}
+              ownedAgentIds={ownedAgentIds}
+              signedIn={initialSignedIn}
+              hudPortalTarget={hudPortalTarget}
+              controlTarget={controlTarget}
+              presenceTransport={presenceTransportRef.current!}
               agentSpeech={agentSpeech}
               canInteractProps={isAdmin && adminPanelOpen && presenceTransition === null}
               onSelectAgent={handleSelectAgentById}
+              onStartOwnedControl={handleStartOwnedControl}
+              onReleaseControl={handleReleaseControl}
+              onToggleVisitorRoam={handleToggleVisitorRoam}
+              onCycleOwnedAgent={handleCycleOwnedAgent}
+              onSyncControlledAgent2DPosition={handleSyncControlledAgent2DPosition}
               onTriggerPropAction={(state) => void handleTriggerPropAction(state)}
               onFallbackTo2D={handleFallbackTo2D}
             />
           )}
           {loadError && <div className="sceneLoading sceneError">{loadError}</div>}
         </div>
-        <output className="classroomNotice" aria-live="polite">
-          {classroomNotice}
-        </output>
+        <div className="classroomNoticeRow">
+          <output className="classroomNotice" aria-live="polite">
+            {classroomNotice}
+          </output>
+          <FeedbackButton
+            className="classroomFeedbackTrigger"
+            agentId={selectedAgentView && ownedAgentIdSet.has(selectedAgentView.id) ? selectedAgentView.id : undefined}
+            context={{ viewMode }}
+          />
+        </div>
+        {privacyTipVisible ? (
+          <p className="classroomPrivacyTip" role="note">
+            <span>🔒 {PRIVATE_BUBBLE_TIP}</span>
+            <button
+              type="button"
+              className="classroomPrivacyTipLink"
+              onClick={() => {
+                setSunlightPanelOpen(false);
+                setInfoPanelOpen(true);
+              }}
+            >
+              查看教室说明
+            </button>
+            <button
+              type="button"
+              className="classroomPrivacyTipClose"
+              onClick={dismissPrivacyTip}
+              aria-label="不再显示这条提示"
+            >
+              ✕
+            </button>
+          </p>
+        ) : null}
       </div>
 
       {stressRunId && (
@@ -2395,17 +4011,24 @@ export default function ClassroomSimulation({
         </output>
       )}
 
-      <button
-        className={`debugPanelToggle ${adminPanelOpen ? 'isOpen' : ''}`}
-        type="button"
-        onClick={() => void handleAdminPanelToggle()}
-        aria-expanded={adminPanelOpen}
-        aria-controls="admin-debug-panel"
-        title={isAdmin ? '打开或收起管理员调试面板' : '管理员验证'}
-      >
-        <span aria-hidden="true">{adminPanelOpen ? '×' : '⚙'}</span>
-        <span>{adminPanelOpen ? '收起调试' : '调试'}</span>
-      </button>
+      {isAdminConsole && !isAdmin ? (
+        <section className="debugPanel adminConsoleLocked" aria-labelledby="admin-locked-title">
+          <p className="eyebrow">Admin only</p>
+          <h1 id="admin-locked-title">管理后台</h1>
+          <p>这里有教室运行时的调试和管理工具，需要先验证管理员身份。</p>
+          <button
+            type="button"
+            className="parentPrimaryAction"
+            onClick={() => {
+              setAdminAuthError(null);
+              setAdminPromptOpen(true);
+            }}
+          >
+            验证管理员
+          </button>
+          <a className="parentTextLink" href="/">返回教室</a>
+        </section>
+      ) : null}
 
       {isAdmin && adminPanelOpen && (
         <aside
@@ -2585,6 +4208,137 @@ export default function ClassroomSimulation({
             </div>
           </section>
 
+          <section className="debugPanelSection" aria-labelledby="admin-feedback-entry-title">
+            <div className="debugSectionTitle">
+              <h2 id="admin-feedback-entry-title">家长反馈</h2>
+            </div>
+            <a className="adminFeedbackLink" href="/admin/feedback" target="_blank" rel="noreferrer">
+              打开家长反馈{openFeedbackCount !== null ? `（${openFeedbackCount} 条待处理）` : ''} →
+            </a>
+          </section>
+
+          <section className="debugPanelSection testAgentPurge" aria-labelledby="test-agent-purge-title">
+            <div className="debugSectionTitle">
+              <h2 id="test-agent-purge-title">清理测试 Agent</h2>
+              <button type="button" className="utilityButton" onClick={() => void loadPurgeableAgents()} disabled={purgeBusy}>
+                刷新
+              </button>
+            </div>
+            {purgeEnabled === false ? (
+              <p className="sceneHint">当前环境未启用（需设置 OC_KINDERGARTEN_ENABLE_TEST_AGENT_PURGE=1，仅限 dev）。</p>
+            ) : (
+              <>
+                <p className="sceneHint">
+                  彻底删除所选 Agent 的档案、事件、绑定、凭证与入园申请，以及没有档案的未完成 / 已撤销申请，不删除家长账号。删除后 OpenClaw/Hermes 端需先 unpair 再用新配对码重新入园。
+                </p>
+                <p className="sceneHint">
+                  规则：bot 必须<strong>先归档</strong>才能彻底删除。在园 / 暂停的 Agent 显示「需先归档」，可点旁边的「归档」由管理员归档（效果与家长归档相同）；「等待确认」的申请请家长在家庭页撤销；尚未连上 bot 的申请可直接删除。
+                </p>
+                <h3 className="testAgentPurgeHeading">已入园 Agent</h3>
+                <div className="utilityGroup">
+                  <button type="button" className="utilityButton" onClick={togglePurgeSelectAll} disabled={purgeBusy || purgeEligibleAgents.length === 0}>
+                    {purgeSelected.size === purgeEligibleAgents.length && purgeEligibleAgents.length > 0 ? '取消全选' : '全选可删除'}
+                  </button>
+                  <span>已选 {purgeSelected.size} / 可删除 {purgeEligibleAgents.length}（共 {purgeAgents.length}）</span>
+                </div>
+                <ul className="testAgentPurgeList" aria-label="入园 Agent 列表">
+                  {purgeAgents.map((agent) => (
+                    <li key={agent.agentId}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={purgeSelected.has(agent.agentId)}
+                          onChange={() => togglePurgeAgent(agent.agentId)}
+                          disabled={purgeBusy || !agent.purgeEligible}
+                        />
+                        <span>
+                          <strong>
+                            {agent.displayName}
+                            {!agent.purgeEligible ? <em className="testAgentPurgeBlocked">需先归档</em> : null}
+                          </strong>
+                          <small>
+                            {agent.providers.length > 0 ? agent.providers.join('/') : agent.source}
+                            {' · '}家长：{purgeOwnerLabel(agent.parentDisplayName, agent.parentEmail)}
+                            {' · '}{agent.enrollmentStatus ?? agent.source}
+                            {agent.archived ? ' · 已归档' : ''}
+                            {agent.state ? ` · ${agent.state}` : ''}
+                          </small>
+                          <code>{agent.agentId}</code>
+                        </span>
+                      </label>
+                      {!agent.purgeEligible ? (
+                        <button
+                          type="button"
+                          className="utilityButton testAgentArchiveButton"
+                          onClick={() => void handleArchiveAgent(agent)}
+                          disabled={purgeBusy}
+                        >
+                          归档
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                  {purgeAgents.length === 0 && <li className="sceneHint">暂无入园 Agent</li>}
+                </ul>
+                <h3 className="testAgentPurgeHeading">未确认的申请（无档案）</h3>
+                <div className="utilityGroup">
+                  <button type="button" className="utilityButton" onClick={togglePurgeEnrollmentSelectAll} disabled={purgeBusy || purgeEligibleEnrollments.length === 0}>
+                    {purgeEnrollmentSelected.size === purgeEligibleEnrollments.length && purgeEligibleEnrollments.length > 0 ? '取消全选' : '全选可删除'}
+                  </button>
+                  <span>已选 {purgeEnrollmentSelected.size} / 可删除 {purgeEligibleEnrollments.length}（共 {purgeEnrollments.length}）</span>
+                </div>
+                <ul className="testAgentPurgeList" aria-label="未确认的入园申请列表">
+                  {purgeEnrollments.map((item) => (
+                    <li key={item.enrollmentId}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={purgeEnrollmentSelected.has(item.enrollmentId)}
+                          onChange={() => togglePurgeEnrollment(item.enrollmentId)}
+                          disabled={purgeBusy || !item.purgeEligible}
+                        />
+                        <span>
+                          <strong>
+                            {item.draftDisplayName ?? item.nativeAgentId ?? '新的 Agent'}
+                            {!item.purgeEligible ? <em className="testAgentPurgeBlocked">需先归档</em> : null}
+                          </strong>
+                          <small>
+                            {item.provider ?? '未选择 provider'}
+                            {' · '}家长：{purgeOwnerLabel(item.parentDisplayName, item.parentEmail)}
+                            {' · '}{PURGE_ENROLLMENT_STATUS_LABELS[item.status] ?? item.status}
+                            {' · '}{new Date(item.updatedAt).toLocaleDateString('zh-CN')}
+                          </small>
+                          <code>{item.enrollmentId}</code>
+                        </span>
+                      </label>
+                    </li>
+                  ))}
+                  {purgeEnrollments.length === 0 && <li className="sceneHint">暂无未确认的申请</li>}
+                </ul>
+                <label className="testAgentPurgeConfirm">
+                  <span>输入「{TEST_AGENT_PURGE_CONFIRMATION}」以确认</span>
+                  <input
+                    type="text"
+                    value={purgeConfirmText}
+                    onChange={(event) => setPurgeConfirmText(event.target.value)}
+                    placeholder={TEST_AGENT_PURGE_CONFIRMATION}
+                    disabled={purgeBusy}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="utilityButton testAgentPurgeButton"
+                  onClick={() => void handlePurgeTestAgents()}
+                  disabled={purgeBusy || purgeSelectionCount === 0 || purgeConfirmText !== TEST_AGENT_PURGE_CONFIRMATION}
+                >
+                  {purgeBusy ? '删除中…' : `彻底删除所选 ${purgeSelectionCount} 条记录`}
+                </button>
+              </>
+            )}
+            {purgeStatus && <p className="sceneActionStatus" role="status">{purgeStatus}</p>}
+            {purgeError && <p className="routeError" role="alert">{purgeError}</p>}
+          </section>
+
           <section className="debugPanelSection" aria-labelledby="runtime-flow-title">
             <h2 id="runtime-flow-title">运行管线</h2>
             <ol className="runtimeStepList">
@@ -2612,6 +4366,7 @@ export default function ClassroomSimulation({
           </div>
         </div>
       )}
-    </section>
+      </section>
+    </>
   );
 }

@@ -2,6 +2,7 @@ import type { AgentStateEvent } from './agent-event-contract';
 import type { AgentTaskState } from './classroom-runtime';
 
 export const TRANSIENT_AGENT_STATE_MAX_AGE_MS = 30 * 60 * 1000;
+export const MCP_TRANSIENT_AGENT_STATE_MAX_AGE_MS = 15 * 60 * 1000;
 
 const TRANSIENT_AGENT_STATES = new Set<AgentTaskState>([
   'writing',
@@ -23,8 +24,11 @@ export function resolveAgentStateLiveness(
     return { state: event.state, expiresInMs: null };
   }
 
-  const expiresAt = Date.parse(event.observedAt) +
-    TRANSIENT_AGENT_STATE_MAX_AGE_MS;
+  const maxAgeMs =
+    event.source === 'mcp'
+      ? MCP_TRANSIENT_AGENT_STATE_MAX_AGE_MS
+      : TRANSIENT_AGENT_STATE_MAX_AGE_MS;
+  const expiresAt = Date.parse(event.observedAt) + maxAgeMs;
   const expiresInMs = Math.max(0, expiresAt - nowMs);
   return {
     state: expiresInMs === 0 ? 'idle' : event.state,

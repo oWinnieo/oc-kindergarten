@@ -1,0 +1,370 @@
+{
+  "character": "ai-agent-child-rabbit",
+  "version": "plush-v1",
+  "status": "approved",
+  "approved_on": "2026-12-02",
+  "frame_size": [
+    48,
+    64
+  ],
+  "anchor": [
+    24,
+    64
+  ],
+  "atlas_size": [
+    192,
+    512
+  ],
+  "direction_order": [
+    "down",
+    "left",
+    "right",
+    "up",
+    "down_left",
+    "down_right",
+    "up_left",
+    "up_right"
+  ],
+  "atlas": {
+    "path": "rabbit-child-move-8dir-4frame-plush-v1-48x64.png",
+    "sha256": "e12139109f8221f89c2d351c53eec4636916543aa9e4a093ca2bb7f9a618cdb5"
+  },
+  "directions": {
+    "down": {
+      "strip": "strips/rabbit-child-move-down-plush-v1-strip-48x64.png",
+      "strip_sha256": "1341da88643b6c90de88ad4190d96387ce9a44de211175c8ab6705f0d3e8b912",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/down/rabbit-child-move-down-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "4ef25424fe33e2aba3b593e793fa65d6b246fe9beb25f8255ffdc4543c55129e"
+        },
+        {
+          "frame": 2,
+          "path": "frames/down/rabbit-child-move-down-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "87a7835b63a23cf3470957cdd0a46c189ec40174e44ab7a0eccc83879e9660ba"
+        },
+        {
+          "frame": 3,
+          "path": "frames/down/rabbit-child-move-down-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "ef276606c2013a23cd4cc0cd01a40522f85d271f15c533ce69d71533d3df9fdf"
+        },
+        {
+          "frame": 4,
+          "path": "frames/down/rabbit-child-move-down-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "9784ac119bed829308ccdd2bdabb9cbcaf413bfe0f62fcfa5d422da49369dc70"
+        }
+      ]
+    },
+    "left": {
+      "strip": "strips/rabbit-child-move-left-plush-v1-strip-48x64.png",
+      "strip_sha256": "18bc4b671cabed97ef41644e580fa75c8376707c29b582b7c438c97281733f72",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/left/rabbit-child-move-left-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "d28e09cf0537d78c47f48d3f6b8b2b77a1e8e1c0d2a8b644beee5cb970b4658b"
+        },
+        {
+          "frame": 2,
+          "path": "frames/left/rabbit-child-move-left-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "5f1ec5837a3b4514b152373e9e253ab21b1ac68fdd4004f20686b6e123f060d5"
+        },
+        {
+          "frame": 3,
+          "path": "frames/left/rabbit-child-move-left-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "21dc6a72fd3ac7c569c27eb84a6be9b4ffcdbd4ea7228dd320b467c5bc8d3783"
+        },
+        {
+          "frame": 4,
+          "path": "frames/left/rabbit-child-move-left-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "3372c130aa6bd4b6456713fda6bcf28ad8ae9cc11f2875f05cc28864a6626bed"
+        }
+      ]
+    },
+    "right": {
+      "strip": "strips/rabbit-child-move-right-plush-v1-strip-48x64.png",
+      "strip_sha256": "26dc739f25a3d4c90eea0fd569c67f99c6a9d33f461909311e84f18bcbe1b295",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/right/rabbit-child-move-right-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "99631cd85f582c0bfda8591f147dac50b20e41b8c9fc09ec34d25264db7bed43"
+        },
+        {
+          "frame": 2,
+          "path": "frames/right/rabbit-child-move-right-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "19c0cf6768471b6b15800acde8fb0052608560e3c517f5500170caeda7f1d413"
+        },
+        {
+          "frame": 3,
+          "path": "frames/right/rabbit-child-move-right-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "5961af354e15ad6c1f482161f92c5be628849f9e9685758a7704d6ce422bfb4f"
+        },
+        {
+          "frame": 4,
+          "path": "frames/right/rabbit-child-move-right-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "b8172b0adfbb3a043bc1de414d1d2b0342964e1916e6d747a4154276ac37cee2"
+        }
+      ]
+    },
+    "up": {
+      "strip": "strips/rabbit-child-move-up-plush-v1-strip-48x64.png",
+      "strip_sha256": "486f99213b830c4792d7e95a0825fd26030caa4f1681186b94d02a959ef2cf8b",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/up/rabbit-child-move-up-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "90ad32af91643733c89c4aeb4f87f825cdebb0ce1e6d21cea742137533594b6b"
+        },
+        {
+          "frame": 2,
+          "path": "frames/up/rabbit-child-move-up-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "a0287a3b8915e2bc94750264adaf674ccb83e306f09408b0ee20a2c4c2f96565"
+        },
+        {
+          "frame": 3,
+          "path": "frames/up/rabbit-child-move-up-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "2c5304b157258e55f6157c2f5c2179894c2597a3679fb40a29e9eef521883292"
+        },
+        {
+          "frame": 4,
+          "path": "frames/up/rabbit-child-move-up-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "ec21b495b0fd7ca2b2b8ab3e87d6233883f240f192ce8b4906fa85b0dccf004d"
+        }
+      ]
+    },
+    "down_left": {
+      "strip": "strips/rabbit-child-move-down_left-plush-v1-strip-48x64.png",
+      "strip_sha256": "08d52b59882ad358b2c0cae6371af56a0b72b71d66e2487581a19b400a3bcf53",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/down_left/rabbit-child-move-down_left-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "6bddef7301850c30caf42b26ab94292d8620109b5704ab14093c96989d438a07"
+        },
+        {
+          "frame": 2,
+          "path": "frames/down_left/rabbit-child-move-down_left-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "d2260c853b4018e50832f543ea29a026b158b38a686faa33185b72dbd43bd6b1"
+        },
+        {
+          "frame": 3,
+          "path": "frames/down_left/rabbit-child-move-down_left-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "b28a4ab5ca2e6c069adebd044efad48e143bc918bc0e5f0e0cb19ee49fbb38b2"
+        },
+        {
+          "frame": 4,
+          "path": "frames/down_left/rabbit-child-move-down_left-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "9aea45deeed5ebeb570d0ff31001d3ce1f36b8fea2d3c4a7014a4b226f47f1e3"
+        }
+      ]
+    },
+    "down_right": {
+      "strip": "strips/rabbit-child-move-down_right-plush-v1-strip-48x64.png",
+      "strip_sha256": "20a300836abe21f770780a1849c679abf45d55cc8ddc538bfe67b98e6d667a5e",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/down_right/rabbit-child-move-down_right-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "faa89c3555ee6343997cd2e6ea2f58e664878a31d46de37a9398d941fb1b5969"
+        },
+        {
+          "frame": 2,
+          "path": "frames/down_right/rabbit-child-move-down_right-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "258dcfaff9ff4ac9c835015cb14b945ff12ba53fef3a0518f84b1f4282a5f183"
+        },
+        {
+          "frame": 3,
+          "path": "frames/down_right/rabbit-child-move-down_right-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "e1e219e05a2b906fb11b0212edb77e37094b76dcc86226a097de9f45ad9e5b6d"
+        },
+        {
+          "frame": 4,
+          "path": "frames/down_right/rabbit-child-move-down_right-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "26e8786e0f92bcc0dd2b8d57c8624669249af99abd2207b684a36ee2f9170e79"
+        }
+      ]
+    },
+    "up_left": {
+      "strip": "strips/rabbit-child-move-up_left-plush-v1-strip-48x64.png",
+      "strip_sha256": "4fca262e591a88404d33be29823f2e7b93d09f3645f63d0702f3dfb47bda8b65",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/up_left/rabbit-child-move-up_left-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "9583439372a202ac46283a1011fa04413ec94a15489e5b61e94b8c3361fce5cc"
+        },
+        {
+          "frame": 2,
+          "path": "frames/up_left/rabbit-child-move-up_left-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "6cefa330107ed70619a11b0bdf88e9ed56c3de4b511b62060d20cf8032d5bf4a"
+        },
+        {
+          "frame": 3,
+          "path": "frames/up_left/rabbit-child-move-up_left-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "598a7a4816ddc45a0fe13da892b08f20cd83cad78344e705e31a97ec76673abe"
+        },
+        {
+          "frame": 4,
+          "path": "frames/up_left/rabbit-child-move-up_left-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "acbd937cfeae83d8585cec2b720eccce150448d4428fb8dc86d083e9a8b361f0"
+        }
+      ]
+    },
+    "up_right": {
+      "strip": "strips/rabbit-child-move-up_right-plush-v1-strip-48x64.png",
+      "strip_sha256": "a6c9f1e720f97d182a7e468f49c83699fde0933aeaf408fd93b639e8d358e4cd",
+      "frames": [
+        {
+          "frame": 1,
+          "path": "frames/up_right/rabbit-child-move-up_right-plush-v1-1-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "4ed7bb11d027018f90908324a2ef2b4f9c99b15ca638734d7ec709a95dd18101"
+        },
+        {
+          "frame": 2,
+          "path": "frames/up_right/rabbit-child-move-up_right-plush-v1-2-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "4c66c16bfb364780b4d96cf1d8e14aae3fd3c0320a091db78dc44b75623c3b5a"
+        },
+        {
+          "frame": 3,
+          "path": "frames/up_right/rabbit-child-move-up_right-plush-v1-3-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "48445d8f4dcf030417462296b6bc12619a8017df653c405b0f051a853f2fe6ae"
+        },
+        {
+          "frame": 4,
+          "path": "frames/up_right/rabbit-child-move-up_right-plush-v1-4-48x64.png",
+          "size": [
+            48,
+            64
+          ],
+          "sha256": "772950e140a53053f4c8eb0d7d8b2c94c65673effa2772038fe5e0617d1ada5b"
+        }
+      ]
+    }
+  }
+}

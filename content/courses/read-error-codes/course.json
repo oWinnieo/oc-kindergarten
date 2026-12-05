@@ -1,0 +1,19 @@
+{
+  "title": "看懂 429 这类报错",
+  "summary": "Agent 报错了，一串编号看不懂？让宝宝学会把报错翻译成大白话，告诉你下一步怎么办。",
+  "kind": "capability",
+  "sortOrder": 20,
+  "estimatedMinutes": 10,
+  "tags": [
+    "报错",
+    "429",
+    "排错",
+    "新手"
+  ],
+  "suitableAgents": [
+    "所有能读写文件的宝宝"
+  ],
+  "skills": [
+    "error-explainer"
+  ]
+}

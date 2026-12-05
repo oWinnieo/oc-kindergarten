@@ -3,9 +3,11 @@ import { cookies } from 'next/headers';
 import ClassroomSimulation from '@/components/ClassroomSimulation';
 import { ADMIN_SESSION_COOKIE, isAdminSession } from '@/lib/admin-session';
 import { parseWelcomeAgentId } from '@/lib/classroom-welcome';
+import { listOwnedActiveAgentIds } from '@/lib/durable-agent-store';
+import { authenticatedParentUserId } from '@/lib/parent-session';
 import { parseStressRunId } from '@/lib/stress-test-contract';
 
-export default function HomePage({
+export default async function HomePage({
   searchParams,
 }: {
   searchParams?: {
@@ -16,6 +18,17 @@ export default function HomePage({
   const initialIsAdmin = isAdminSession(
     cookies().get(ADMIN_SESSION_COOKIE)?.value,
   );
+  let initialOwnedAgentIds: string[] = [];
+  let initialSignedIn = false;
+  try {
+    const parentUserId = await authenticatedParentUserId();
+    if (parentUserId) {
+      initialSignedIn = true;
+      initialOwnedAgentIds = await listOwnedActiveAgentIds(parentUserId);
+    }
+  } catch {
+    initialOwnedAgentIds = [];
+  }
   const stressCandidate = Array.isArray(searchParams?.stressRun)
     ? searchParams?.stressRun[0]
     : searchParams?.stressRun;
@@ -23,17 +36,11 @@ export default function HomePage({
   const welcomeAgentId = parseWelcomeAgentId(searchParams?.welcomeAgent);
 
   return (
-    <main className="appShell canvasApp">
-      <nav className="siteQuickLinks" aria-label="站点导航">
-        <a className="parentEntryLink" href="/family">
-          我的宝宝团
-        </a>
-        <a className="parentEntryLink" href="/beta-guide">
-          内测指南
-        </a>
-      </nav>
+    <main className="appShell canvasApp classroomHomeApp">
       <ClassroomSimulation
         initialIsAdmin={initialIsAdmin}
+        initialOwnedAgentIds={initialOwnedAgentIds}
+        initialSignedIn={initialSignedIn}
         stressRunId={parsedStressRun.ok ? parsedStressRun.value : undefined}
         welcomeAgentId={welcomeAgentId}
       />

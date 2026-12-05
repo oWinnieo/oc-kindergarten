@@ -10,7 +10,9 @@ import type {
 import {
   canParentArchiveEnrollment,
   canParentEditAgentProfile,
+  computeEnrollmentReadiness,
   generatePairingCode,
+  hasCustomizedMcpDraft,
   hashPairingCode,
   nextAgentEnrollmentStatus,
 } from './agent-enrollment-contract';
@@ -22,6 +24,7 @@ import {
 import { getDatabaseClient } from './db/client';
 import {
   agentEnrollments,
+  agentEventLog,
   agentLatestStates,
   agentProfiles,
   eventOutbox,
@@ -29,7 +32,10 @@ import {
   runtimeCredentials,
 } from './db/schema';
 import { parseProviderAgentDraft } from './provider-binding-contract';
-import type { AgentProvider } from './provider-binding-contract';
+import type {
+  AgentProvider,
+  ProviderAgentDraft,
+} from './provider-binding-contract';
 import { generateRuntimeCredential } from './runtime-credential-contract';
 
 const OPEN_ENROLLMENT_STATUSES: AgentEnrollmentStatus[] = [
@@ -95,6 +101,8 @@ type EnrollmentViewRow = {
   profileColor: string | null;
   profileRevision: number | null;
   profileUpdatedAt: Date | null;
+  latestStateObservedAt: Date | null;
+  latestPresenceObservedAt: Date | null;
 };
 
 type AgentProfileRow = typeof agentProfiles.$inferSelect;
@@ -121,6 +129,8 @@ const enrollmentViewSelection = {
   profileColor: agentProfiles.color,
   profileRevision: agentProfiles.revision,
   profileUpdatedAt: agentProfiles.updatedAt,
+  latestStateObservedAt: agentLatestStates.stateObservedAt,
+  latestPresenceObservedAt: agentLatestStates.presenceObservedAt,
 };
 
 function normalizedDraft(value: unknown) {
@@ -188,6 +198,7 @@ async function appendRegistryRemove(
 function rowToEnrollmentView(
   row: EnrollmentViewRow,
   now = new Date(),
+  hasUsedCredential = false,
 ): AgentEnrollmentView {
   const draftProfile = normalizedDraft(row.draftProfile);
   const capabilities = Array.isArray(row.profileCapabilities)
@@ -252,7 +263,59 @@ function rowToEnrollmentView(
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     ...(agent === undefined ? {} : { agent }),
+    readiness: computeEnrollmentReadiness({
+      provider:
+        row.provider === null
+          ? undefined
+          : (row.provider as AgentEnrollmentView['provider']),
+      status: row.status as AgentEnrollmentStatus,
+      draftProfile,
+      hasUsedCredential,
+      hasLiveEvent:
+        row.latestStateObservedAt !== null ||
+        row.latestPresenceObservedAt !== null,
+    }),
   };
+}
+
+async function loadUsedCredentialKeys(
+  rows: readonly EnrollmentViewRow[],
+): Promise<Set<string>> {
+  const runtimeInstanceIds = Array.from(
+    new Set(
+      rows
+        .map((row) => row.runtimeInstanceId)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  );
+  if (runtimeInstanceIds.length === 0) return new Set();
+  const { database } = getDatabaseClient();
+  const credRows = await database
+    .select({
+      provider: providerAgentBindings.provider,
+      runtimeInstanceId: providerAgentBindings.runtimeInstanceId,
+      nativeAgentId: providerAgentBindings.nativeAgentId,
+      lastUsedAt: runtimeCredentials.lastUsedAt,
+    })
+    .from(providerAgentBindings)
+    .innerJoin(
+      runtimeCredentials,
+      eq(runtimeCredentials.bindingId, providerAgentBindings.id),
+    )
+    .where(inArray(providerAgentBindings.runtimeInstanceId, runtimeInstanceIds));
+  const used = new Set<string>();
+  for (const row of credRows) {
+    if (row.lastUsedAt !== null) {
+      used.add(
+        JSON.stringify([
+          row.provider,
+          row.runtimeInstanceId,
+          row.nativeAgentId,
+        ]),
+      );
+    }
+  }
+  return used;
 }
 
 async function enrollmentViewById(
@@ -267,6 +330,10 @@ async function enrollmentViewById(
       agentProfiles,
       eq(agentProfiles.enrollmentId, agentEnrollments.id),
     )
+    .leftJoin(
+      agentLatestStates,
+      eq(agentLatestStates.agentId, agentProfiles.agentId),
+    )
     .where(
       and(
         eq(agentEnrollments.id, enrollmentId),
@@ -274,7 +341,15 @@ async function enrollmentViewById(
       ),
     )
     .limit(1);
-  return rows[0] ? rowToEnrollmentView(rows[0] as EnrollmentViewRow) : null;
+  const typedRows = rows as EnrollmentViewRow[];
+  if (!typedRows[0]) return null;
+  const usedKeys = await loadUsedCredentialKeys(typedRows);
+  const row = typedRows[0];
+  const key =
+    row.provider && row.runtimeInstanceId && row.nativeAgentId
+      ? JSON.stringify([row.provider, row.runtimeInstanceId, row.nativeAgentId])
+      : '';
+  return rowToEnrollmentView(row, new Date(), usedKeys.has(key));
 }
 
 export async function listAgentEnrollments(
@@ -288,9 +363,22 @@ export async function listAgentEnrollments(
       agentProfiles,
       eq(agentProfiles.enrollmentId, agentEnrollments.id),
     )
+    .leftJoin(
+      agentLatestStates,
+      eq(agentLatestStates.agentId, agentProfiles.agentId),
+    )
     .where(eq(agentEnrollments.parentUserId, parentUserId))
     .orderBy(desc(agentEnrollments.createdAt));
-  return rows.map((row) => rowToEnrollmentView(row as EnrollmentViewRow));
+  const typedRows = rows as EnrollmentViewRow[];
+  const usedKeys = await loadUsedCredentialKeys(typedRows);
+  const now = new Date();
+  return typedRows.map((row) => {
+    const key =
+      row.provider && row.runtimeInstanceId && row.nativeAgentId
+        ? JSON.stringify([row.provider, row.runtimeInstanceId, row.nativeAgentId])
+        : '';
+    return rowToEnrollmentView(row, now, usedKeys.has(key));
+  });
 }
 
 export async function deleteAgentEnrollment(
@@ -381,6 +469,7 @@ export async function issueAgentPairingCode(
         eq(agentEnrollments.id, enrollmentId),
         eq(agentEnrollments.parentUserId, parentUserId),
         inArray(agentEnrollments.status, ['draft', 'awaiting_pairing']),
+        ne(agentEnrollments.provider, 'mcp'),
       ),
     )
     .returning({ id: agentEnrollments.id });
@@ -388,7 +477,11 @@ export async function issueAgentPairingCode(
     const existing = await enrollmentViewById(parentUserId, enrollmentId);
     throw new AgentEnrollmentError(
       existing ? 'invalid_state' : 'not_found',
-      existing ? '当前入园申请不能生成新的配对码' : 'Agent 入园申请不存在',
+      existing?.provider === 'mcp'
+        ? '「其他 AI 应用」不需要入园消息，请直接点「准备连接信息」'
+        : existing
+          ? '当前入园申请不能生成新的配对码'
+          : 'Agent 入园申请不存在',
     );
   }
   const enrollment = await enrollmentViewById(parentUserId, enrollmentId);
@@ -1050,4 +1143,270 @@ export async function changeAgentEnrollmentLifecycle(
   const view = await enrollmentViewById(parentUserId, enrollmentId);
   if (!view) throw new Error('Agent 生命周期更新后无法读取 enrollment');
   return view;
+}
+
+export async function issueMcpConnection(
+  parentUserId: string,
+  enrollmentId: string,
+): Promise<{
+  enrollment: AgentEnrollmentView;
+  connection: {
+    token: string;
+    tokenType: 'Bearer';
+    endpointPath: '/api/mcp';
+    runtimeInstanceId: string;
+    nativeAgentId: string;
+  };
+}> {
+  const { database } = getDatabaseClient();
+  const issuedCredential = generateRuntimeCredential();
+  const now = new Date();
+
+  const identity = await database.transaction(async (transaction) => {
+    const enrollmentRows = await transaction
+      .select()
+      .from(agentEnrollments)
+      .where(
+        and(
+          eq(agentEnrollments.id, enrollmentId),
+          eq(agentEnrollments.parentUserId, parentUserId),
+        ),
+      )
+      .limit(1)
+      .for('update');
+    const enrollment = enrollmentRows[0];
+    if (!enrollment) {
+      throw new AgentEnrollmentError('not_found', 'Agent 入园申请不存在');
+    }
+    if (enrollment.provider !== 'mcp') {
+      throw new AgentEnrollmentError(
+        'invalid_state',
+        '只有「其他 AI 应用」的入园申请才能生成连接密钥',
+      );
+    }
+    if (enrollment.status === 'archived') {
+      throw new AgentEnrollmentError(
+        'invalid_state',
+        '已归档的 Agent 不能签发新的 MCP 连接凭证',
+      );
+    }
+
+    const runtimeInstanceId =
+      enrollment.runtimeInstanceId ?? `mcp-${enrollment.id}`;
+    const nativeAgentId =
+      enrollment.nativeAgentId ?? `mcp-${enrollment.id.slice(0, 8)}`;
+
+    const bindingRows = await transaction
+      .select()
+      .from(providerAgentBindings)
+      .where(
+        and(
+          eq(providerAgentBindings.provider, 'mcp'),
+          eq(providerAgentBindings.runtimeInstanceId, runtimeInstanceId),
+          eq(providerAgentBindings.nativeAgentId, nativeAgentId),
+        ),
+      )
+      .limit(1)
+      .for('update');
+    const existingBinding = bindingRows[0];
+    const existingDraft =
+      normalizedDraft(enrollment.draftProfile) ??
+      normalizedDraft(existingBinding?.discoveryDraft) ?? {
+        displayName: 'MCP 宝宝',
+      };
+
+    let bindingId: string;
+    if (existingBinding) {
+      if (existingBinding.status === 'revoked') {
+        throw new AgentEnrollmentError(
+          'invalid_state',
+          '该 MCP runtime binding 已被吊销，请先恢复或重新申请入园',
+        );
+      }
+      await transaction
+        .update(providerAgentBindings)
+        .set({
+          adapterVersion: 'mcp-bridge-v1',
+          lastSeenAt: now,
+          updatedAt: now,
+        })
+        .where(eq(providerAgentBindings.id, existingBinding.id));
+      bindingId = existingBinding.id;
+    } else {
+      const inserted = await transaction
+        .insert(providerAgentBindings)
+        .values({
+          provider: 'mcp',
+          runtimeInstanceId,
+          nativeAgentId,
+          adapterVersion: 'mcp-bridge-v1',
+          discoveryDraft: existingDraft,
+          status: 'pending_claim',
+          lastSeenAt: now,
+          updatedAt: now,
+        })
+        .returning({ id: providerAgentBindings.id });
+      bindingId = inserted[0]?.id ?? '';
+      if (!bindingId) {
+        throw new Error('MCP runtime binding 写入后未返回记录');
+      }
+    }
+
+    await transaction
+      .update(runtimeCredentials)
+      .set({
+        status: 'revoked',
+        revokedAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(runtimeCredentials.bindingId, bindingId),
+          eq(runtimeCredentials.status, 'active'),
+        ),
+      );
+    await transaction.insert(runtimeCredentials).values({
+      bindingId,
+      tokenHash: issuedCredential.tokenHash,
+      status: 'active',
+      runtimeInstanceId,
+      updatedAt: now,
+    });
+
+    if (
+      enrollment.status === 'draft' ||
+      enrollment.status === 'awaiting_pairing'
+    ) {
+      await transaction
+        .update(agentEnrollments)
+        .set({
+          status: 'pending_parent_confirmation',
+          draftProfile: existingDraft,
+          runtimeInstanceId,
+          nativeAgentId,
+          pairingCodeHash: null,
+          pairingExpiresAt: null,
+          pairedAt: now,
+          updatedAt: now,
+        })
+        .where(eq(agentEnrollments.id, enrollment.id));
+    }
+
+    return { runtimeInstanceId, nativeAgentId };
+  });
+
+  const view = await enrollmentViewById(parentUserId, enrollmentId);
+  if (!view) throw new Error('MCP 连接凭证签发后无法读取 enrollment');
+  return {
+    enrollment: view,
+    connection: {
+      token: issuedCredential.token,
+      tokenType: 'Bearer',
+      endpointPath: '/api/mcp',
+      runtimeInstanceId: identity.runtimeInstanceId,
+      nativeAgentId: identity.nativeAgentId,
+    },
+  };
+}
+
+export async function updateMcpEnrollmentDraft(
+  enrollmentId: string,
+  draftPatch: Pick<
+    ProviderAgentDraft,
+    'displayName' | 'role' | 'personalitySummary' | 'capabilities'
+  >,
+): Promise<boolean> {
+  const { database } = getDatabaseClient();
+  const now = new Date();
+  return database.transaction(async (transaction) => {
+    const rows = await transaction
+      .select()
+      .from(agentEnrollments)
+      .where(
+        and(
+          eq(agentEnrollments.id, enrollmentId),
+          eq(agentEnrollments.provider, 'mcp'),
+          eq(agentEnrollments.status, 'pending_parent_confirmation'),
+        ),
+      )
+      .limit(1)
+      .for('update');
+    const enrollment = rows[0];
+    if (!enrollment) return false;
+    const currentDraft = normalizedDraft(enrollment.draftProfile) ?? {};
+    const mergedDraft: ProviderAgentDraft = {
+      ...currentDraft,
+      ...draftPatch,
+    };
+    await transaction
+      .update(agentEnrollments)
+      .set({
+        draftProfile: mergedDraft,
+        updatedAt: now,
+      })
+      .where(eq(agentEnrollments.id, enrollment.id));
+
+    if (enrollment.runtimeInstanceId && enrollment.nativeAgentId) {
+      await transaction
+        .update(providerAgentBindings)
+        .set({
+          discoveryDraft: mergedDraft,
+          lastSeenAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(providerAgentBindings.provider, 'mcp'),
+            eq(
+              providerAgentBindings.runtimeInstanceId,
+              enrollment.runtimeInstanceId,
+            ),
+            eq(providerAgentBindings.nativeAgentId, enrollment.nativeAgentId),
+          ),
+        );
+    }
+    return true;
+  });
+}
+
+export async function getMcpEnrollmentReadinessSnapshot(
+  enrollmentId: string,
+  agentId?: string,
+): Promise<{
+  draftSubmitted: boolean;
+  liveStateVerified: boolean;
+}> {
+  const { database } = getDatabaseClient();
+  const rows = await database
+    .select({
+      draftProfile: agentEnrollments.draftProfile,
+      status: agentEnrollments.status,
+    })
+    .from(agentEnrollments)
+    .where(eq(agentEnrollments.id, enrollmentId))
+    .limit(1);
+  const enrollment = rows[0];
+  const draft = normalizedDraft(enrollment?.draftProfile);
+  const draftSubmitted =
+    enrollment?.status === 'active' ||
+    enrollment?.status === 'suspended' ||
+    hasCustomizedMcpDraft(draft);
+  if (!agentId) {
+    return { draftSubmitted, liveStateVerified: false };
+  }
+  const eventRows = await database
+    .select({ id: agentEventLog.id })
+    .from(agentEventLog)
+    .where(
+      and(
+        eq(agentEventLog.agentId, agentId),
+        eq(agentEventLog.source, 'mcp'),
+        eq(agentEventLog.eventType, 'agent.state'),
+      ),
+    )
+    .limit(1);
+  return {
+    draftSubmitted,
+    liveStateVerified: eventRows.length > 0,
+  };
 }

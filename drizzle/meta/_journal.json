@@ -78,6 +78,34 @@
       "when": 1785679250076,
       "tag": "0010_perfect_sabra",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796375487175,
+      "tag": "0011_parent_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796440249465,
+      "tag": "0012_classroom_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796445319155,
+      "tag": "0013_beta_migration_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796478775902,
+      "tag": "0014_learning_core",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,69 @@
+{
+  "character": "ai-agent-child-rabbit",
+  "action": "executing",
+  "version": "plush-v1",
+  "status": "approved",
+  "approved_on": "2026-12-02",
+  "frame_size": [
+    48,
+    64
+  ],
+  "anchor": [
+    24,
+    64
+  ],
+  "strip": {
+    "path": "rabbit-child-executing-4frame-plush-v1-strip-48x64.png",
+    "size": [
+      192,
+      64
+    ],
+    "sha256": "af8fb45c05615f3f448df441a16fcb5c25a7596c51d8fc57e970ca17d7148bf0"
+  },
+  "grid_2x2": {
+    "path": "rabbit-child-executing-4frame-plush-v1-2x2-48x64.png",
+    "size": [
+      96,
+      128
+    ],
+    "sha256": "32a425a0c39447003f6fe97f7c1cd5edf77e5c2345e6d48f37480ba4e7affb78"
+  },
+  "frames": [
+    {
+      "frame": 1,
+      "path": "frames/rabbit-child-executing-plush-v1-1-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "d46b1f2b029b201d7801425864b717c4039c2ea6b1d1c1730ca51fcf69a3eb1a"
+    },
+    {
+      "frame": 2,
+      "path": "frames/rabbit-child-executing-plush-v1-2-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "ba5116f3c4a60dad97bbc3171779a57d7104ae53d471cd4464200bab171da76a"
+    },
+    {
+      "frame": 3,
+      "path": "frames/rabbit-child-executing-plush-v1-3-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "ba7e55913b52ad54513ca07b73f425bf61bd7e7d65a07223177cbf9fc5fe5734"
+    },
+    {
+      "frame": 4,
+      "path": "frames/rabbit-child-executing-plush-v1-4-48x64.png",
+      "size": [
+        48,
+        64
+      ],
+      "sha256": "407f5b154934d1d6f2fc86fb88d17117a4a951eab6a8da3ecf521c58c2d9a263"
+    }
+  ]
+}

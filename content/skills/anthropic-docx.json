@@ -1,0 +1,23 @@
+{
+  "name": "Word 文档助手（docx）",
+  "summary": "读、改、生成 Word 文档：换图、加图、改文字、加表格，保留原来的排版。",
+  "description": "Anthropic 官方开源的 Word 文档 Skill。装上以后，宝宝可以直接打开 `.docx` 文件，替换或插入图片、修改文字和表格，再存成新的 Word 文件。\n\n需要宝宝能在你的电脑上读写文件、运行 Python。",
+  "tags": [
+    "Word",
+    "文档",
+    "图片",
+    "办公"
+  ],
+  "suitableAgents": [
+    "Codex",
+    "Claude Code",
+    "OpenClaw"
+  ],
+  "origin": "third_party",
+  "sourceUrl": "https://github.com/anthropics/skills/tree/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/docx",
+  "sourceCommit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+  "license": "Apache-2.0",
+  "author": "Anthropic",
+  "authorUrl": "https://github.com/anthropics/skills",
+  "sortOrder": 10
+}

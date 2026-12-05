@@ -4,6 +4,7 @@ export const AGENT_CHARACTER_VARIANTS = [
   'boy',
   'girl',
   'genderless',
+  'rabbit',
 ] as const;
 
 export const AGENT_APPEARANCE_PRESETS = [

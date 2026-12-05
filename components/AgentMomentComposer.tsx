@@ -15,6 +15,7 @@ import {
 } from '@/lib/agent-moment-contract';
 import type { OwnerAgentMoment } from '@/lib/agent-moment-owner-contract';
 import AgentMomentQrCode from './AgentMomentQrCode';
+import { copyWithFeedback, notifyError, notifySuccess } from '@/components/ActionToast';
 
 interface AgentMomentComposerProps {
   moment: OwnerAgentMoment;
@@ -113,9 +114,10 @@ export default function AgentMomentComposer({
     setError(null);
     try {
       await updateDraft();
+      notifySuccess('成长瞬间已保存。');
       onClose();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '无法保存成长瞬间');
+      setError(notifyError(caught, '无法保存成长瞬间'));
     } finally {
       setBusy(null);
     }
@@ -143,8 +145,9 @@ export default function AgentMomentComposer({
       }
       setCurrent(body.moment);
       onChanged(body.moment);
+      notifySuccess('成长瞬间已发布。');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '无法发布成长瞬间');
+      setError(notifyError(caught, '无法发布成长瞬间'));
     } finally {
       setBusy(null);
     }
@@ -282,7 +285,12 @@ export default function AgentMomentComposer({
               <button
                 className="agentMomentTextAction"
                 type="button"
-                onClick={() => void navigator.clipboard.writeText(shareUrl)}
+                onClick={() =>
+                  void copyWithFeedback(shareUrl, '分享链接', {
+                    successHint: '可以发给朋友看看。',
+                    manualHint: '请手动选中上面的链接复制。',
+                  })
+                }
               >
                 复制链接
               </button>

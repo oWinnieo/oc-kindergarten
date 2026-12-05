@@ -12,8 +12,15 @@ import {
   AGENT_ACTION_LOCATIONS,
   agentActionNotice,
 } from '@/lib/agent-action-notice';
-import type { AgentAppearancePreset } from '@/lib/agent-registry-contract';
-import { providerLabel } from '@/lib/agent-provider-catalog';
+import type {
+  AgentAppearancePreset,
+  AgentCharacterVariant,
+} from '@/lib/agent-registry-contract';
+import {
+  buildBatchLeaveInstructions,
+  buildLeaveInstructions,
+  providerLabel,
+} from '@/lib/agent-provider-catalog';
 import type { AgentProvider } from '@/lib/provider-binding-contract';
 import {
   PARENT_LANGUAGE_OPTIONS,
@@ -24,12 +31,19 @@ import {
   parentTimezoneValue,
 } from '@/lib/parent-profile-options';
 import AgentAppearancePicker, {
-  APPEARANCE_PRESET_LABELS,
+  appearancePresetLabelForVariant,
 } from './AgentAppearancePicker';
 import AgentActivityTimeline from './AgentActivityTimeline';
 import AgentMomentLibrary from './AgentMomentLibrary';
 import AgentShareSettings from './AgentShareSettings';
 import CasdoorSignInButton from './CasdoorSignInButton';
+import MyFeedbackList from './MyFeedbackList';
+import ClassroomSunlightControls from './ClassroomSunlightControls';
+import ClassroomBubbleToggle from './ClassroomBubbleToggle';
+import FamilyBetaMigrationSection from './FamilyBetaMigrationSection';
+import AgentLearningSection from './AgentLearningSection';
+import { notifyError, notifySuccess, notifyWarning } from '@/components/ActionToast';
+import { copyTextToClipboard } from '@/lib/clipboard';
 
 type EnrollmentStatus =
   | 'draft'
@@ -47,7 +61,7 @@ type AgentAction =
   | 'syncing'
   | 'error';
 
-type CharacterVariant = 'boy' | 'girl' | 'genderless';
+type CharacterVariant = AgentCharacterVariant;
 
 interface ParentProfile {
   id: string;
@@ -125,6 +139,7 @@ const VARIANT_LABELS: Record<EnrollmentAgent['characterVariant'], string> = {
   boy: '男孩角色',
   girl: '女孩角色',
   genderless: '无性别角色',
+  rabbit: '毛绒小兔子',
 };
 
 function requestId() {
@@ -157,6 +172,36 @@ export default function FamilyDashboard() {
   const [state, setState] = useState<DashboardState>({ kind: 'loading' });
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** 成功提示：写进页面提示区，同时在屏幕底部弹出。 */
+  const announce = (message: string) => {
+    setNotice(message);
+    notifySuccess(message);
+  };
+  /** 家长可以自己处理的提醒。 */
+  const warn = (message: string) => {
+    setNotice(message);
+    notifyWarning(message);
+  };
+  const [pageOrigin, setPageOrigin] = useState('');
+  const [copiedLeaveId, setCopiedLeaveId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPageOrigin(window.location.origin);
+  }, []);
+
+  const copyLeaveMessage = async (enrollmentId: string, text: string) => {
+    if (await copyTextToClipboard(text)) {
+      setCopiedLeaveId(enrollmentId);
+      notifySuccess('转学/毕业消息已复制，发给你的 AI 就行。');
+      window.setTimeout(
+        () => setCopiedLeaveId((current) => (current === enrollmentId ? null : current)),
+        2000,
+      );
+    } else {
+      setNotice('无法自动复制，请手动选中转学/毕业消息复制。');
+      notifyWarning('转学/毕业消息没能自动复制（浏览器不允许），请手动选中文字复制。');
+    }
+  };
   const [lastActions, setLastActions] = useState<Record<string, AgentAction>>({});
   const [activityRefreshes, setActivityRefreshes] = useState<
     Record<string, number>
@@ -207,7 +252,7 @@ export default function FamilyDashboard() {
     } catch (error) {
       setState({
         kind: 'error',
-        message: error instanceof Error ? error.message : '家庭页载入失败',
+        message: notifyError(error, '家庭页载入失败'),
       });
     }
   }, []);
@@ -289,7 +334,7 @@ export default function FamilyDashboard() {
   const saveParentProfile = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!parentProfileDraft?.displayName.trim()) {
-      setNotice('主人展示名不能为空。');
+      warn('主人展示名不能为空。');
       return;
     }
 
@@ -320,9 +365,9 @@ export default function FamilyDashboard() {
       );
       setParentProfileDraft(parentProfileDraftFor(body.parent));
       setEditingParentProfile(false);
-      setNotice('主人资料已更新。');
+      announce('主人资料已更新。');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新主人资料');
+      setNotice(notifyError(error, '无法更新主人资料'));
     } finally {
       setBusyKey(null);
     }
@@ -360,7 +405,7 @@ export default function FamilyDashboard() {
         throw new Error(body.error ?? '无法更新 Agent 状态');
       }
       replaceEnrollment(body.enrollment);
-      setNotice(
+      announce(
         action === 'suspend'
           ? 'Agent 已暂停。'
           : action === 'resume'
@@ -368,11 +413,11 @@ export default function FamilyDashboard() {
             : action === 'restore'
               ? 'Agent 已恢复到暂停状态，请确认后再恢复入园。'
               : enrollment.agent
-                ? 'Agent 已归档，可从已归档列表恢复。'
-                : '入园申请已撤销。',
+                ? 'Agent 已归档，可从已归档列表恢复。如需清理你电脑上的配对，可在已归档列表里点「清理本机配对」。'
+                : '入园申请已撤销。如需清理你电脑上的配对，可在已归档列表里点「清理本机配对」。',
       );
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新 Agent 状态');
+      setNotice(notifyError(error, '无法更新 Agent 状态'));
     } finally {
       setBusyKey(null);
     }
@@ -399,9 +444,9 @@ export default function FamilyDashboard() {
         throw new Error(body.error ?? '无法撤销入园申请');
       }
       removeEnrollment(enrollment.id);
-      setNotice('入园申请已删除。');
+      announce('入园申请已删除。');
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法撤销入园申请');
+      setNotice(notifyError(error, '无法撤销入园申请'));
     } finally {
       setBusyKey(null);
     }
@@ -435,9 +480,9 @@ export default function FamilyDashboard() {
         ...current,
         [enrollment.id]: (current[enrollment.id] ?? 0) + 1,
       }));
-      setNotice(agentActionNotice(enrollment.agent.displayName, action));
+      announce(agentActionNotice(enrollment.agent.displayName, action));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '行为指令发送失败');
+      setNotice(notifyError(error, '行为指令发送失败'));
     } finally {
       setBusyKey(null);
     }
@@ -474,7 +519,7 @@ export default function FamilyDashboard() {
     event.preventDefault();
     const draft = profileDrafts[enrollment.id];
     if (!draft?.displayName.trim()) {
-      setNotice('Agent 展示名不能为空。');
+      warn('Agent 展示名不能为空。');
       return;
     }
 
@@ -513,9 +558,9 @@ export default function FamilyDashboard() {
       }
       replaceEnrollment(body.enrollment);
       setEditingEnrollmentId(null);
-      setNotice(`${body.enrollment.agent.displayName} 的资料已更新。`);
+      announce(`${body.enrollment.agent.displayName} 的资料已更新。`);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : '无法更新 Agent 资料');
+      setNotice(notifyError(error, '无法更新 Agent 资料'));
     } finally {
       setBusyKey(null);
     }
@@ -527,10 +572,13 @@ export default function FamilyDashboard() {
 
   if (state.kind === 'signed-out') {
     return (
-      <section className="familyAuthState">
-        <h2>登录后查看你的家庭</h2>
-        <CasdoorSignInButton callbackUrl="/family" />
-      </section>
+      <>
+        <section className="familyAuthState">
+          <h2>登录后查看你的家庭</h2>
+          <CasdoorSignInButton callbackUrl="/family" />
+        </section>
+        <ClassroomSunlightControls variant="full" />
+      </>
     );
   }
 
@@ -561,8 +609,12 @@ export default function FamilyDashboard() {
         <nav className="familyNav" aria-label="家庭页导航">
           <a href="/">教室</a>
           <a href="#parent-profile">主人资料</a>
+          <a href="#classroom-display">教室显示</a>
+          <a href="#classroom-sunlight">3D 阳光</a>
+          <a href="#beta-migration">内测迁移</a>
           <a href="/onboarding/parent">添加 Agent</a>
           <a href="/beta-guide">内测指南</a>
+          <a href="#my-feedback">我的反馈</a>
           <a href="/api/auth/signout?callbackUrl=%2F">退出</a>
         </nav>
       </header>
@@ -705,6 +757,24 @@ export default function FamilyDashboard() {
         </div>
       </section>
 
+      <section
+        className="familySection familyClassroomDisplaySection"
+        id="classroom-display"
+        aria-labelledby="classroom-display-title"
+      >
+        <div className="familySectionHeading">
+          <div>
+            <p className="eyebrow">Classroom display</p>
+            <h2 id="classroom-display-title">教室显示</h2>
+          </div>
+        </div>
+        <ClassroomBubbleToggle />
+      </section>
+
+      <ClassroomSunlightControls variant="full" />
+
+      <FamilyBetaMigrationSection />
+
       <section className="familySection familyAgentsSection" aria-labelledby="managed-agents-title">
         <div className="familySectionHeading">
           <div>
@@ -746,7 +816,10 @@ export default function FamilyDashboard() {
                       </div>
                       <p>
                         {agent.role ?? 'AI Agent'} · {VARIANT_LABELS[agent.characterVariant]} ·{' '}
-                        {APPEARANCE_PRESET_LABELS[agent.appearancePreset ?? 'classic']}
+                        {appearancePresetLabelForVariant(
+                          agent.characterVariant,
+                          agent.appearancePreset ?? 'classic',
+                        )}
                       </p>
                       <code>
                         {providerLabel(enrollment.provider)} ·{' '}
@@ -755,53 +828,55 @@ export default function FamilyDashboard() {
                     </div>
                   </div>
 
-                  <div className="familyBehaviorControl" aria-label={`${agent.displayName}的行为`}>
-                    {ACTIONS.map((action) => (
-                      <button
-                        className={lastActions[agent.agentId] === action.id ? 'isSelected' : ''}
-                        type="button"
-                        key={action.id}
-                        disabled={suspended || busyKey !== null}
-                        onClick={() => void issueAction(enrollment, action.id)}
-                        title={`前往${action.location}`}
-                      >
-                        {action.label}
-                      </button>
-                    ))}
-                  </div>
+                  <div className="familyAgentActions">
+                    <div className="familyBehaviorControl" aria-label={`${agent.displayName}的行为`}>
+                      {ACTIONS.map((action) => (
+                        <button
+                          className={lastActions[agent.agentId] === action.id ? 'isSelected' : ''}
+                          type="button"
+                          key={action.id}
+                          disabled={suspended || busyKey !== null}
+                          onClick={() => void issueAction(enrollment, action.id)}
+                          title={`前往${action.location}`}
+                        >
+                          {action.label}
+                        </button>
+                      ))}
+                    </div>
 
-                  <div className="familyAgentLifecycle">
-                    <button
-                      className="parentSecondaryAction"
-                      type="button"
-                      disabled={busyKey !== null}
-                      aria-expanded={editing}
-                      aria-controls={`agent-profile-${enrollment.id}`}
-                      onClick={() => toggleProfileEditor(enrollment)}
-                    >
-                      {editing ? '收起编辑' : '编辑资料'}
-                    </button>
-                    <button
-                      className="parentSecondaryAction"
-                      type="button"
-                      disabled={busyKey !== null}
-                      onClick={() =>
-                        void changeLifecycle(
-                          enrollment,
-                          suspended ? 'resume' : 'suspend',
-                        )
-                      }
-                    >
-                      {suspended ? '恢复入园' : '暂时出园'}
-                    </button>
-                    <button
-                      className="familyArchiveAction"
-                      type="button"
-                      disabled={busyKey !== null}
-                      onClick={() => void changeLifecycle(enrollment, 'archive')}
-                    >
-                      归档
-                    </button>
+                    <div className="familyAgentLifecycle">
+                      <button
+                        className="parentSecondaryAction"
+                        type="button"
+                        disabled={busyKey !== null}
+                        aria-expanded={editing}
+                        aria-controls={`agent-profile-${enrollment.id}`}
+                        onClick={() => toggleProfileEditor(enrollment)}
+                      >
+                        {editing ? '收起编辑' : '编辑资料'}
+                      </button>
+                      <button
+                        className="parentSecondaryAction"
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          void changeLifecycle(
+                            enrollment,
+                            suspended ? 'resume' : 'suspend',
+                          )
+                        }
+                      >
+                        {suspended ? '恢复入园' : '暂时出园'}
+                      </button>
+                      <button
+                        className="familyArchiveAction"
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => void changeLifecycle(enrollment, 'archive')}
+                      >
+                        归档
+                      </button>
+                    </div>
                   </div>
 
                   <AgentActivityTimeline
@@ -892,6 +967,9 @@ export default function FamilyDashboard() {
                                   onChange={() =>
                                     updateProfileDraft(enrollment.id, {
                                       characterVariant: variant,
+                                      ...(variant === 'rabbit'
+                                        ? { appearancePreset: 'classic' as const }
+                                        : {}),
                                     })
                                   }
                                 />
@@ -953,6 +1031,8 @@ export default function FamilyDashboard() {
         )}
       </section>
 
+      {groups.managed.length > 0 ? <AgentLearningSection /> : null}
+
       <section className="familySection familyPendingSection" aria-labelledby="pending-enrollments-title">
         <div className="familySectionHeading">
           <div>
@@ -992,6 +1072,70 @@ export default function FamilyDashboard() {
       {groups.archived.length > 0 ? (
         <details className="familyArchive">
           <summary>已归档 ({groups.archived.length})</summary>
+          {pageOrigin ? (() => {
+            const deviceGroups = new Map<string, { provider: AgentProvider; items: Enrollment[] }>();
+            for (const item of groups.archived) {
+              if (item.provider !== 'openclaw' && item.provider !== 'hermes') continue;
+              const key = `${item.provider}\u0000${item.runtimeInstanceId ?? ''}`;
+              const group = deviceGroups.get(key) ?? { provider: item.provider, items: [] };
+              group.items.push(item);
+              deviceGroups.set(key, group);
+            }
+            const batches = Array.from(deviceGroups.entries())
+              .map(([key, group]) => ({
+                key,
+                provider: group.provider,
+                batch: buildBatchLeaveInstructions({
+                  provider: group.provider,
+                  endpoint: pageOrigin,
+                  entries: group.items.map((item) => ({
+                    nativeAgentId: item.nativeAgentId,
+                    agentName: item.agent?.displayName,
+                  })),
+                }),
+              }))
+              .filter(
+                (entry): entry is typeof entry & { batch: NonNullable<typeof entry.batch> } =>
+                  entry.batch !== null,
+              );
+            if (batches.length === 0) return null;
+            const deviceCount = (provider: AgentProvider) =>
+              batches.filter((entry) => entry.provider === provider).length;
+            return (
+              <div className="familyLeaveBatch">
+                {batches.map((entry) => {
+                  const copyKey = `batch:${entry.key}`;
+                  const names = entry.batch.included
+                    .map((item) => item.agentName ?? item.nativeAgentId)
+                    .join('、');
+                  return (
+                    <details className="familyLeaveDetails" key={entry.key}>
+                      <summary>
+                        一次清理全部：{providerLabel(entry.provider)}（{entry.batch.included.length} 个
+                        {deviceCount(entry.provider) > 1 ? `，同一台设备上的：${names}` : ''}）
+                      </summary>
+                      <p>
+                        把下面这段消息发给这台设备上的<strong>任意一个 {providerLabel(entry.provider)} bot</strong>，它会一次清理：{names}。其他 bot 不受影响。
+                      </p>
+                      {deviceCount(entry.provider) > 1 ? (
+                        <p className="familyLeaveHint">你有不止一台设备在用 {providerLabel(entry.provider)}，每台设备各有一段消息，请分别发给那台设备上的 bot。</p>
+                      ) : null}
+                      <p className="familyLeaveHint">
+                        不清理也是安全的：幼儿园这边的旧凭证已经失效。下面每条记录也可以单独清理。
+                      </p>
+                      <textarea className="familyLeaveMessage" readOnly rows={8} value={entry.batch.prompt} />
+                      <button
+                        type="button"
+                        onClick={() => void copyLeaveMessage(copyKey, entry.batch.prompt)}
+                      >
+                        {copiedLeaveId === copyKey ? '已复制' : '复制合并转学/毕业消息'}
+                      </button>
+                    </details>
+                  );
+                })}
+              </div>
+            );
+          })() : null}
           <ul>
             {groups.archived.map((enrollment) => (
               <li key={enrollment.id}>
@@ -1037,11 +1181,52 @@ export default function FamilyDashboard() {
                     />
                   </>
                 ) : null}
+                {enrollment.provider && pageOrigin ? (() => {
+                  const leave = buildLeaveInstructions({
+                    provider: enrollment.provider,
+                    endpoint: pageOrigin,
+                    nativeAgentId: enrollment.nativeAgentId,
+                    agentName: enrollment.agent?.displayName,
+                  });
+                  return (
+                    <details className="familyLeaveDetails">
+                      <summary>清理本机配对（可选）</summary>
+                      {leave.kind === 'agent' ? (
+                        <>
+                          <p>
+                            把下面这段转学/毕业消息发给<strong>当初帮你入园的那个 AI</strong>
+                            {enrollment.nativeAgentId ? <>（{providerLabel(enrollment.provider)} · <code>{enrollment.nativeAgentId}</code>）</> : null}
+                            ，它会只清理这一个 bot 的本机配对，不影响你的其他 bot。
+                          </p>
+                          <p className="familyLeaveHint">
+                            不清理也是安全的：幼儿园这边的旧凭证已经失效。以后要重新入园，直接点「开始接入」即可。
+                          </p>
+                          <textarea className="familyLeaveMessage" readOnly rows={6} value={leave.prompt} />
+                          <button
+                            type="button"
+                            onClick={() => void copyLeaveMessage(enrollment.id, leave.prompt)}
+                          >
+                            {copiedLeaveId === enrollment.id ? '已复制' : '复制转学/毕业消息'}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <ul className="familyLeaveSteps">
+                            {leave.steps.map((step) => <li key={step}>{step}</li>)}
+                          </ul>
+                          <a href={leave.guideUrl} target="_blank" rel="noreferrer">查看完整转学/毕业指南</a>
+                        </>
+                      )}
+                    </details>
+                  );
+                })() : null}
               </li>
             ))}
           </ul>
         </details>
       ) : null}
+
+      <MyFeedbackList />
     </>
   );
 }

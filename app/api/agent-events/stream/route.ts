@@ -1,9 +1,12 @@
+import { isAgentEventVisibleTo } from '@/lib/agent-message-visibility';
 import {
   DURABLE_REPLAY_BATCH_SIZE,
   agentEventsAfter,
   dispatchPendingOutbox,
+  listOwnedActiveAgentIds,
   snapshotAgentEvents,
 } from '@/lib/durable-agent-store';
+import { authenticatedParentUserId } from '@/lib/parent-session';
 import { durableLiveEvents } from '@/lib/durable-live-events';
 import type { DurableAgentEvent } from '@/lib/durable-live-events';
 import {
@@ -15,6 +18,8 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 const encoder = new TextEncoder();
+/** 观众的「自家宝宝」名单多久刷新一次（新入园的宝宝最多晚这么久才收到私密气泡）。 */
+const OWNED_AGENTS_REFRESH_MS = 15000;
 
 function parseCursor(request: Request): number | null {
   const raw = request.headers.get('last-event-id')?.trim();
@@ -36,6 +41,23 @@ function encodeSnapshotEvent(stored: DurableAgentEvent): Uint8Array {
 export async function GET(request: Request) {
   let unsubscribe = () => {};
   let heartbeat: ReturnType<typeof setInterval> | undefined;
+  // 私密气泡（主人和自家 Agent 的对话）只推给这个 Agent 的主人；未登录访客只收到公开事件。
+  const parentUserId = await authenticatedParentUserId();
+  let ownedAgentIds: ReadonlySet<string> = new Set(
+    parentUserId ? await listOwnedActiveAgentIds(parentUserId) : [],
+  );
+  let ownedRefreshedAt = Date.now();
+  const refreshOwnedAgents = () => {
+    if (!parentUserId || Date.now() - ownedRefreshedAt < OWNED_AGENTS_REFRESH_MS) return;
+    ownedRefreshedAt = Date.now();
+    void listOwnedActiveAgentIds(parentUserId)
+      .then((ids) => {
+        ownedAgentIds = new Set(ids);
+      })
+      .catch(() => {
+        // 刷新失败时沿用旧名单
+      });
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -47,6 +69,7 @@ export async function GET(request: Request) {
       const enqueue = (stored: DurableAgentEvent) => {
         if (seen.has(stored.cursor)) return;
         seen.add(stored.cursor);
+        if (!isAgentEventVisibleTo(stored.event, ownedAgentIds)) return;
         controller.enqueue(encodeEvent(stored));
       };
 
@@ -66,6 +89,7 @@ export async function GET(request: Request) {
           for (const stored of await snapshotAgentEvents()) {
             if (seen.has(stored.cursor)) continue;
             seen.add(stored.cursor);
+            if (!isAgentEventVisibleTo(stored.event, ownedAgentIds)) continue;
             controller.enqueue(encodeSnapshotEvent(stored));
           }
           controller.enqueue(encoder.encode(CLASSROOM_SNAPSHOT_END_SSE));
@@ -84,6 +108,7 @@ export async function GET(request: Request) {
       })().catch((error) => controller.error(error));
 
       heartbeat = setInterval(() => {
+        refreshOwnedAgents();
         try {
           controller.enqueue(encoder.encode(': keep-alive\n\n'));
         } catch {
@@ -106,7 +131,9 @@ export async function GET(request: Request) {
   return new Response(stream, {
     headers: {
       'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
+      // 内容因观众而异（私密气泡只给主人），禁止共享缓存
+      'Cache-Control': 'private, no-cache, no-transform',
+      Vary: 'Cookie',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
     },

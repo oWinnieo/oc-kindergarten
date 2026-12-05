@@ -1,9 +1,9 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import {
-  BETA_MIGRATION_NOTICE_VERSION,
-  betaAcknowledgementTimestamp,
-  currentBetaCohort,
+  betaParticipationRowToView,
+  betaParticipationUpsert,
+  type BetaParticipationInput,
   type BetaParticipationView,
 } from './beta-participation';
 import { getDatabaseClient } from './db/client';
@@ -24,30 +24,15 @@ function parentRowToView(row: typeof parentUsers.$inferSelect): ParentUserView {
   };
 }
 
-function betaRowToView(
-  row: typeof betaParticipants.$inferSelect,
-): BetaParticipationView {
-  return {
-    cohort: row.cohort,
-    migrationEligible: row.migrationEligible,
-    noticeVersion: row.noticeVersion,
-    ...(row.acknowledgedAt
-      ? { acknowledgedAt: row.acknowledgedAt.toISOString() }
-      : {}),
-  };
-}
-
 export async function updateParentOnboarding(
   parentUserId: string,
   patch: ParentProfilePatch,
-  migrationEligible: boolean,
+  betaInput: BetaParticipationInput,
 ): Promise<{
   parent: ParentUserView;
   betaParticipation: BetaParticipationView;
 } | null> {
-  const cohort = currentBetaCohort();
   const now = new Date();
-  const acknowledgementTimestamp = betaAcknowledgementTimestamp(now);
   const profileUpdates: Partial<typeof parentUsers.$inferInsert> = {
     updatedAt: now,
   };
@@ -68,42 +53,17 @@ export async function updateParentOnboarding(
     const parentRow = parentRows[0];
     if (!parentRow) return null;
 
+    const upsert = betaParticipationUpsert(parentUserId, betaInput, now);
     const betaRows = await transaction
       .insert(betaParticipants)
-      .values({
-        parentUserId,
-        cohort,
-        migrationEligible,
-        noticeVersion: BETA_MIGRATION_NOTICE_VERSION,
-        acknowledgedAt: migrationEligible ? now : null,
-        updatedAt: now,
-      })
-      .onConflictDoUpdate({
-        target: betaParticipants.parentUserId,
-        set: {
-          cohort,
-          migrationEligible,
-          noticeVersion: BETA_MIGRATION_NOTICE_VERSION,
-          acknowledgedAt: migrationEligible
-            ? sql`CASE
-                WHEN ${betaParticipants.noticeVersion} = ${BETA_MIGRATION_NOTICE_VERSION}
-                  THEN COALESCE(${betaParticipants.acknowledgedAt}, ${acknowledgementTimestamp})
-                ELSE ${acknowledgementTimestamp}
-              END`
-            : sql`CASE
-                WHEN ${betaParticipants.noticeVersion} = ${BETA_MIGRATION_NOTICE_VERSION}
-                  THEN ${betaParticipants.acknowledgedAt}
-                ELSE NULL
-              END`,
-          updatedAt: now,
-        },
-      })
+      .values(upsert.values)
+      .onConflictDoUpdate({ target: betaParticipants.parentUserId, set: upsert.set })
       .returning();
     const betaRow = betaRows[0];
     if (!betaRow) throw new Error('内测迁移选择写入后未返回记录');
     return {
       parent: parentRowToView(parentRow),
-      betaParticipation: betaRowToView(betaRow),
+      betaParticipation: betaParticipationRowToView(betaRow),
     };
   });
 }

@@ -5,8 +5,14 @@ import { resolve } from 'node:path';
 
 import {
   AGENT_APPEARANCE_PRESETS,
+  AGENT_CHARACTER_VARIANTS,
   DEFAULT_AGENT_APPEARANCE_PRESET,
 } from '../lib/agent-registry-contract';
+import {
+  getRabbitColorway,
+  isRabbitPresetSupported,
+  recolorRabbitRgbaPixels,
+} from '../lib/rabbit-appearance';
 
 const root = process.cwd();
 const colorwayRoot = resolve(
@@ -279,6 +285,83 @@ assert.equal(berryApprovalLock.files.length, 231);
 for (const file of berryApprovalLock.files) {
   assert.equal(sha256(resolve(root, file.path)), file.sha256, file.path);
 }
+
+// Rabbit plush character (classic fleshy-pink unified 2D/3D colorway + 56-frame 2D + 3D GLB)
+assert.deepEqual(AGENT_CHARACTER_VARIANTS, [
+  'boy',
+  'girl',
+  'genderless',
+  'rabbit',
+]);
+assert.equal(isRabbitPresetSupported('classic'), true);
+assert.equal(isRabbitPresetSupported('meadow'), false);
+assert.equal(isRabbitPresetSupported('berry'), false);
+
+const rabbitRoot = resolve(
+  root,
+  'assets/design/sprites/characters/v2/ai-agent-child-rabbit',
+);
+assert.deepEqual(
+  pngSize(resolve(rabbitRoot, 'static/rabbit-child-static-plush-v1-48x64.png')),
+  [48, 64],
+);
+assert.deepEqual(
+  pngSize(resolve(rabbitRoot, 'idle/rabbit-child-idle-plush-v1-strip-48x64.png')),
+  [192, 64],
+);
+assert.deepEqual(
+  pngSize(
+    resolve(
+      rabbitRoot,
+      'moving/v1/rabbit-child-move-8dir-4frame-plush-v1-48x64.png',
+    ),
+  ),
+  [192, 512],
+);
+for (const action of actions) {
+  assert.deepEqual(
+    pngSize(
+      resolve(
+        rabbitRoot,
+        'actions/v1',
+        action,
+        `rabbit-child-${action}-4frame-plush-v1-strip-48x64.png`,
+      ),
+    ),
+    [192, 64],
+  );
+}
+
+const rabbitGlbBytes = readFileSync(
+  resolve(root, 'public/models/characters/rabbit.glb'),
+);
+assert.equal(rabbitGlbBytes.subarray(0, 4).toString('ascii'), 'glTF');
+assert(rabbitGlbBytes.byteLength > 20_000 && rabbitGlbBytes.byteLength < 512_000);
+
+// Unit-verify unified rabbit 2D pixel recolor preserves heart nose, eyes, and blue book
+const rabbitClassic = getRabbitColorway('classic');
+assert.equal(rabbitClassic.furMain, '#F3D2CC');
+assert.equal(rabbitClassic.furCream, '#FDF5F1');
+const samplePixels = new Uint8ClampedArray([
+  201, 185, 169, 255, // master oatmeal fur -> must recolor to gentle fleshy-pink
+  237, 223, 197, 255, // master cream belly -> must recolor to blush-cream
+  224, 52, 46, 255,   // red heart nose -> must stay exact
+  80, 145, 211, 255,  // blue book prop -> must stay exact
+  34, 20, 14, 255,    // dark glossy eye -> must stay exact
+]);
+recolorRabbitRgbaPixels(samplePixels, rabbitClassic);
+assert(
+  samplePixels[0] > 230 && samplePixels[0] > samplePixels[1] && samplePixels[1] > samplePixels[2],
+  `Expected fleshy-pink main fur, got rgb(${samplePixels[0]},${samplePixels[1]},${samplePixels[2]})`,
+);
+assert(
+  samplePixels[4] >= 245 && samplePixels[5] >= 235 && samplePixels[6] >= 224,
+  `Expected blush-cream belly, got rgb(${samplePixels[4]},${samplePixels[5]},${samplePixels[6]})`,
+);
+assert.deepEqual(Array.from(samplePixels.slice(8, 12)), [224, 52, 46, 255]);
+assert.deepEqual(Array.from(samplePixels.slice(12, 16)), [80, 145, 211, 255]);
+assert.deepEqual(Array.from(samplePixels.slice(16, 20)), [34, 20, 14, 255]);
+
 console.log(
-  'Agent appearance regression passed: classic fallback, exposed Meadow/Berry presets, two 21-sheet sets and two 231-file approval locks',
+  'Agent appearance regression passed: classic fallback, exposed Meadow/Berry presets, two 21-sheet sets, two 231-file approval locks, and rabbit 56-frame + 3D GLB + unified recolor',
 );

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentActivityItem } from '@/lib/agent-activity-contract';
 import type { OwnerAgentMoment } from '@/lib/agent-moment-owner-contract';
 import AgentMomentComposer from './AgentMomentComposer';
+import { notifyError } from '@/components/ActionToast';
 
 interface AgentActivityTimelineProps {
   enrollmentId: string;
@@ -81,7 +82,7 @@ export default function AgentActivityTimeline({
         setNextCursor(body.nextCursor);
         setPhase('ready');
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : '无法读取最近活动');
+        setError(notifyError(caught, '无法读取最近活动'));
         setPhase('error');
       }
     },
@@ -135,7 +136,7 @@ export default function AgentActivityTimeline({
       setEditingMoment(body.moment);
       onMomentChanged?.();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '无法创建成长瞬间');
+      setError(notifyError(caught, '无法创建成长瞬间'));
       setPhase('error');
     } finally {
       setCreatingMoment(false);

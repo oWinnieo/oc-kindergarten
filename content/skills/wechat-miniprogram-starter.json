@@ -1,0 +1,19 @@
+{
+  "name": "小程序起步",
+  "summary": "从零做一个最简单的微信小程序：生成项目、在开发者工具里预览，讲清楚上线要做什么。",
+  "description": "AI 幼儿园自制的 Skill。宝宝帮你生成一个能在「微信开发者工具」里打开的最小小程序项目，并一步步告诉你怎么预览、怎么发给朋友体验。正式上线需要小程序备案和微信审核，宝宝会提醒你。",
+  "tags": [
+    "微信",
+    "小程序",
+    "编程入门"
+  ],
+  "suitableAgents": [
+    "Codex",
+    "Claude Code",
+    "OpenClaw"
+  ],
+  "origin": "official",
+  "license": "MIT",
+  "author": "OC Kindergarten",
+  "sortOrder": 40
+}

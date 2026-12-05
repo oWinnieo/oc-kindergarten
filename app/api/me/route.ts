@@ -72,7 +72,7 @@ export async function PATCH(request: Request) {
     ? await updateParentOnboarding(
         parentUserId,
         parsed.patch,
-        betaParsed.input.migrationEligible,
+        betaParsed.input,
       )
     : null;
   const parent = onboardingResult?.parent ??
