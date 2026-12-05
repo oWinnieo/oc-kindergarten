@@ -98,6 +98,7 @@ import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
 import CasdoorSignInButton from './CasdoorSignInButton';
 import {
+  GUEST_TOUR_HINT_PREFIX,
   GUEST_TOUR_HINT_SUFFIX,
   visitorRoamLabel,
   visitorRoamTitle,
@@ -3704,7 +3705,7 @@ export default function ClassroomSimulation({
                     {isPilotingOwned
                       ? `操控「${controlledOwnedView?.name ?? '我的宝宝'}」· W/A/S/D 8 方向移动 · 点自家宝宝切换 · Esc 松手停下`
                       : isVisitorRoam
-                        ? `W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出${initialSignedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
+                        ? `${initialSignedIn ? '' : GUEST_TOUR_HINT_PREFIX}W/A/S/D 或方向键 8 方向移动 · 点「换造型 / 动作」预览全套 2D 帧 · Esc 退出${initialSignedIn ? '' : GUEST_TOUR_HINT_SUFFIX}`
                         : `已选中「${selectedAgentView?.name}」· 直接按 W/A/S/D 即可操控游走，点自家宝宝可切换`}
                   </span>
                   {isPilotingAny && (
