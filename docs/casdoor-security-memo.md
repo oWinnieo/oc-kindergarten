@@ -90,4 +90,11 @@
 2. 助手会在 Casdoor 建好对应的登录方式，挂到 `oc-kindergarten`（以及你希望的其他应用）上。幼儿园代码不需要改，登录小窗口里会自动出现这些按钮。
 3. 已有账号的用户可以在 Casdoor「我的账户」里绑定第三方账号。没绑定就直接用第三方登录，会新建一个账号（Casdoor 不会按邮箱自动合并），引导页需要提醒「已有账号的话先登录再绑定」。
 
+### 5.1 接入进度（2026-12-05）
+
+- Google、GitHub：负责人申请好后把凭据写进 `rococo-root:/root/.config/rococo-development/casdoor-oauth.env`（root:root 600）。助手通过 Casdoor 接口新建了 `provider_google`、`provider_github`（ID 和密钥都已填写），并挂到 `oc-kindergarten` 应用上，允许登录、注册和解绑。修改前的应用配置备份在 `/opt/docker/rococo/backups/casdoor-oauth-setup-20261205T111422Z/`。
+- 服务器端探测：Google 接受应用 ID 和回调地址，跳转到 Google 登录页；GitHub 同样跳转到 GitHub 登录页，并带着正确的回调地址。Casdoor 公开接口返回幼儿园应用的第三方登录为 Google、GitHub。
+- 真实浏览器登录（Google 授权 → 回到幼儿园并显示已登录）待负责人验收：当时的会话没有可用的浏览器工具。
+- Gitee、B 站暂缓。
+
 QQ 登录：QQ 互联支持个人接入，但回调域名需要工信部 ICP 备案，`rococo.dev` 和境外服务器大概率无法备案，暂不考虑。
