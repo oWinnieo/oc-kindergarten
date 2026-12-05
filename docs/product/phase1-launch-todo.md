@@ -4,6 +4,7 @@
 > 整理日期：2026-12-05
 > 目标：**小白用户进来，学到当下最需要的 Skill 相关课程，装上这个 Skill，直接用到工作和生活里。**
 > 原则：能上线的最小版本。先上几门小白最常遇到的问题的课程，有 Skill 的就带上 Skill。
+> 技术设计与里程碑：[`phase1-development-plan.md`](phase1-development-plan.md)
 
 ---
 

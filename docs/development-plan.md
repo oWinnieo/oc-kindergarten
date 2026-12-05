@@ -1,5 +1,15 @@
 # OC Kindergarten Development Plan
 
+## Next up: Phase 1 learning + Skill Hub (planned 2026-12-05)
+
+Engineering plan (Chinese):
+[`product/phase1-development-plan.md`](product/phase1-development-plan.md).
+Migration `0014_learning_core` (courses, skills, lesson progress, agent
+skills, likes), repo-managed course content imported on migrate, `/learn`
+and `/skills` pages, owner-marked "合格", reuse of `agent_profiles` and
+`parent_feedback`; no Agent protocol change in P0. Milestones M0–M6, with
+production launch (M6) gated on owner confirmation.
+
 ## Product plan (v3, 2026-12-05)
 
 Product positioning, course system, Skill system / Skill Hub, real-Agent
