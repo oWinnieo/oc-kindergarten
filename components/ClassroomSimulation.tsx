@@ -97,6 +97,10 @@ import AgentSpeechBubble from './AgentSpeechBubble';
 import type { Classroom3DAgentState } from './Classroom3DCanvas';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
 import ClassroomInfoPanel from './ClassroomInfoPanel';
+import {
+  loadShowChatBubbles,
+  subscribeShowChatBubbles,
+} from '@/lib/classroom-bubble-preference';
 import { notifyError } from '@/components/ActionToast';
 
 const Classroom3DCanvas = dynamic(() => import('./Classroom3DCanvas'), {
@@ -1175,6 +1179,15 @@ export default function ClassroomSimulation({
 
   const [sunlightPanelOpen, setSunlightPanelOpen] = useState(false);
   const [infoPanelOpen, setInfoPanelOpen] = useState(false);
+  // 主人自己的显示偏好：关掉后不再显示自家宝宝的对话气泡和主人消息通知
+  const showChatBubblesRef = useRef(true);
+  useEffect(() => {
+    showChatBubblesRef.current = loadShowChatBubbles();
+    return subscribeShowChatBubbles((show) => {
+      showChatBubblesRef.current = show;
+      if (!show) setAgentSpeech({});
+    });
+  }, []);
   // 气泡隐私提示：首次进入教室时显示在通知栏下方，点 × 后在这个浏览器里不再显示
   const [privacyTipVisible, setPrivacyTipVisible] = useState(false);
   useEffect(() => {
@@ -2183,7 +2196,9 @@ export default function ClassroomSimulation({
       if (event.type === 'agent.message') {
         const displayName = profilesRef.current.get(event.agentId)?.displayName;
         const visibility = agentMessageVisibility(event);
-        if (displayName && event.direction === 'incoming') {
+        if (visibility === 'private' && !showChatBubblesRef.current) {
+          // 主人关掉了对话气泡显示
+        } else if (displayName && event.direction === 'incoming') {
           const notice = agentIncomingMessageNotice(
             displayName,
             event.content,

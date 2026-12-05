@@ -534,28 +534,6 @@ button:focus-visible {
   line-height: 1.65;
 }
 
-.parentBetaChoice {
-  display: flex !important;
-  grid-template-columns: none;
-  align-items: flex-start;
-  gap: 10px !important;
-  border-radius: 10px;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.82);
-}
-
-.parentForm .parentBetaChoice > input {
-  width: 18px;
-  min-height: 18px;
-  margin: 2px 0 0;
-  padding: 0;
-  flex: 0 0 18px;
-}
-
-.parentForm .parentBetaChoice > span {
-  line-height: 1.55;
-}
-
 .parentFormActions {
   display: flex;
   align-items: center;
@@ -5409,25 +5387,6 @@ button:focus-visible {
   color: rgba(23, 50, 74, 0.86);
 }
 
-.betaGuidePrivacyDetails summary {
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 800;
-  color: var(--blue);
-}
-
-.betaGuidePrivacyDetails pre {
-  margin: 8px 0 0;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: #17324a;
-  color: #f4f8fb;
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .betaGuidePrivacyWarning {
   margin: 0;
   border-radius: 12px;
@@ -5443,4 +5402,138 @@ button:focus-visible {
   .betaGuidePrivacyGrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* 内测资料迁移选择（入园页、我的宝宝团共用） */
+.betaMigrationChoice {
+  display: grid;
+  gap: 12px;
+}
+
+.betaMigrationIntro,
+.betaMigrationLegacy {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.betaMigrationLegacy {
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #fff4e5;
+  border: 1px solid #f3c98b;
+  color: #7a4a0c;
+  font-weight: 700;
+}
+
+.betaMigrationOptions {
+  display: grid;
+  gap: 8px;
+}
+
+.betaMigrationOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid rgba(23, 50, 74, 0.16);
+  border-radius: 14px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+}
+
+.betaMigrationOption.isSelected {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px rgba(39, 125, 185, 0.18);
+}
+
+.betaMigrationOption input {
+  margin-top: 3px;
+}
+
+.betaMigrationOption span {
+  display: grid;
+  gap: 3px;
+}
+
+.betaMigrationOption small {
+  color: rgba(23, 50, 74, 0.72);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.betaMigrationLists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.betaMigrationList {
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+}
+
+.betaMigrationList.isIncluded {
+  background: #eef8f1;
+  border: 1px solid #bfe3c9;
+}
+
+.betaMigrationList.isExcluded {
+  background: #f6f7f9;
+  border: 1px solid rgba(23, 50, 74, 0.12);
+}
+
+.betaMigrationList ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  line-height: 1.6;
+}
+
+.betaMigrationFootnote {
+  color: rgba(23, 50, 74, 0.66);
+}
+
+@media (max-width: 720px) {
+  .betaMigrationLists {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 「显示对话气泡」开关 */
+.classroomBubbleToggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 10px 0 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgb(246, 241, 255);
+  border: 1px dashed #b9a6ec;
+  cursor: pointer;
+}
+
+.classroomBubbleToggle input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: #5b3fa8;
+}
+
+.classroomBubbleToggle span {
+  display: grid;
+  gap: 3px;
+}
+
+.classroomBubbleToggle strong {
+  font-size: 13.5px;
+  color: #4a3590;
+}
+
+.classroomBubbleToggle small {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgba(23, 50, 74, 0.78);
 }

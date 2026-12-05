@@ -13,6 +13,12 @@ import {
   parentTimezoneValue,
 } from '@/lib/parent-profile-options';
 import { notifyError, notifySuccess } from '@/components/ActionToast';
+import BetaMigrationChoice, {
+  betaMigrationChoiceInput,
+  betaMigrationChoiceValue,
+  type BetaMigrationChoiceValue,
+} from '@/components/BetaMigrationChoice';
+import type { BetaParticipationView } from '@/lib/beta-participation-contract';
 
 interface ParentProfile {
   id: string;
@@ -23,12 +29,10 @@ interface ParentProfile {
   language?: string;
 }
 
-interface BetaParticipation {
-  cohort: string;
-  migrationEligible: boolean;
-  noticeVersion: string;
-  acknowledgedAt?: string;
-}
+type BetaParticipation = Pick<
+  BetaParticipationView,
+  'migrationEligible' | 'migrationScope' | 'legacyConsent'
+>;
 
 type PageState =
   | { kind: 'loading' }
@@ -70,7 +74,17 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
   const [avatarUrl, setAvatarUrl] = useState('');
   const [timezone, setTimezone] = useState('');
   const [language, setLanguage] = useState('');
-  const [migrationEligible, setMigrationEligible] = useState(false);
+  const [migrationChoice, setMigrationChoice] =
+    useState<BetaMigrationChoiceValue>('none');
+  const [legacyConsent, setLegacyConsent] = useState(false);
+  const applyBetaParticipation = (beta?: BetaParticipation) => {
+    setMigrationChoice(
+      beta
+        ? betaMigrationChoiceValue(beta.migrationEligible, beta.migrationScope)
+        : 'none',
+    );
+    setLegacyConsent(beta?.legacyConsent ?? false);
+  };
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -100,7 +114,7 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
       setLanguage(
         parentLanguageValue(body.parent.language ?? navigator.language) || 'zh-CN',
       );
-      setMigrationEligible(body.betaParticipation?.migrationEligible ?? false);
+      applyBetaParticipation(body.betaParticipation);
     } catch (error) {
       setPageState({
         kind: 'error',
@@ -128,7 +142,7 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
             timezone: timezone || null,
             language: language || null,
           },
-          betaParticipation: { migrationEligible },
+          betaParticipation: betaMigrationChoiceInput(migrationChoice),
         }),
       });
       const body = (await response.json()) as {
@@ -140,10 +154,13 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
         throw new Error(body.error || '保存失败');
       }
       setPageState({ kind: 'ready', parent: body.parent });
-      setMigrationEligible(body.betaParticipation?.migrationEligible ?? false);
-      const savedMessage = migrationEligible
-        ? '主人资料已保存，并已加入正式上线资料迁移清单。'
-        : '主人资料已保存；当前不会自动迁移到正式环境。';
+      applyBetaParticipation(body.betaParticipation);
+      const savedMessage =
+        migrationChoice === 'agents'
+          ? '主人资料已保存。正式上线时会迁移你的主人资料和宝宝。'
+          : migrationChoice === 'profile'
+            ? '主人资料已保存。正式上线时只迁移你的主人资料。'
+            : '主人资料已保存。当前不会迁移到正式环境。';
       setNotice(savedMessage);
       notifySuccess(savedMessage);
     } catch (error) {
@@ -312,22 +329,13 @@ export default function ParentOnboarding({ initialGuide }: { initialGuide: Guide
         </label>
         <div className="parentBetaNotice parentFullField">
           <strong>内测资料迁移选择</strong>
-          <p>
-            dev 与正式环境使用同一套 Casdoor 登录账号，但业务数据库彼此独立。正式上线时只迁移你在
-            Kindergarten 的基础主人资料；你需要在正式环境重新登录，OpenClaw／Hermes Agent
-            也需要重新入园配对。
-          </p>
-          <label className="parentBetaChoice">
-            <input
-              type="checkbox"
-              checked={migrationEligible}
-              onChange={(event) => setMigrationEligible(event.target.checked)}
-            />
-            <span>我已知悉以上安排，并希望把本次内测的主人基础资料迁移到正式环境。</span>
-          </label>
-          <small>
-            不勾选仍可参加内测，但不会进入自动迁移清单；上线前也可以回来修改选择。
-          </small>
+          <BetaMigrationChoice
+            value={migrationChoice}
+            onChange={setMigrationChoice}
+            legacyConsent={legacyConsent}
+            disabled={saving}
+            name="onboarding-beta-migration"
+          />
         </div>
         <div className="parentFormActions parentFullField">
           <button className="parentPrimaryAction" type="submit" disabled={saving}>

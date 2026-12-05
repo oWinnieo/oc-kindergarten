@@ -7,6 +7,7 @@ import {
   PUBLIC_BUBBLE_TIP,
 } from '@/lib/agent-message-visibility';
 import { OWNERSHIP_REFRESH_TIP } from '@/lib/help-tips';
+import ClassroomBubbleToggle from './ClassroomBubbleToggle';
 
 interface ClassroomInfoPanelProps {
   onClose: () => void;
@@ -61,6 +62,7 @@ export default function ClassroomInfoPanel({ onClose }: ClassroomInfoPanelProps)
             </p>
           </div>
         </div>
+        <ClassroomBubbleToggle />
         <p className="classroomInfoNote">
           宝宝在忙什么（休息、查资料、写东西等）和它的简短说明是公开的，所有人都能看到。
         </p>

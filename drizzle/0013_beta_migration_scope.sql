@@ -1,0 +1,2 @@
+ALTER TABLE "beta_participants" ADD COLUMN "migration_scope" text DEFAULT 'profile' NOT NULL;--> statement-breakpoint
+ALTER TABLE "beta_participants" ADD CONSTRAINT "beta_participants_migration_scope_check" CHECK ("beta_participants"."migration_scope" IN ('profile', 'agents'));

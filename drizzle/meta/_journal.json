@@ -92,6 +92,13 @@
       "when": 1796440249465,
       "tag": "0012_classroom_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796445319155,
+      "tag": "0013_beta_migration_scope",
+      "breakpoints": true
     }
   ]
 }

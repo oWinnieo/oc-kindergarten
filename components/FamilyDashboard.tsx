@@ -39,6 +39,8 @@ import AgentShareSettings from './AgentShareSettings';
 import CasdoorSignInButton from './CasdoorSignInButton';
 import MyFeedbackList from './MyFeedbackList';
 import ClassroomSunlightControls from './ClassroomSunlightControls';
+import ClassroomBubbleToggle from './ClassroomBubbleToggle';
+import FamilyBetaMigrationSection from './FamilyBetaMigrationSection';
 import { notifyError, notifySuccess, notifyWarning } from '@/components/ActionToast';
 import { copyTextToClipboard } from '@/lib/clipboard';
 
@@ -606,7 +608,9 @@ export default function FamilyDashboard() {
         <nav className="familyNav" aria-label="家庭页导航">
           <a href="/">教室</a>
           <a href="#parent-profile">主人资料</a>
+          <a href="#classroom-display">教室显示</a>
           <a href="#classroom-sunlight">3D 阳光</a>
+          <a href="#beta-migration">内测迁移</a>
           <a href="/onboarding/parent">添加 Agent</a>
           <a href="/beta-guide">内测指南</a>
           <a href="#my-feedback">我的反馈</a>
@@ -752,7 +756,23 @@ export default function FamilyDashboard() {
         </div>
       </section>
 
+      <section
+        className="familySection familyClassroomDisplaySection"
+        id="classroom-display"
+        aria-labelledby="classroom-display-title"
+      >
+        <div className="familySectionHeading">
+          <div>
+            <p className="eyebrow">Classroom display</p>
+            <h2 id="classroom-display-title">教室显示</h2>
+          </div>
+        </div>
+        <ClassroomBubbleToggle />
+      </section>
+
       <ClassroomSunlightControls variant="full" />
+
+      <FamilyBetaMigrationSection />
 
       <section className="familySection familyAgentsSection" aria-labelledby="managed-agents-title">
         <div className="familySectionHeading">

@@ -49,6 +49,8 @@ export const betaParticipants = pgTable(
       .references(() => parentUsers.id, { onDelete: 'cascade' }),
     cohort: text('cohort').notNull(),
     migrationEligible: boolean('migration_eligible').notNull().default(false),
+    // profile：只迁移主人基础资料；agents：连同宝宝和成长资料一起迁移（需按 2026-12-05-v2 告知同意）
+    migrationScope: text('migration_scope').notNull().default('profile'),
     noticeVersion: text('notice_version').notNull(),
     acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -63,6 +65,10 @@ export const betaParticipants = pgTable(
     check(
       'beta_participants_notice_version_length',
       sql`char_length(${table.noticeVersion}) BETWEEN 3 AND 64`,
+    ),
+    check(
+      'beta_participants_migration_scope_check',
+      sql`${table.migrationScope} IN ('profile', 'agents')`,
     ),
     check(
       'beta_participants_ack_required_when_eligible',

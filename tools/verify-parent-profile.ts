@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 
 import {
+  ACCEPTED_BETA_MIGRATION_NOTICE_VERSIONS,
+  BETA_MIGRATION_EXCLUDED_ITEMS,
+  BETA_MIGRATION_NOTICE_VERSION,
   betaAcknowledgementTimestamp,
   currentBetaCohort,
   parseBetaParticipationInput,
@@ -71,8 +74,23 @@ assert.equal(parseParentProfilePatch({}).ok, false);
 
 assert.deepEqual(parseBetaParticipationInput({ migrationEligible: true }), {
   ok: true,
-  input: { migrationEligible: true },
+  input: { migrationEligible: true, migrationScope: 'profile' },
 });
+assert.deepEqual(
+  parseBetaParticipationInput({ migrationEligible: true, migrationScope: 'agents' }),
+  { ok: true, input: { migrationEligible: true, migrationScope: 'agents' } },
+);
+assert.deepEqual(
+  parseBetaParticipationInput({ migrationEligible: false, migrationScope: 'agents' }),
+  { ok: true, input: { migrationEligible: false, migrationScope: 'profile' } },
+);
+assert.equal(
+  parseBetaParticipationInput({ migrationEligible: true, migrationScope: 'events' }).ok,
+  false,
+);
+assert.equal(BETA_MIGRATION_NOTICE_VERSION, '2026-12-05-v2');
+assert.ok(ACCEPTED_BETA_MIGRATION_NOTICE_VERSIONS.includes('2026-08-02-v1'));
+assert.ok(BETA_MIGRATION_EXCLUDED_ITEMS.some((item) => item.includes('回园消息')));
 assert.equal(parseBetaParticipationInput({ migrationEligible: 'yes' }).ok, false);
 assert.equal(parseBetaParticipationInput({ migrationEligible: true, extra: 1 }).ok, false);
 assert.equal(currentBetaCohort({ BETA_COHORT: 'private-beta-2026' }), 'private-beta-2026');
