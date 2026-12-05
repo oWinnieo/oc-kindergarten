@@ -5295,3 +5295,152 @@ button:focus-visible {
   font-weight: 800;
   cursor: pointer;
 }
+
+/* 引导页「安全与隐私」：标题 + 分组卡片，单栏阅读 */
+.betaGuidePrivacy {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 32px 0;
+  display: grid;
+  gap: 26px;
+  scroll-margin-top: 24px;
+}
+
+.betaGuidePrivacyHeader {
+  max-width: 760px;
+}
+
+.betaGuidePrivacyHeader h2 {
+  margin: 4px 0 10px;
+  font-size: 25px;
+  letter-spacing: 0;
+}
+
+.betaGuidePrivacyHeader p:last-child {
+  margin: 0;
+  color: rgba(23, 50, 74, 0.78);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.betaGuidePrivacyGroup {
+  display: grid;
+  gap: 12px;
+}
+
+.betaGuidePrivacyGroup h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.betaGuidePrivacyGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.betaGuidePrivacyGrid li,
+.betaGuidePrivacyFeature {
+  border: 1px solid rgba(23, 50, 74, 0.12);
+  border-radius: 16px;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 4px 16px rgba(23, 50, 74, 0.05);
+}
+
+.betaGuidePrivacyGrid li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 6px;
+  align-content: start;
+}
+
+.betaGuidePrivacyGrid li strong {
+  align-self: center;
+  font-size: 15px;
+}
+
+.betaGuidePrivacyGrid li p {
+  grid-column: 2;
+  margin: 0;
+  color: rgba(23, 50, 74, 0.82);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.betaGuidePrivacyIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(39, 125, 185, 0.1);
+  font-size: 17px;
+}
+
+.betaGuidePrivacyFeature {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 10px;
+  border: 2px dashed #b9a6ec;
+  background: rgb(246, 241, 255);
+}
+
+.betaGuidePrivacyFeature .betaGuidePrivacyIcon {
+  background: #ebe2ff;
+}
+
+.betaGuidePrivacyFeature strong {
+  display: block;
+  margin: 5px 0 6px;
+  font-size: 15px;
+  color: #4a3590;
+}
+
+.betaGuidePrivacyFeature p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: rgba(23, 50, 74, 0.86);
+}
+
+.betaGuidePrivacyDetails summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--blue);
+}
+
+.betaGuidePrivacyDetails pre {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #17324a;
+  color: #f4f8fb;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.betaGuidePrivacyWarning {
+  margin: 0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #fff4e5;
+  border: 1px solid #f3c98b;
+  color: #7a4a0c;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .betaGuidePrivacyGrid {
+    grid-template-columns: 1fr;
+  }
+}
